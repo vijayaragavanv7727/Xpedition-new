@@ -25,6 +25,7 @@ import { REVEAL_AFTER_ATTEMPTS } from '@/lib/classroom/classRuntime';
 import { orderOptions } from '@/lib/classroom/optionOrder';
 import { StickyNote } from '@/components/learning-objects';
 import { SmartBoardVisualRenderer } from './SmartBoardVisualRenderer';
+import { ProgrammaticVisualStage } from './visuals/ProgrammaticVisualStage';
 import { BoardTeaching, useTeachingState } from './BoardTeaching';
 import { buildStepVisualPayload } from '@/lib/classroom/visualIdentity';
 import { resolveStepStage, CLASS_STAGE_LABELS } from '@/lib/classroom/classStage';
@@ -500,6 +501,10 @@ export const SmartBoard: React.FC<SmartBoardProps> = React.memo(({
                 <div className="relative min-h-[clamp(300px,38vh,470px)] overflow-hidden bg-[#020714]">
                   {concept.id === 'neural_network_basics' ? (
                     <NeuralReferenceVisual step={step} stepIndex={stepIndex} />
+                  ) : step.visualSpec ? (
+                    <div className="p-3 sm:p-4">
+                      <ProgrammaticVisualStage key={step.id} spec={step.visualSpec} conceptName={lesson.topicTitle} />
+                    </div>
                   ) : (
                     <>
                       <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,.9)_0%,transparent 30%,rgba(89,72,190,.06)_100%)]" />

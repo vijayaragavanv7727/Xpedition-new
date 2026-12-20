@@ -26,6 +26,14 @@ import { defaultClassroomIntelligence, type ClassroomTelemetryEvent } from '@/li
 import { downloadFlashcards, downloadFormulaCards, downloadStudyNote } from '@/lib/learningObjectsDownloads';
 import { requestExternalTeachingScene } from '@/lib/classroom/integrations/classroomIntegrationRuntime';
 import {
+  isBrowserSpeechAvailable,
+  pauseBuddySpeech,
+  resumeBuddySpeech,
+  speakBuddyText,
+  stopBuddySpeech,
+  type BuddyPlaybackStatus,
+} from '@/lib/audio/buddySpeechController';
+import {
   classRuntimeReducer,
   createClassRuntimeState,
   selectBuddy,
@@ -195,7 +203,8 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
   // ---- Tools / UI state -----------------------------------------------------
   const [activeTool, setActiveTool] = useState<ClassroomToolType | null>(null);
   const [isMobileXiraOpen, setIsMobileXiraOpen] = useState(false);
-  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
+  const [audioStatus, setAudioStatus] = useState<BuddyPlaybackStatus>('idle');
+  const isAudioPlaying = audioStatus === 'playing';
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   // Buddy narrates the "How it works" point the learner is looking at. Feedback
   // on an answer and the class result always take priority (runtime-owned).
@@ -214,42 +223,34 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
   }, [state.completed, onClassComplete]);
 
   const toggleAudio = useCallback(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
-      setIsAudioPlaying(false);
+    if (!isBrowserSpeechAvailable()) {
+      setAudioStatus('unavailable');
       setDownloadNotice('Browser speech narration is not supported on this device.');
       setTimeout(() => setDownloadNotice(null), 2600);
       return;
     }
-    try {
-      window.speechSynthesis.cancel();
-      if (isAudioPlaying) {
-        setIsAudioPlaying(false);
-        return;
-      }
-      const utterance = new SpeechSynthesisUtterance(buddyDialogue);
-      utterance.lang = 'en-IN';
-      utterance.rate = 1.0;
-      utterance.pitch = 1.05;
-      utterance.onend = () => setIsAudioPlaying(false);
-      utterance.onerror = () => setIsAudioPlaying(false);
-      setIsAudioPlaying(true);
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      setIsAudioPlaying(false);
+    if (audioStatus === 'playing') {
+      pauseBuddySpeech(setAudioStatus);
+      return;
     }
-  }, [buddyDialogue, isAudioPlaying]);
+    if (audioStatus === 'paused') {
+      resumeBuddySpeech(setAudioStatus);
+      return;
+    }
+    speakBuddyText({
+      text: buddyDialogue,
+      lang: 'english',
+      rate: 1.0,
+      pitch: 1.05,
+      onStatusChange: setAudioStatus,
+    });
+  }, [buddyDialogue, audioStatus]);
 
   // Stop narration cleanly when step/dialogue changes or classroom unmounts.
   useEffect(() => {
-    setIsAudioPlaying(false);
+    stopBuddySpeech(setAudioStatus);
     return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // ignore
-        }
-      }
+      stopBuddySpeech();
     };
   }, [buddyDialogue]);
 
@@ -529,9 +530,9 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
               className="w-full"
             />
 
-            {concept.id === 'neural_network_basics' && (
+            {(concept.id === 'neural_network_basics' || lesson.contentOrigin === 'generated') && (
               <section
-                data-testid="neural-theory-card"
+                data-testid={concept.id === 'neural_network_basics' ? 'neural-theory-card' : 'generated-theory-card'}
                 aria-label="Current step theory"
                 className="shrink-0 rounded-[22px] border border-sky-400/20 bg-[#071231]/90 p-3.5 shadow-[0_18px_45px_-26px_rgba(14,165,233,.7)] backdrop-blur-md"
               >
@@ -540,11 +541,18 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                     <BookOpen className="h-3.5 w-3.5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[9px] font-mono font-bold uppercase tracking-[0.18em] text-sky-300/80">Theory</p>
+                    <p className="text-[9px] font-mono font-bold uppercase tracking-[0.18em] text-sky-300/80">
+                      {lesson.contentOrigin === 'generated' ? 'Dynamic Theory' : 'Theory'}
+                    </p>
                     <h3 className="truncate text-xs font-black text-white">{step.title}</h3>
                   </div>
                 </div>
                 <p className="text-[10.5px] leading-relaxed text-slate-300">{step.boardSummary}</p>
+                {step.realWorldAnalogy && (
+                  <p className="mt-1.5 text-[10px] leading-relaxed text-cyan-200/85">
+                    <span className="font-bold">Analogy:</span> {step.realWorldAnalogy}
+                  </p>
+                )}
                 <div className="mt-2 rounded-xl border border-indigo-400/20 bg-indigo-500/[0.07] px-2.5 py-2">
                   <p className="text-[9px] font-mono font-bold uppercase tracking-[0.14em] text-indigo-300">Key idea</p>
                   <p className="mt-0.5 text-[10.5px] leading-relaxed text-slate-200">{step.keyPrinciple}</p>

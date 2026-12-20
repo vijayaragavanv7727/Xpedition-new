@@ -577,7 +577,14 @@ export interface XiraClassContext {
   topicTitle: string;
   stepId: string;
   stepTitle: string;
+  stepNumber?: number;
+  learningObjective?: string;
+  theorySummary?: string;
   keyIdea: string;
+  visualExplanation?: string;
+  workedExampleSummary?: string;
+  previousSteps?: string[];
+  contentOrigin?: 'curated' | 'generated';
   tryThis?: string;
   hint?: string;
   intent: ClassIntent;
@@ -585,15 +592,27 @@ export interface XiraClassContext {
 
 export function selectXiraContext(state: ClassRuntimeState): XiraClassContext {
   const step = selectCurrentStep(state);
+  const priorSteps = state.lesson.steps
+    .slice(Math.max(0, state.stepIndex - 3), state.stepIndex)
+    .map((s) => `${s.stepNumber}. ${s.title}: ${s.keyPrinciple || s.boardSummary}`.slice(0, 140));
   return {
     conceptId: state.conceptId,
     subject: state.lesson.subject,
     topicTitle: state.lesson.topicTitle,
     stepId: step.id,
     stepTitle: step.title,
+    stepNumber: step.stepNumber,
+    learningObjective: step.learningObjective || state.lesson.learningObjective,
+    theorySummary: step.detailedExplanation || step.boardSummary,
     keyIdea: step.keyPrinciple || step.boardSummary,
+    visualExplanation: step.xiraStepContext?.visualExplanation || step.visualSpec?.explanation || step.visualSpec?.caption,
+    workedExampleSummary:
+      step.xiraStepContext?.workedExampleSummary ||
+      (step.example ? `${step.example.title}: ${step.example.description}`.slice(0, 220) : undefined),
+    previousSteps: priorSteps,
+    contentOrigin: state.lesson.contentOrigin ?? 'curated',
     tryThis: step.tryThis,
-    hint: step.hintText,
+    hint: step.hintText || step.progressiveHint?.hints?.[0],
     intent: state.intent,
   };
 }

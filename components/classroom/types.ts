@@ -9,6 +9,7 @@
  */
 
 import { BuddyState } from '@/components/buddy/BuddyState';
+import type { ProgrammaticVisualSpec } from '@/lib/visualEngine/types';
 
 export type ClassroomToolType =
   | 'lesson'
@@ -121,6 +122,19 @@ export interface ClassroomLessonStep {
    * the theory that the visual supports. Lesson-owned; never shared across concepts.
    */
   teach?: StepTeaching;
+  /** Phase 1 Universal Lesson optional enriched fields (never breaks curated lessons). */
+  learningObjective?: string;
+  difficulty?: 'beginner' | 'intermediate' | 'advanced';
+  detailedExplanation?: string;
+  beginnerExplanation?: string;
+  realWorldAnalogy?: string;
+  terminology?: Array<{ term: string; definition: string }>;
+  visualSpec?: ProgrammaticVisualSpec;
+  xiraStepContext?: {
+    keyFacts: string[];
+    visualExplanation: string;
+    workedExampleSummary: string;
+  };
 }
 
 /** One explained step of "How it works", linked to a part of the visual. */
@@ -248,5 +262,29 @@ export interface ClassroomLesson {
   visualData?: Record<string, unknown>;
   /** One-line definition of the concept, shown on the Smart Board. */
   definition?: string;
+  /** Explicit origin metadata distinguishing curated vs dynamically generated lessons. */
+  contentOrigin?: 'curated' | 'generated';
+  /** Phase 1 enriched universal lesson metadata & derived learning resources. */
+  academicDomain?: string;
+  difficulty?: 'beginner' | 'intermediate' | 'advanced';
+  prerequisites?: string[];
+  learningObjectives?: string[];
+  relatedConcepts?: string[];
+  recommendedNextConcepts?: string[];
+  finalSummary?: string;
+  shortAnswerQuestions?: Array<{
+    id: string;
+    prompt: string;
+    sampleAnswer: string;
+    workedSolution: string;
+  }>;
+  generationMetadata?: {
+    schemaVersion: string;
+    provider: string;
+    modelUsed?: string;
+    generatedAt: string;
+    cached?: boolean;
+    lessonVersionId?: string;
+  };
 }
 

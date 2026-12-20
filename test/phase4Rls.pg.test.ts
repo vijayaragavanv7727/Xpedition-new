@@ -264,6 +264,60 @@ async function main() {
       assert.strictEqual(ok(db, asA, `DELETE FROM public.classroom_telemetry WHERE user_id = '${A}' RETURNING id;`).length, 1);
       assert.deepStrictEqual(ok(db, asA, `DELETE FROM public.generation_jobs WHERE job_id = 'job_A1' RETURNING job_id;`), ['job_A1']);
     });
+
+    console.log('\nR7. Phase 1 Universal Lesson Engine RLS & Caching');
+    await test('R7.1 shared generated lessons are reusable across authenticated learners; anon sees nothing', () => {
+      const vid = ok(
+        db,
+        asA,
+        `SELECT public.xp_upsert_generated_lesson(
+          'photosynthesis', 'Photosynthesis', 'Biology', 'Life Sciences', 'intermediate', 'english',
+          '1.0.0', 'photosynthesis:intermediate:english:1.0.0', 6,
+          '{"modules":6}'::jsonb, '{"conceptSlug":"photosynthesis"}'::jsonb, '[]'::jsonb, '[]'::jsonb, '{"provider":"groq"}'::jsonb,
+          ARRAY['photosynthesis', 'plant photosynthesis']
+        );`
+      )[0];
+      assert.ok(vid && vid.length > 10, 'lesson version id created');
+      assert.strictEqual(count(db, asB, `SELECT count(*) FROM public.generated_lesson_versions WHERE cache_key = 'photosynthesis:intermediate:english:1.0.0';`), 1);
+      assert.strictEqual(count(db, anon, `SELECT count(*) FROM public.generated_lesson_versions;`), 0);
+      assert.strictEqual(count(db, anon, `SELECT count(*) FROM public.concepts;`), 0);
+      denied(db, anon, `SELECT public.xp_upsert_generated_lesson('x_anon','X','S','D','beginner','english','1.0.0','k',5,'{}','{}','[]','[]','{}');`);
+    });
+    await test('R7.2 curated concepts cannot be overwritten by generated lessons', () => {
+      ok(db, su, `INSERT INTO public.concepts (slug, canonical_name, subject, content_origin) VALUES ('neural_network_basics', 'Neural Networks', 'Artificial Intelligence', 'curated') ON CONFLICT (slug) DO NOTHING;`);
+      denied(
+        db,
+        asA,
+        `SELECT public.xp_upsert_generated_lesson(
+          'neural_network_basics', 'Fake NN', 'AI', 'AI', 'beginner', 'english',
+          '1.0.0', 'neural_network_basics:beginner:english:1.0.0', 5,
+          '{}'::jsonb, '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, '{}'::jsonb
+        );`
+      );
+    });
+    await test('R7.3 private learner_lesson_progress is strictly isolated per auth.uid()', () => {
+      ok(db, asA, `INSERT INTO public.learner_lesson_progress (user_id, concept_slug, current_step_index, mastery_score, notes_text) VALUES ('${A}', 'photosynthesis', 2, 65, 'A private notes');`);
+      assert.strictEqual(count(db, asB, `SELECT count(*) FROM public.learner_lesson_progress;`), 0);
+      assert.strictEqual(count(db, anon, `SELECT count(*) FROM public.learner_lesson_progress;`), 0);
+      denied(db, asB, `INSERT INTO public.learner_lesson_progress (user_id, concept_slug) VALUES ('${A}', 'operating_systems');`);
+      assert.deepStrictEqual(ok(db, asB, `UPDATE public.learner_lesson_progress SET mastery_score = 0 WHERE concept_slug = 'photosynthesis' RETURNING id;`), []);
+    });
+    await test('R7.4 lesson_generation_runs enforces owner RLS and single-flight active dedup', () => {
+      ok(db, asA, `INSERT INTO public.lesson_generation_runs (run_id, cache_key, concept_slug, requested_query, user_id, stage, status) VALUES ('run_A1', 'quantum_computing:intermediate:english:1.0.0', 'quantum_computing', 'Quantum Computing', '${A}', 'curriculum', 'running');`);
+      assert.strictEqual(count(db, asB, `SELECT count(*) FROM public.lesson_generation_runs;`), 0);
+      // Concurrent active run for same cache_key must be rejected by unique index (23505)
+      denied(
+        db,
+        asB,
+        `INSERT INTO public.lesson_generation_runs (run_id, cache_key, concept_slug, requested_query, user_id, stage, status) VALUES ('run_B1', 'quantum_computing:intermediate:english:1.0.0', 'quantum_computing', 'Quantum Computing', '${B}', 'understanding', 'running');`,
+        ['23505']
+      );
+    });
+    await test('R7.5 shared xira_explanation_cache is readable by authenticated learners and blocked for anon', () => {
+      ok(db, asA, `SELECT public.xp_cache_xira_explanation('photosynthesis:step_1:why:english', 'photosynthesis', 'step_1', 'why', 'english', 'Chlorophyll absorbs red and blue wavelengths.', 'groq');`);
+      assert.strictEqual(count(db, asB, `SELECT count(*) FROM public.xira_explanation_cache WHERE cache_key = 'photosynthesis:step_1:why:english';`), 1);
+      assert.strictEqual(count(db, anon, `SELECT count(*) FROM public.xira_explanation_cache;`), 0);
+    });
   } finally {
     dropDatabase(server, dbName);
   }

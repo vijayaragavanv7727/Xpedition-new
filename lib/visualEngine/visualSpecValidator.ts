@@ -1,0 +1,397 @@
+/**
+ * XPEDITION Phase 1 — Visual Specification Validator & Safe Fallback
+ *
+ * Validates structural and mathematical invariants of AI-generated visual specs,
+ * rejects raw HTML/JS/event-handler payloads, and constructs clean educational
+ * fallback specs when an unsupported or malformed spec arrives.
+ */
+
+import type {
+  ComparisonSpecData,
+  DataStructureSpecData,
+  DecisionTreeSpecData,
+  FlowchartSpecData,
+  HierarchySpecData,
+  LabeledComponentSpecData,
+  LayeredArchitectureSpecData,
+  MathGraphSpecData,
+  NetworkDiagramSpecData,
+  ProcessDiagramSpecData,
+  ProgrammaticVisualKind,
+  ProgrammaticVisualSpec,
+  StepTransformationSpecData,
+  TimelineSpecData,
+} from './types';
+
+export const SUPPORTED_VISUAL_KINDS: ReadonlySet<ProgrammaticVisualKind> = new Set([
+  'flowchart',
+  'process_diagram',
+  'hierarchy',
+  'timeline',
+  'comparison',
+  'math_graph',
+  'network_diagram',
+  'decision_tree',
+  'data_structure',
+  'layered_architecture',
+  'labeled_component',
+  'step_transformation',
+]);
+
+const UNSAFE_MARKUP_RE = /<\s*script\b|javascript:|on[a-z]+\s*=|<\s*iframe\b|<\s*object\b|<\s*embed\b/i;
+
+function hasUnsafeString(value: unknown, depth = 0): boolean {
+  if (depth > 8 || value == null) return false;
+  if (typeof value === 'string') return UNSAFE_MARKUP_RE.test(value);
+  if (Array.isArray(value)) return value.some((item) => hasUnsafeString(item, depth + 1));
+  if (typeof value === 'object') {
+    return Object.values(value as Record<string, unknown>).some((v) => hasUnsafeString(v, depth + 1));
+  }
+  return false;
+}
+
+export interface VisualValidationResult {
+  valid: boolean;
+  errors: string[];
+  sanitized?: ProgrammaticVisualSpec;
+}
+
+function cleanStr(val: unknown, maxLen: number, fallback = ''): string {
+  const s = String(val ?? '')
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return (s || fallback).slice(0, maxLen);
+}
+
+export function validateVisualSpec(raw: unknown): VisualValidationResult {
+  const errors: string[] = [];
+  if (!raw || typeof raw !== 'object') {
+    return { valid: false, errors: ['Visual spec must be a non-null object.'] };
+  }
+  if (hasUnsafeString(raw)) {
+    return { valid: false, errors: ['Visual spec contains unsafe HTML/JS/script content.'] };
+  }
+
+  const obj = raw as Record<string, unknown>;
+  const kind = String(obj.kind || '') as ProgrammaticVisualKind;
+  if (!SUPPORTED_VISUAL_KINDS.has(kind)) {
+    errors.push(`Unsupported visual kind "${kind}".`);
+    return { valid: false, errors };
+  }
+
+  const title = cleanStr(obj.title, 120);
+  const caption = cleanStr(obj.caption, 220, title);
+  const altText = cleanStr(obj.altText, 220, caption || title);
+  const explanation = cleanStr(obj.explanation, 320, caption || title);
+  if (!title) errors.push('Visual spec title is required.');
+
+  const data = obj.data;
+  if (!data || typeof data !== 'object') {
+    errors.push('Visual spec data must be an object.');
+    return { valid: false, errors };
+  }
+  const d = data as Record<string, any>;
+
+  switch (kind) {
+    case 'flowchart': {
+      const nodes = Array.isArray(d.nodes) ? d.nodes : [];
+      const edges = Array.isArray(d.edges) ? d.edges : [];
+      if (nodes.length < 2 || nodes.length > 10) errors.push('Flowchart requires 2..10 nodes.');
+      const nodeIds = new Set(nodes.map((n: any) => String(n?.id || '').trim()).filter(Boolean));
+      if (nodeIds.size !== nodes.length) errors.push('Flowchart node IDs must be unique and non-empty.');
+      for (const e of edges) {
+        if (!nodeIds.has(String(e?.from || '')) || !nodeIds.has(String(e?.to || ''))) {
+          errors.push(`Flowchart edge (${e?.from} -> ${e?.to}) references missing node.`);
+        }
+      }
+      if (errors.length === 0) {
+        const cleanData: FlowchartSpecData = {
+          direction: d.direction === 'vertical' ? 'vertical' : 'horizontal',
+          nodes: nodes.map((n: any) => ({
+            id: cleanStr(n.id, 32),
+            label: cleanStr(n.label, 48, 'Step'),
+            sublabel: n.sublabel ? cleanStr(n.sublabel, 72) : undefined,
+            accent: ['cyan', 'violet', 'emerald', 'amber', 'rose', 'slate'].includes(n.accent) ? n.accent : 'cyan',
+          })),
+          edges: edges.map((e: any) => ({
+            from: cleanStr(e.from, 32),
+            to: cleanStr(e.to, 32),
+            label: e.label ? cleanStr(e.label, 36) : undefined,
+          })),
+        };
+        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+      }
+      break;
+    }
+
+    case 'process_diagram': {
+      const stages = Array.isArray(d.stages) ? d.stages : [];
+      if (stages.length < 2 || stages.length > 8) errors.push('Process diagram requires 2..8 stages.');
+      if (errors.length === 0) {
+        const cleanData: ProcessDiagramSpecData = {
+          cyclic: Boolean(d.cyclic),
+          stages: stages.map((s: any, idx: number) => ({
+            step: Number(s?.step) || idx + 1,
+            title: cleanStr(s?.title, 48, `Stage ${idx + 1}`),
+            detail: cleanStr(s?.detail, 120, ''),
+            formula: s?.formula ? cleanStr(s.formula, 80) : undefined,
+          })),
+        };
+        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+      }
+      break;
+    }
+
+    case 'hierarchy': {
+      const nodes = Array.isArray(d.nodes) ? d.nodes : [];
+      if (nodes.length < 2 || nodes.length > 12) errors.push('Hierarchy requires 2..12 nodes.');
+      if (errors.length === 0) {
+        const cleanData: HierarchySpecData = {
+          rootLabel: cleanStr(d.rootLabel, 64, title),
+          nodes: nodes.map((n: any, idx: number) => ({
+            id: cleanStr(n?.id, 32, `h_${idx + 1}`),
+            label: cleanStr(n?.label, 48, `Node ${idx + 1}`),
+            detail: n?.detail ? cleanStr(n.detail, 90) : undefined,
+            parentId: n?.parentId ? cleanStr(n.parentId, 32) : null,
+          })),
+        };
+        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+      }
+      break;
+    }
+
+    case 'timeline': {
+      const events = Array.isArray(d.events) ? d.events : [];
+      if (events.length < 2 || events.length > 8) errors.push('Timeline requires 2..8 events.');
+      if (errors.length === 0) {
+        const cleanData: TimelineSpecData = {
+          events: events.map((ev: any, idx: number) => ({
+            period: cleanStr(ev?.period, 32, `Phase ${idx + 1}`),
+            title: cleanStr(ev?.title, 60, `Milestone ${idx + 1}`),
+            detail: cleanStr(ev?.detail, 140, ''),
+          })),
+        };
+        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+      }
+      break;
+    }
+
+    case 'comparison': {
+      const rows = Array.isArray(d.rows) ? d.rows : [];
+      if (rows.length < 2 || rows.length > 7) errors.push('Comparison diagram requires 2..7 rows.');
+      if (errors.length === 0) {
+        const cleanData: ComparisonSpecData = {
+          leftTitle: cleanStr(d.leftTitle, 48, 'Option A'),
+          rightTitle: cleanStr(d.rightTitle, 48, 'Option B'),
+          rows: rows.map((r: any, idx: number) => ({
+            dimension: cleanStr(r?.dimension, 48, `Criterion ${idx + 1}`),
+            left: cleanStr(r?.left, 110, '—'),
+            right: cleanStr(r?.right, 110, '—'),
+          })),
+        };
+        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+      }
+      break;
+    }
+
+    case 'math_graph': {
+      const series = Array.isArray(d.series) ? d.series : [];
+      const xRange = Array.isArray(d.xRange) && d.xRange.length === 2 ? d.xRange.map(Number) : [-5, 5];
+      const yRange = Array.isArray(d.yRange) && d.yRange.length === 2 ? d.yRange.map(Number) : [-5, 5];
+      if (!Number.isFinite(xRange[0]) || !Number.isFinite(xRange[1]) || xRange[0] >= xRange[1]) {
+        errors.push('Math graph requires valid xRange [min, max] with min < max.');
+      }
+      if (!Number.isFinite(yRange[0]) || !Number.isFinite(yRange[1]) || yRange[0] >= yRange[1]) {
+        errors.push('Math graph requires valid yRange [min, max] with min < max.');
+      }
+      if (series.length < 1 || series.length > 4) errors.push('Math graph requires 1..4 series.');
+      const cleanSeries = series.map((s: any, idx: number) => {
+        const pts = (Array.isArray(s?.points) ? s.points : [])
+          .map((pt: any) => ({ x: Number(pt?.x), y: Number(pt?.y) }))
+          .filter((pt: { x: number; y: number }) => Number.isFinite(pt.x) && Number.isFinite(pt.y));
+        if (pts.length < 2) errors.push(`Math graph series ${idx + 1} needs at least 2 finite numeric points.`);
+        return {
+          label: cleanStr(s?.label, 40, `f${idx + 1}(x)`),
+          points: pts.slice(0, 60),
+          accent: (['cyan', 'violet', 'emerald', 'amber'].includes(s?.accent) ? s.accent : 'cyan') as 'cyan' | 'violet' | 'emerald' | 'amber',
+        };
+      });
+      if (errors.length === 0) {
+        const cleanData: MathGraphSpecData = {
+          xLabel: cleanStr(d.xLabel, 32, 'x'),
+          yLabel: cleanStr(d.yLabel, 32, 'y'),
+          equationLatex: d.equationLatex ? cleanStr(d.equationLatex, 120) : undefined,
+          xRange: [xRange[0], xRange[1]],
+          yRange: [yRange[0], yRange[1]],
+          series: cleanSeries,
+          annotations: Array.isArray(d.annotations)
+            ? d.annotations
+                .filter((a: any) => Number.isFinite(Number(a?.x)) && Number.isFinite(Number(a?.y)))
+                .slice(0, 5)
+                .map((a: any) => ({ x: Number(a.x), y: Number(a.y), label: cleanStr(a.label, 36) }))
+            : [],
+        };
+        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+      }
+      break;
+    }
+
+    case 'network_diagram': {
+      const layers = Array.isArray(d.layers) ? d.layers : [];
+      const nodes = Array.isArray(d.nodes) ? d.nodes : [];
+      if (layers.length < 2 && nodes.length < 2) {
+        errors.push('Network diagram requires at least 2 layers or 2 nodes.');
+      }
+      if (errors.length === 0) {
+        const cleanData: NetworkDiagramSpecData = layers.length >= 2
+          ? {
+              layers: layers.slice(0, 5).map((l: any, idx: number) => ({
+                name: cleanStr(l?.name, 36, `Layer ${idx + 1}`),
+                nodes: (Array.isArray(l?.nodes) ? l.nodes : ['N1', 'N2']).slice(0, 5).map((n: any) => cleanStr(n, 24, 'Node')),
+              })),
+            }
+          : {
+              nodes: nodes.slice(0, 8).map((n: any, idx: number) => ({
+                id: cleanStr(n?.id, 24, `n${idx + 1}`),
+                label: cleanStr(n?.label, 32, `Node ${idx + 1}`),
+              })),
+              edges: (Array.isArray(d.edges) ? d.edges : []).slice(0, 16).map((e: any) => ({
+                from: cleanStr(e?.from, 24),
+                to: cleanStr(e?.to, 24),
+                label: e?.label ? cleanStr(e.label, 24) : undefined,
+              })),
+            };
+        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+      }
+      break;
+    }
+
+    case 'decision_tree': {
+      const nodes = Array.isArray(d.nodes) ? d.nodes : [];
+      if (nodes.length < 3 || nodes.length > 9) errors.push('Decision tree requires 3..9 nodes.');
+      if (errors.length === 0) {
+        const cleanData: DecisionTreeSpecData = {
+          nodes: nodes.map((n: any, idx: number) => ({
+            id: cleanStr(n?.id, 24, `dt_${idx + 1}`),
+            questionOrOutcome: cleanStr(n?.questionOrOutcome, 72, 'Decision'),
+            yesTargetId: n?.yesTargetId ? cleanStr(n.yesTargetId, 24) : undefined,
+            noTargetId: n?.noTargetId ? cleanStr(n.noTargetId, 24) : undefined,
+            isLeaf: Boolean(n?.isLeaf),
+          })),
+        };
+        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+      }
+      break;
+    }
+
+    case 'data_structure': {
+      const items = Array.isArray(d.items) ? d.items : [];
+      if (items.length < 2 || items.length > 10) errors.push('Data structure visual requires 2..10 items.');
+      const st = ['array', 'stack', 'queue', 'linked_list', 'tree', 'hash_table'].includes(d.structureType)
+        ? d.structureType
+        : 'array';
+      if (errors.length === 0) {
+        const cleanData: DataStructureSpecData = {
+          structureType: st,
+          items: items.map((it: any, idx: number) => ({
+            key: it?.key !== undefined ? cleanStr(it.key, 24) : String(idx),
+            value: cleanStr(it?.value, 32, '?'),
+            pointer: it?.pointer ? cleanStr(it.pointer, 24) : undefined,
+            highlight: Boolean(it?.highlight),
+          })),
+          operationNote: d.operationNote ? cleanStr(d.operationNote, 120) : undefined,
+        };
+        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+      }
+      break;
+    }
+
+    case 'layered_architecture': {
+      const layers = Array.isArray(d.layers) ? d.layers : [];
+      if (layers.length < 2 || layers.length > 7) errors.push('Layered architecture requires 2..7 layers.');
+      if (errors.length === 0) {
+        const cleanData: LayeredArchitectureSpecData = {
+          layers: layers.map((l: any, idx: number) => ({
+            level: Number(l?.level) || idx + 1,
+            name: cleanStr(l?.name, 48, `Layer ${idx + 1}`),
+            responsibility: cleanStr(l?.responsibility, 120, ''),
+            components: Array.isArray(l?.components) ? l.components.slice(0, 5).map((c: any) => cleanStr(c, 32)) : [],
+          })),
+        };
+        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+      }
+      break;
+    }
+
+    case 'labeled_component': {
+      const parts = Array.isArray(d.parts) ? d.parts : [];
+      if (parts.length < 2 || parts.length > 8) errors.push('Labeled component diagram requires 2..8 parts.');
+      const shape = ['cell', 'system_box', 'circuit', 'organ', 'wave', 'atom', 'generic'].includes(d.subjectShape)
+        ? d.subjectShape
+        : 'generic';
+      if (errors.length === 0) {
+        const cleanData: LabeledComponentSpecData = {
+          subjectShape: shape,
+          parts: parts.map((p: any, idx: number) => ({
+            id: cleanStr(p?.id, 24, `part_${idx + 1}`),
+            name: cleanStr(p?.name, 42, `Part ${idx + 1}`),
+            role: cleanStr(p?.role, 120, ''),
+            xPercent: Math.max(12, Math.min(88, Number(p?.xPercent) || 20 + ((idx * 18) % 65))),
+            yPercent: Math.max(15, Math.min(85, Number(p?.yPercent) || 22 + ((idx * 21) % 60))),
+          })),
+        };
+        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+      }
+      break;
+    }
+
+    case 'step_transformation': {
+      const stages = Array.isArray(d.stages) ? d.stages : [];
+      if (stages.length < 2 || stages.length > 6) errors.push('Step transformation requires 2..6 stages.');
+      if (errors.length === 0) {
+        const cleanData: StepTransformationSpecData = {
+          stages: stages.map((s: any, idx: number) => ({
+            label: cleanStr(s?.label, 42, `Step ${idx + 1}`),
+            before: cleanStr(s?.before, 64, 'Input'),
+            operation: cleanStr(s?.operation, 64, 'Transform'),
+            after: cleanStr(s?.after, 64, 'Output'),
+          })),
+        };
+        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+      }
+      break;
+    }
+  }
+
+  return { valid: false, errors: errors.length ? errors : ['Invalid visual spec payload.'] };
+}
+
+/** Deterministic educational fallback when a visual spec is unsupported or malformed. */
+export function buildSafeFallbackVisualSpec(params: {
+  title: string;
+  conceptName: string;
+  keyIdea: string;
+  summary: string;
+  workedExample?: string;
+}): ProgrammaticVisualSpec {
+  return {
+    kind: 'process_diagram',
+    title: cleanStr(params.title, 100, params.conceptName),
+    caption: cleanStr(params.keyIdea, 180, params.summary),
+    altText: `Structured learning flow diagram for ${cleanStr(params.title, 80, params.conceptName)}`,
+    explanation: cleanStr(params.summary, 280),
+    providerId: 'programmatic_svg',
+    data: {
+      cyclic: false,
+      stages: [
+        { step: 1, title: 'Core Concept', detail: cleanStr(params.conceptName, 90) },
+        { step: 2, title: 'Mechanism', detail: cleanStr(params.summary, 110) },
+        { step: 3, title: 'Key Takeaway', detail: cleanStr(params.keyIdea, 110) },
+        ...(params.workedExample
+          ? [{ step: 4, title: 'Example', detail: cleanStr(params.workedExample, 110) }]
+          : []),
+      ],
+    },
+  };
+}

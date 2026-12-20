@@ -19,8 +19,16 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
-import { Volume2, Square } from 'lucide-react';
+import { Volume2, Square, Pause, Play } from 'lucide-react';
 import { BuddyState, BUDDY_STATE_CONFIG } from '@/components/buddy/BuddyState';
+import {
+  isBrowserSpeechAvailable,
+  pauseBuddySpeech,
+  resumeBuddySpeech,
+  speakBuddyText,
+  stopBuddySpeech,
+  type BuddyPlaybackStatus,
+} from '@/lib/audio/buddySpeechController';
 
 export type BuddyPose = 'teach' | 'think' | 'cheer' | 'support' | 'rest';
 
@@ -99,41 +107,46 @@ export const BuddyTeacherStage: React.FC<BuddyTeacherStageProps> = React.memo(({
   accessory,
   className = '',
 }) => {
-  const [speaking, setSpeaking] = useState(false);
+  const [playbackStatus, setPlaybackStatus] = useState<BuddyPlaybackStatus>('idle');
+  const speaking = playbackStatus === 'playing';
+  const paused = playbackStatus === 'paused';
+  const speechUnavailable = playbackStatus === 'unavailable';
   const config = BUDDY_STATE_CONFIG[state] || BUDDY_STATE_CONFIG.EXPLAINING;
   const color = config.visorColor;
   const pose = buddyPoseFor(state);
   const compact = variant === 'compact';
 
   const toggleSpeech = useCallback(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
-      setSpeaking(false);
+    if (!isBrowserSpeechAvailable()) {
+      setPlaybackStatus('unavailable');
       return;
     }
-    try {
-      window.speechSynthesis.cancel();
-      if (speaking) {
-        setSpeaking(false);
-        return;
-      }
-      const utterance = new SpeechSynthesisUtterance(dialogue);
-      utterance.lang = 'en-IN';
-      utterance.rate = 1.0;
-      utterance.pitch = 1.05;
-      utterance.onend = () => setSpeaking(false);
-      utterance.onerror = () => setSpeaking(false);
-      setSpeaking(true);
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      setSpeaking(false);
+    if (playbackStatus === 'playing') {
+      pauseBuddySpeech(setPlaybackStatus);
+      return;
     }
-  }, [dialogue, speaking]);
+    if (playbackStatus === 'paused') {
+      resumeBuddySpeech(setPlaybackStatus);
+      return;
+    }
+    speakBuddyText({
+      text: dialogue,
+      lang: 'english',
+      rate: 1.0,
+      pitch: 1.05,
+      onStatusChange: setPlaybackStatus,
+    });
+  }, [dialogue, playbackStatus]);
 
-  // New line from Buddy: stop reading the old one.
+  const handleStopSpeech = useCallback(() => {
+    stopBuddySpeech(setPlaybackStatus);
+  }, []);
+
+  // New line from Buddy: stop reading the old one cleanly.
   useEffect(() => {
-    setSpeaking(false);
+    stopBuddySpeech(setPlaybackStatus);
     return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+      stopBuddySpeech();
     };
   }, [dialogue]);
 
@@ -151,13 +164,26 @@ export const BuddyTeacherStage: React.FC<BuddyTeacherStageProps> = React.memo(({
         <button
           type="button"
           onClick={toggleSpeech}
-          aria-label={speaking ? 'Stop Buddy speaking' : 'Listen to Buddy speak'}
+          disabled={speechUnavailable}
+          aria-label={speaking ? 'Pause Buddy speaking' : paused ? 'Resume Buddy speaking' : 'Listen to Buddy speak'}
           aria-pressed={speaking}
-          className="w-7 h-7 rounded-lg flex items-center justify-center border focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 cursor-pointer"
+          title={speechUnavailable ? 'Speech narration unavailable in this browser' : speaking ? 'Pause' : paused ? 'Resume' : 'Listen'}
+          className="w-7 h-7 rounded-lg flex items-center justify-center border disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 cursor-pointer"
           style={{ background: `${color}22`, borderColor: `${color}55`, color }}
         >
-          {speaking ? <Square className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5" />}
+          {speaking ? <Pause className="w-3 h-3" /> : paused ? <Play className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5" />}
         </button>
+        {(speaking || paused) && (
+          <button
+            type="button"
+            onClick={handleStopSpeech}
+            aria-label="Stop Buddy speaking"
+            title="Stop"
+            className="w-6 h-6 rounded-lg flex items-center justify-center border border-white/15 bg-white/[0.05] text-slate-300 hover:text-rose-300 cursor-pointer"
+          >
+            <Square className="w-2.5 h-2.5" />
+          </button>
+        )}
         <span className="font-sans text-xs font-bold text-white">{speakerName}</span>
         <span data-testid="buddy-mood" className="text-[10px] font-mono uppercase tracking-wide truncate" style={{ color }}>
           {config.label}

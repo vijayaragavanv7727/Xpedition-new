@@ -9,6 +9,7 @@ import {
   UNTRUSTED_INPUT_SECURITY_RULE,
   wrapUntrustedInput,
 } from '@/lib/security/piiScrubber';
+import { defaultLessonRepository } from '@/lib/lessonEngine/lessonRepository';
 import {
   runIntelligence,
   defaultDecisionEngine,
@@ -79,8 +80,36 @@ export async function POST(request: Request) {
     const misconception = sanitizePromptField(safeContext.misconception, 240, '');
     const hintsUsed = Math.max(0, Math.min(50, Number(safeContext.hintsUsed) || 0));
     const stepTitle = sanitizePromptField(safeContext.stepTitle, 140, '');
+    const stepId = sanitizePromptField(safeContext.stepId, 80, '');
+    const learningObjective = sanitizePromptField(safeContext.learningObjective, 220, '');
     const keyIdea = sanitizePromptField(safeContext.keyIdea, 240, '');
-    const theorySummary = sanitizePromptField(safeContext.theorySummary, 400, '');
+    const theorySummary = sanitizePromptField(safeContext.theorySummary, 500, '');
+    const visualExplanation = sanitizePromptField(safeContext.visualExplanation, 320, '');
+    const workedExampleSummary = sanitizePromptField(safeContext.workedExampleSummary, 280, '');
+    const previousSteps = Array.isArray(safeContext.previousSteps)
+      ? safeContext.previousSteps.slice(0, 3).map((s: any) => sanitizePromptField(s, 140, '')).filter(Boolean)
+      : [];
+    const actionType = ['why', 'simpler', 'example', 'hint', 'deeper'].includes(String(safeContext.actionType || ''))
+      ? String(safeContext.actionType)
+      : 'custom';
+
+    // Shared non-PII XIRA explanation cache for standard classroom quick actions
+    const cacheableXiraKey =
+      scope === 'classroom' && conceptIdFromContext && stepId && actionType !== 'custom' && !misconception
+        ? `${conceptIdFromContext}:${stepId}:${actionType}:${language}`.toLowerCase()
+        : null;
+
+    if (cacheableXiraKey) {
+      const cachedXira = await defaultLessonRepository.getCachedXiraExplanation(cacheableXiraKey);
+      if (cachedXira) {
+        return NextResponse.json({
+          reply: cachedXira.reply,
+          conceptId: conceptIdFromContext,
+          conceptName: concept,
+          cached: true,
+        });
+      }
+    }
 
     // Direct Capability Execution when explicitly requested
     if (executeAction) {
@@ -158,8 +187,12 @@ export async function POST(request: Request) {
 ${UNTRUSTED_INPUT_SECURITY_RULE}
 Active Lesson Topic: ${concept}
 Current Lesson Step: "${stepTitle || chunk || 'Core Concept'}"
+${learningObjective ? `Learning Objective: ${learningObjective}` : ''}
 ${theorySummary ? `Step Theory: ${theorySummary}` : ''}
 ${keyIdea ? `Step Key Idea: ${keyIdea}` : ''}
+${visualExplanation ? `Smart Board Visual Explanation: ${visualExplanation}` : ''}
+${workedExampleSummary ? `Worked Example: ${workedExampleSummary}` : ''}
+${previousSteps.length > 0 ? `Previous Steps Covered: ${previousSteps.join(' | ')}` : ''}
 Preferred Language: ${language}
 Learner Ability Level (theta): ${theta}
 Pedagogical Action: ${nextAction.action} (${nextAction.reason})
@@ -248,8 +281,20 @@ Rules:
     const resolvedConceptId = nextAction.targetConceptId || conceptIdFromContext || 'neural_network_basics';
 
     if (result && result.text) {
+      const replyText = result.text.trim();
+      if (cacheableXiraKey && replyText.length > 10) {
+        await defaultLessonRepository.saveCachedXiraExplanation({
+          cacheKey: cacheableXiraKey,
+          conceptSlug: conceptIdFromContext,
+          stepId,
+          actionType,
+          language,
+          replyText,
+          providerUsed: result.provider || 'groq',
+        });
+      }
       return NextResponse.json({
-        reply: result.text.trim(),
+        reply: replyText,
         nextAction,
         conceptId: resolvedConceptId,
         conceptName: nextAction.targetConceptName || concept,

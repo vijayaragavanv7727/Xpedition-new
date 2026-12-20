@@ -122,9 +122,13 @@ export function createDatabase(server: { host: string; port: string }, name: str
   if (!created.ok) throw new Error(`createdb failed: ${created.error}`);
   const target = { ...server, db: safe };
   const files = ['test/support/supabase-auth-shim.sql', 'supabase/schema.sql'];
-  const migrationPath = 'supabase/migrations/20261220_001_phase0_rls_hardening.sql';
-  if (fs.existsSync(path.join(ROOT, migrationPath))) {
-    files.push(migrationPath);
+  for (const mig of [
+    'supabase/migrations/20261220_001_phase0_rls_hardening.sql',
+    'supabase/migrations/20261220_002_phase1_universal_lessons.sql',
+  ]) {
+    if (fs.existsSync(path.join(ROOT, mig))) {
+      files.push(mig);
+    }
   }
   for (const file of files) {
     const loaded = psql(target, fs.readFileSync(path.join(ROOT, file), 'utf8'));

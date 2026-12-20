@@ -94,7 +94,7 @@ export const ClassroomXiraAssistant: React.FC<ClassroomXiraAssistantProps> = Rea
     setErrorMessage(null);
   }, [conceptId, context.stepId]);
 
-  const handleAsk = React.useCallback(async (queryText: string) => {
+  const handleAsk = React.useCallback(async (queryText: string, actionType?: string) => {
     const trimmed = queryText.trim();
     if (!trimmed || isLoading) return;
 
@@ -102,8 +102,8 @@ export const ClassroomXiraAssistant: React.FC<ClassroomXiraAssistantProps> = Rea
     setIsExpandedChat(true);
     setErrorMessage(null);
 
-    // Instant hint check
-    if (trimmed.toLowerCase().includes('hint') && stepHint) {
+    // Instant hint check (zero AI call when step hint exists)
+    if ((actionType === 'hint' || trimmed.toLowerCase().includes('hint')) && stepHint) {
       setTimeout(() => {
         setActiveResponse(
           {
@@ -128,7 +128,15 @@ export const ClassroomXiraAssistant: React.FC<ClassroomXiraAssistantProps> = Rea
             scope: 'classroom',
             conceptId,
             concept: topicTitle,
+            stepId: context.stepId,
             stepTitle: currentStepTitle,
+            learningObjective: context.learningObjective,
+            theorySummary: context.theorySummary,
+            keyIdea: context.keyIdea,
+            visualExplanation: context.visualExplanation,
+            workedExampleSummary: context.workedExampleSummary,
+            previousSteps: context.previousSteps,
+            actionType: actionType || 'custom',
             misconception: activeMisconception,
             hintsUsed: hintsUsedCount,
           },
@@ -356,7 +364,7 @@ export const ClassroomXiraAssistant: React.FC<ClassroomXiraAssistantProps> = Rea
               key={action.id}
               type="button"
               disabled={isLoading}
-              onClick={() => handleAsk(action.prompt)}
+              onClick={() => handleAsk(action.prompt, action.id)}
               title={action.prompt}
               data-xira-prompt={action.prompt}
               className="w-full px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.05] hover:border-white/[0.12] text-left flex items-center justify-between transition-all group cursor-pointer"
