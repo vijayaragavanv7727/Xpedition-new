@@ -17,7 +17,7 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Sparkles, HelpCircle, CheckCircle2, RotateCw, Lightbulb, Trophy, ArrowRight, Eye } from 'lucide-react';
-import type { ClassroomLesson, ClassroomToolType } from './types';
+import type { ClassroomLesson, ClassroomLessonStep, ClassroomToolType } from './types';
 import type { AdaptiveDirective } from '@/lib/classroom/classroomIntelligence';
 import type { CanonicalConcept } from '@/lib/concepts/types';
 import type { ClassAnswerState, StepEvidence, LessonEvidenceSummary } from '@/lib/classroom/classRuntime';
@@ -70,21 +70,30 @@ export interface SmartBoardProps {
 }
 
 const NEURAL_REFERENCE_VISUALS = [
-  { src: '/images/neural-network/step-01-one-neuron.png', alt: 'One Neuron reference visual' },
-  { src: '/images/neural-network/step-02-activation-functions.jpeg', alt: 'Activation Functions reference visual' },
-  { src: '/images/neural-network/step-03-forward-propagation.png', alt: 'Forward Propagation reference visual' },
-  { src: '/images/neural-network/step-04-loss-function.jpeg', alt: 'Loss Function reference visual' },
-  { src: '/images/neural-network/step-05-backpropagation.png', alt: 'Backpropagation reference visual' },
-  { src: '/images/neural-network/step-06-gradient-descent.png', alt: 'Gradient Descent reference visual' },
-  { src: '/images/neural-network/step-07-tokens-embeddings.jpeg', alt: 'Tokens and Embeddings reference visual' },
-  { src: '/images/neural-network/step-08-self-attention.jpeg', alt: 'Self-Attention reference visual' },
-  { src: '/images/neural-network/step-09-multi-head-attention.png', alt: 'Multi-Head Attention reference visual' },
-  { src: '/images/neural-network/step-10-transformer-block.png', alt: 'Transformer Block reference visual' },
+  { mode: 'm1', stepId: 'm1_single_neuron', label: 'M1 · One Neuron', src: '/images/neural-network/step-01-one-neuron.png', alt: 'One Neuron reference visual' },
+  { mode: 'm2', stepId: 'm2_activation', label: 'M2 · Activation Functions', src: '/images/neural-network/step-02-activation-functions.jpeg', alt: 'Activation Functions reference visual' },
+  { mode: 'm3', stepId: 'm3_forward', label: 'M3 · Forward Propagation', src: '/images/neural-network/step-03-forward-propagation.png', alt: 'Forward Propagation reference visual' },
+  { mode: 'm4', stepId: 'm4_loss', label: 'M4 · Loss Function', src: '/images/neural-network/step-04-loss-function.jpeg', alt: 'Loss Function reference visual' },
+  { mode: 'm5', stepId: 'm5_backprop', label: 'M5 · Backpropagation', src: '/images/neural-network/step-05-backpropagation.png', alt: 'Backpropagation reference visual' },
+  { mode: 'm6', stepId: 'm6_gradient', label: 'M6 · Gradient Descent', src: '/images/neural-network/step-06-gradient-descent.png', alt: 'Gradient Descent reference visual' },
+  { mode: 'm7', stepId: 'm7_embeddings', label: 'M7 · Tokens & Embeddings', src: '/images/neural-network/step-07-tokens-embeddings.jpeg', alt: 'Tokens and Embeddings reference visual' },
+  { mode: 'm8', stepId: 'm8_attention', label: 'M8 · Self-Attention', src: '/images/neural-network/step-08-self-attention.jpeg', alt: 'Self-Attention reference visual' },
+  { mode: 'm9', stepId: 'm9_heads_position', label: 'M9 · Multi-Head Attention + Position', src: '/images/neural-network/step-09-multi-head-attention.png', alt: 'Multi-Head Attention reference visual' },
+  { mode: 'm10', stepId: 'm10_transformer', label: 'M10 · Transformer Block', src: '/images/neural-network/step-10-transformer-block.png', alt: 'Transformer Block reference visual' },
 ] as const;
 
-const NeuralReferenceVisual: React.FC<{ stepIndex: number }> = ({ stepIndex }) => {
+function resolveNeuralReferenceVisual(step: ClassroomLessonStep, stepIndex: number) {
+  const mode = typeof step.visualData?.neuralMode === 'string' ? step.visualData.neuralMode : '';
+  const byModeOrId = NEURAL_REFERENCE_VISUALS.find(
+    (entry) => (mode && entry.mode === mode) || entry.stepId === step.id
+  );
+  if (byModeOrId) return byModeOrId;
+  return NEURAL_REFERENCE_VISUALS[Math.min(Math.max(stepIndex, 0), NEURAL_REFERENCE_VISUALS.length - 1)];
+}
+
+const NeuralReferenceVisual: React.FC<{ step: ClassroomLessonStep; stepIndex: number }> = ({ step, stepIndex }) => {
   const [expanded, setExpanded] = useState(false);
-  const visual = NEURAL_REFERENCE_VISUALS[Math.min(Math.max(stepIndex, 0), NEURAL_REFERENCE_VISUALS.length - 1)];
+  const visual = resolveNeuralReferenceVisual(step, stepIndex);
 
   return (
     <>
@@ -124,7 +133,7 @@ const NeuralReferenceVisual: React.FC<{ stepIndex: number }> = ({ stepIndex }) =
             <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] bg-[#030916]/95 px-3 py-2">
               <div className="min-w-0">
                 <div className="text-[8px] font-black uppercase tracking-[.18em] text-cyan-300/70">Neural Networks · Teaching Board</div>
-                <div className="mt-0.5 truncate text-[10px] font-semibold text-white/80">{visual.alt.replace(' reference visual', '')}</div>
+                <div className="mt-0.5 truncate text-[10px] font-semibold text-white/80">{step.title || visual.label}</div>
               </div>
               <button
                 type="button"
@@ -490,7 +499,7 @@ export const SmartBoard: React.FC<SmartBoardProps> = React.memo(({
                 </div>
                 <div className="relative min-h-[clamp(300px,38vh,470px)] overflow-hidden bg-[#020714]">
                   {concept.id === 'neural_network_basics' ? (
-                    <NeuralReferenceVisual stepIndex={stepIndex} />
+                    <NeuralReferenceVisual step={step} stepIndex={stepIndex} />
                   ) : (
                     <>
                       <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,.9)_0%,transparent 30%,rgba(89,72,190,.06)_100%)]" />

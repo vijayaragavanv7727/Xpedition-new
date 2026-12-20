@@ -13,7 +13,14 @@ import { Skeleton } from '@/components/ui';
  */
 function ClassPageContent() {
   const searchParams = useSearchParams();
-  return <ClassRoute rawConceptId={searchParams.get('concept')} rawIntent={searchParams.get('intent')} backHref="/learn" />;
+  return (
+    <ClassRoute
+      rawConceptId={searchParams.get('concept')}
+      rawIntent={searchParams.get('intent')}
+      rawStep={searchParams.get('step')}
+      backHref="/learn"
+    />
+  );
 }
 
 export default function ClassPage() {

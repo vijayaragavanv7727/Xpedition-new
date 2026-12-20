@@ -229,13 +229,24 @@ export class DecisionEngine {
    */
   decide(request: IntelligenceRequest): Decision {
     const nextAction = this.decideNextAction(request.learnerContext || {}, request.query || request.userPrompt);
+    const capability = request.requiredCapability || nextAction.capability;
+    const primaryProvider = request.forceProvider || nextAction.providerDecision.provider;
+
+    // Build real runtime failover list: every other configured provider supporting this capability.
+    const fallbackProviders = this.registry
+      .getProvidersForCapability(capability)
+      .filter((pId) => {
+        if (pId === primaryProvider) return false;
+        const p = this.registry.get(pId);
+        return Boolean(p && p.isConfigured());
+      });
 
     return {
-      capability: request.requiredCapability || nextAction.capability,
-      primaryProvider: request.forceProvider || nextAction.providerDecision.provider,
+      capability,
+      primaryProvider,
       reason: nextAction.reason,
       confidence: 0.9,
-      fallbackProviders: nextAction.providerDecision.fallbackUsed ? [] : ['groq'],
+      fallbackProviders,
     };
   }
 

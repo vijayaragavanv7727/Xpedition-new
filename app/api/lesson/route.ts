@@ -1,8 +1,12 @@
+import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
 import { callXiraLesson } from '@/lib/xira/remote';
 import { callAi } from '@/lib/ai';
 import { requireServerAuth } from '@/lib/auth/serverAuth';
 import { resolveLessonRequestIdentity } from '@/lib/concepts/routeConceptResolution';
+import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
+import { sanitizePromptField, UNTRUSTED_INPUT_SECURITY_RULE, wrapUntrustedInput } from '@/lib/security/piiScrubber';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -32,17 +36,28 @@ interface LessonResponse {
 export async function POST(request: Request) {
   try {
     const { user, errorResponse } = await requireServerAuth(request);
-    if (errorResponse) {
-      return errorResponse;
+    if (errorResponse || !user) {
+      return errorResponse!;
     }
 
-    const body = await request.json().catch(() => ({}));
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.aiLesson);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
+    }
+
+    const parsedBody = await readJsonBodyWithLimit(request, 16 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: true, message: parsedBody.error }, { status: parsedBody.status });
+    }
+    const body = (parsedBody.value && typeof parsedBody.value === 'object' ? parsedBody.value : {}) as Record<string, any>;
     // Exact concept identity: canonical ids use the registry title; no default concept.
     const identity = resolveLessonRequestIdentity(body);
     if (!identity.ok) {
       return NextResponse.json({ error: true, message: identity.error }, { status: 400 });
     }
-    const { conceptId, conceptName, conceptSummary } = identity;
+    const conceptId = identity.conceptId;
+    const conceptName = sanitizePromptField(identity.conceptName, 140, identity.conceptId);
+    const conceptSummary = sanitizePromptField(identity.conceptSummary, 360, '');
 
     const remoteLesson = await callXiraLesson({
       conceptId,
@@ -105,6 +120,7 @@ export async function POST(request: Request) {
     console.log('[Language Diagnostic 3] Provider System Prompt Language Directive:', languageRule);
 
     const systemPrompt = `${languageRule}
+${UNTRUSTED_INPUT_SECURITY_RULE}
 
 You are a world-class, engaging technical and academic tutor.
 Return ONLY valid minified JSON without markdown code fences, prose, or commentary.
@@ -150,11 +166,10 @@ STRICT TEACHING & STRUCTURE RULES:
 
    One remark only. It must sound like a person, not a script. Never forced, never every chunk.`;
 
-    const userPrompt = `Concept Name: "${conceptName}"
-Concept Summary: "${conceptSummary}"
-Learner Language: ${language}
-Starting Level: ${startingLevel}
-Current Mastery: ${masteryPercentage}% (${masteryBand} band)
+    const userPrompt = `${wrapUntrustedInput('lesson_request', `Concept Name: ${conceptName}\nConcept Summary: ${conceptSummary}`, 600)}
+Learner Language: ${sanitizePromptField(language, 32, 'english')}
+Starting Level: ${sanitizePromptField(startingLevel, 64, 'Complete beginner')}
+Current Mastery: ${Math.max(0, Math.min(100, masteryNum))}% (${masteryBand} band)
 
 Generate the complete authentic lesson now.`;
 

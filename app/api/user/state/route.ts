@@ -1,7 +1,9 @@
 import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
-import { defaultLocalPersistence, defaultSupabasePersistence, persistenceManager } from '@/lib/persistence';
+import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
+import { defaultLocalPersistence, defaultSupabasePersistence } from '@/lib/persistence';
 
 export const runtime = 'nodejs';
 
@@ -11,24 +13,19 @@ export const runtime = 'nodejs';
  */
 export async function GET(request: Request) {
   try {
-    let userId: string | null = null;
-    let email = 'learner@xpedition.local';
-    let displayName = 'Learner';
-
-    // 1. Check Supabase server session
-    const supabase = createClient();
-    if (supabase) {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        userId = user.id;
-        email = user.email || email;
-        displayName = user.user_metadata?.display_name || user.email?.split('@')[0] || displayName;
-      }
+    const { user, errorResponse } = await requireServerAuth(request);
+    if (errorResponse || !user) {
+      return errorResponse!;
     }
 
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.userRead);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
     }
+
+    const userId = user.id;
+    const email = user.email || 'learner@xpedition.local';
+    const displayName = user.user_metadata?.display_name || user.email?.split('@')[0] || 'Learner';
 
     // 2. Fetch canonical state
     let state = await defaultSupabasePersistence.getUserState(userId);
@@ -53,26 +50,27 @@ export async function GET(request: Request) {
  */
 export async function POST(request: Request) {
   try {
-    const body = await request.json().catch(() => null);
+    // 1. Verify session identity strictly BEFORE parsing request body
+    const { user, errorResponse } = await requireServerAuth(request);
+    if (errorResponse || !user) {
+      return errorResponse!;
+    }
+
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.userWrite);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
+    }
+
+    const parsedBody = await readJsonBodyWithLimit(request, 256 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const body = parsedBody.value as Record<string, any>;
     if (!body || !body.data || typeof body.data !== 'object') {
       return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
     }
 
-    let authenticatedUserId: string | null = null;
-
-    // 1. Verify session identity strictly via Supabase server client
-    const supabase = createClient();
-    if (supabase) {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        authenticatedUserId = user.id;
-      }
-    }
-
-    if (!authenticatedUserId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
+    const authenticatedUserId = user.id;
     const payloadData = body.data;
 
     // 2. User Isolation / IDOR Protection:

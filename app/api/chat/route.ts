@@ -1,6 +1,14 @@
+import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
 import { callXiraChat } from '@/lib/xira/remote';
 import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
+import {
+  sanitizePromptField,
+  UNTRUSTED_INPUT_SECURITY_RULE,
+  wrapUntrustedInput,
+} from '@/lib/security/piiScrubber';
 import {
   runIntelligence,
   defaultDecisionEngine,
@@ -18,8 +26,20 @@ export async function POST(request: Request) {
     if (errorResponse) {
       return errorResponse;
     }
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized: Valid session required' }, { status: 401 });
+    }
 
-    const body = await request.json().catch(() => ({}));
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.aiChat);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
+    }
+
+    const parsedBody = await readJsonBodyWithLimit(request, 32 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const body = (parsedBody.value && typeof parsedBody.value === 'object' ? parsedBody.value : {}) as Record<string, any>;
     const { message = '', context = {} } = body;
 
     const rawTrimmed = String(message).trim();
@@ -27,27 +47,40 @@ export async function POST(request: Request) {
       return NextResponse.json({ reply: "I'm here! What would you like to explore today?" });
     }
     const trimmedMessage = rawTrimmed.slice(0, 1000);
+    const safeContext = context && typeof context === 'object' ? context : {};
 
-    const remoteReply = await callXiraChat({ message: trimmedMessage, context });
+    const remoteReply = await callXiraChat({ message: trimmedMessage, context: safeContext });
     if (remoteReply) {
       return NextResponse.json({ reply: remoteReply, provider: 'ungalthozhan' });
     }
 
-    const {
-      scope = 'home',
-      concept = 'Core Topic',
-      chunk = '',
-      theta = -0.4,
-      language = 'english',
-      name = 'Learner',
-      goal = 'Skill Goal',
-      concepts = [],
-      fadingConcepts = [],
-      executeAction = undefined,
-      misconception = '',
-      hintsUsed = 0,
-      stepTitle = '',
-    } = context;
+    const rawScope = String(safeContext.scope || 'home');
+    const scope = ['classroom', 'tutor', 'workspace', 'home'].includes(rawScope) ? rawScope : 'home';
+    const concept = sanitizePromptField(safeContext.concept, 120, 'Core Topic');
+    const conceptIdFromContext = sanitizePromptField(safeContext.conceptId, 100, '');
+    const chunk = sanitizePromptField(safeContext.chunk, 400, '');
+    const theta = Number.isFinite(Number(safeContext.theta)) ? Math.max(-4, Math.min(4, Number(safeContext.theta))) : -0.4;
+    const rawLang = String(safeContext.language || 'english').toLowerCase().trim();
+    const language: 'english' | 'tanglish' | 'tamil' =
+      rawLang === 'tanglish' || rawLang === 'tamil' ? rawLang : 'english';
+    // Phase 0 privacy: never forward student name/email PII to external AI providers.
+    const goal = sanitizePromptField(safeContext.goal, 160, 'Skill Goal');
+    const concepts = Array.isArray(safeContext.concepts)
+      ? safeContext.concepts.slice(0, 12).map((c: any) => ({
+          id: sanitizePromptField(c?.id, 64, ''),
+          name: sanitizePromptField(c?.name, 80, ''),
+          masteryPercentage: Number(c?.masteryPercentage ?? c?.mastery ?? 0) || 0,
+        }))
+      : [];
+    const fadingConcepts = Array.isArray(safeContext.fadingConcepts)
+      ? safeContext.fadingConcepts.slice(0, 10).map((f: any) => sanitizePromptField(f, 80, '')).filter(Boolean)
+      : [];
+    const executeAction = typeof safeContext.executeAction === 'string' ? safeContext.executeAction : undefined;
+    const misconception = sanitizePromptField(safeContext.misconception, 240, '');
+    const hintsUsed = Math.max(0, Math.min(50, Number(safeContext.hintsUsed) || 0));
+    const stepTitle = sanitizePromptField(safeContext.stepTitle, 140, '');
+    const keyIdea = sanitizePromptField(safeContext.keyIdea, 240, '');
+    const theorySummary = sanitizePromptField(safeContext.theorySummary, 400, '');
 
     // Direct Capability Execution when explicitly requested
     if (executeAction) {
@@ -75,15 +108,15 @@ export async function POST(request: Request) {
     }
 
     // Direct Document-Grounded Learning when document context or notes query is detected
-    if (context.document || context.documentChunks || (context.documents && context.documents.length > 0)) {
+    if (safeContext.document || safeContext.documentChunks || (safeContext.documents && safeContext.documents.length > 0)) {
       const execContext: ExecutionContext = {
         learnerGoal: goal,
         conceptName: concept,
         language,
         userQuery: trimmedMessage,
-        document: context.document,
-        documents: context.documents,
-        documentChunks: context.documentChunks,
+        document: safeContext.document,
+        documents: safeContext.documents,
+        documentChunks: safeContext.documentChunks,
       };
       const docExecResult = await executeLearningAction('DOCUMENT_GROUNDED_QA', execContext);
       if (docExecResult.success && docExecResult.content) {
@@ -108,11 +141,12 @@ export async function POST(request: Request) {
     // Derive pedagogical next best action for XIRA companion guidance
     const partialState: Partial<LearnerState> = {
       goalText: goal,
+      currentConceptId: conceptIdFromContext || undefined,
       currentConceptName: concept,
       language,
       masteryPercentage: Math.round(100 / (1 + Math.exp(-Number(theta || -0.4)))),
-      fadingConcepts: Array.isArray(fadingConcepts) ? fadingConcepts : [],
-      weakConcepts: Array.isArray(concepts) ? concepts.filter((c: any) => (c.masteryPercentage || 0) < 60) : [],
+      fadingConcepts,
+      weakConcepts: concepts.filter((c: any) => (c.masteryPercentage || 0) < 60),
     };
 
     const nextAction = defaultDecisionEngine.decideNextAction(partialState, trimmedMessage);
@@ -121,8 +155,12 @@ export async function POST(request: Request) {
 
     if (scope === 'classroom') {
       systemPrompt = `You are XIRA, the cognitive classroom intelligence in Xpedition.
+${UNTRUSTED_INPUT_SECURITY_RULE}
 Active Lesson Topic: ${concept}
 Current Lesson Step: "${stepTitle || chunk || 'Core Concept'}"
+${theorySummary ? `Step Theory: ${theorySummary}` : ''}
+${keyIdea ? `Step Key Idea: ${keyIdea}` : ''}
+Preferred Language: ${language}
 Learner Ability Level (theta): ${theta}
 Pedagogical Action: ${nextAction.action} (${nextAction.reason})
 ${misconception ? `Detected Misconception to Clarify: ${misconception}` : ''}
@@ -141,10 +179,10 @@ Rules:
 4. Encourage doing and observing on the Smart Board.`;
     } else if (scope === 'tutor') {
       systemPrompt = `You are XYRA, the classroom AI teacher in XPedition.
+${UNTRUSTED_INPUT_SECURITY_RULE}
 Current Concept: ${concept}
 Current Lesson Chunk: "${chunk || 'Core Concept introduction'}"
 Learner Ability Level (theta): ${theta}
-Learner Name: ${name}
 Preferred Language: ${language}
 Pedagogical Focus: ${nextAction.action} (${nextAction.reason})
 
@@ -157,6 +195,7 @@ Rules:
 6. Speak in a friendly, supportive teacher tone.`;
     } else if (scope === 'workspace') {
       systemPrompt = `You are XIRA, the cognitive intelligence and study guide in XPedition.
+${UNTRUSTED_INPUT_SECURITY_RULE}
 Target Topic: ${concept}
 Learner Goal: ${goal}
 Learner Ability Level (theta): ${theta}
@@ -177,7 +216,7 @@ Rules:
 4. Maintain a supportive, inspiring educational tone.`;
     } else {
       systemPrompt = `You are XYRA, personal AI learning guide in XPedition.
-Learner Name: ${name}
+${UNTRUSTED_INPUT_SECURITY_RULE}
 Active Learning Goal: ${goal}
 Recommended Next Move: ${nextAction.action} — ${nextAction.reason}
 Skill Graph Concepts & Mastery: ${JSON.stringify(concepts)}
@@ -192,7 +231,7 @@ Rules:
 5. Maintain a warm, encouraging teacher voice.`;
     }
 
-    const userPrompt = `Learner asks: "${trimmedMessage}"`;
+    const userPrompt = `Answer the learner's question inside the untrusted tag below:\n${wrapUntrustedInput('student_message', trimmedMessage, 1000)}`;
 
     // Dispatch through the Xpedition Intelligence Layer
     const { result } = await runIntelligence<string>({
@@ -206,17 +245,19 @@ Rules:
       learnerContext: partialState,
     });
 
+    const resolvedConceptId = nextAction.targetConceptId || conceptIdFromContext || 'neural_network_basics';
+
     if (result && result.text) {
       return NextResponse.json({
         reply: result.text.trim(),
         nextAction,
-        conceptId: nextAction.targetConceptId || 'projectile_motion',
+        conceptId: resolvedConceptId,
         conceptName: nextAction.targetConceptName || concept,
       });
     }
 
     const fallback = scope === 'classroom'
-      ? `Regarding ${concept} (${stepTitle || 'Current Step'}):\n\nKey idea: Focus on how the underlying variables interact.\n\nTry this: Observe the visual demonstration on the Smart Board to see the cause and effect in action!`
+      ? `Regarding ${concept} (${stepTitle || 'Current Step'}):\n\nKey idea: ${keyIdea || 'Focus on how the underlying variables interact.'}\n\nTry this: Observe the visual demonstration on the Smart Board to see the cause and effect in action!`
       : scope === 'workspace'
       ? `${concept} is a fundamental concept in your learning pathway. Key idea: Analyze the governing rules step by step. Try this: What changes if the primary parameter is doubled? Quick Check: How would you verify this in Class?`
       : scope === 'tutor'
@@ -226,8 +267,9 @@ Rules:
     return NextResponse.json({
       reply: fallback,
       nextAction,
-      conceptId: nextAction.targetConceptId || 'projectile_motion',
+      conceptId: resolvedConceptId,
       conceptName: nextAction.targetConceptName || concept,
+      fallback: true,
     });
   } catch (err: any) {
     console.error('XYRA Chat API Error:', err);

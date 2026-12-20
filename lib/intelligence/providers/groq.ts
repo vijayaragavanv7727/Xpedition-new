@@ -3,6 +3,7 @@
  */
 
 import { BaseProvider } from './base';
+import { scrubPii } from '../../security/piiScrubber';
 import {
   Capability,
   ProviderExecutionRequest,
@@ -53,15 +54,28 @@ export class GroqProvider extends BaseProvider {
     }
 
     const {
-      systemPrompt = 'You are Xpedition AI, an adaptive educational tutor.',
-      userPrompt,
+      systemPrompt: rawSystemPrompt = 'You are Xpedition AI, an adaptive educational tutor.',
+      userPrompt: rawUserPrompt,
       json = false,
       temperature = 0.4,
-      maxTokens = 4000,
+      maxTokens: requestedMaxTokens = 3000,
     } = request;
 
-    const models = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'groq/compound'];
+    const systemPrompt = scrubPii(rawSystemPrompt, 8000);
+    const userPrompt = scrubPii(rawUserPrompt, 8000);
+    const maxTokens = Math.max(64, Math.min(4000, Number(requestedMaxTokens) || 2000));
+
+    const configuredGroq = process.env.GROQ_MODEL?.trim();
+    const models = Array.from(
+      new Set([
+        ...(configuredGroq ? [configuredGroq] : []),
+        'openai/gpt-oss-120b',
+        'openai/gpt-oss-20b',
+        'groq/compound',
+      ])
+    );
     let lastError: string | undefined;
+    let lastStatus: number | undefined;
 
     for (const model of models) {
       const controller = new AbortController();
@@ -122,6 +136,7 @@ export class GroqProvider extends BaseProvider {
             success: true,
           };
         } else {
+          lastStatus = res.status;
           lastError = `Groq status ${res.status}`;
         }
       } catch (err: any) {
@@ -137,6 +152,7 @@ export class GroqProvider extends BaseProvider {
       latencyMs: Date.now() - startTime,
       success: false,
       error: lastError || 'All Groq models failed',
+      failureType: this.classifyFailure(lastError, lastStatus),
     };
   }
 }

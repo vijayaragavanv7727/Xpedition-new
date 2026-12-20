@@ -36,7 +36,7 @@ async function runSecurityRemediationTests() {
       `No x-user-id header read found in app/api/user/${relPath}`
     );
     assert(
-      content.includes('getUser()') || content.includes('createClient()'),
+      content.includes('getUser()') || content.includes('createClient()') || content.includes('requireServerAuth('),
       `Strict Supabase getUser/auth validation present in app/api/user/${relPath}`
     );
   }

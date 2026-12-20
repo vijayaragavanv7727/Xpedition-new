@@ -1,6 +1,10 @@
+import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
 import { callAi } from '@/lib/ai';
 import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
+import { sanitizePromptField, UNTRUSTED_INPUT_SECURITY_RULE, wrapUntrustedInput } from '@/lib/security/piiScrubber';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -31,23 +35,27 @@ interface StudyPlanResponse {
 export async function POST(request: Request) {
   try {
     const { user, errorResponse } = await requireServerAuth(request);
-    if (errorResponse) {
-      return errorResponse;
+    if (errorResponse || !user) {
+      return errorResponse!;
     }
 
-    const body = await request.json().catch(() => ({}));
-    const {
-      pathType = 'goal',
-      topic = 'Python Programming',
-      language = 'english',
-      dailyMinutes = 60,
-      startingLevel = 'Complete beginner',
-      whyGoal = 'curiosity',
-      deadlineDate = '',
-      testDate = '',
-      syllabusText = '',
-      bypassCache = false,
-    } = body;
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.aiPlan);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
+    }
+
+    const parsedBody = await readJsonBodyWithLimit(request, 24 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const body = (parsedBody.value && typeof parsedBody.value === 'object' ? parsedBody.value : {}) as Record<string, any>;
+    const topic = sanitizePromptField(body.topic, 160, 'Python Programming');
+    const dailyMinutes = body.dailyMinutes ?? 60;
+    const startingLevel = sanitizePromptField(body.startingLevel, 64, 'Complete beginner');
+    const whyGoal = sanitizePromptField(body.whyGoal, 120, 'curiosity');
+    const deadlineDate = sanitizePromptField(body.deadlineDate, 40, '');
+    const syllabusText = String(body.syllabusText || '').slice(0, 3000);
+    const bypassCache = Boolean(body.bypassCache);
 
     const groqApiKey = process.env.GROQ_API_KEY;
     const geminiApiKey = process.env.GEMINI_API_KEY;
@@ -83,6 +91,7 @@ export async function POST(request: Request) {
     }
 
     const systemPrompt = `You are an expert, subject-driven study planner.
+${UNTRUSTED_INPUT_SECURITY_RULE}
 Estimate the total hours this SPECIFIC subject genuinely takes at this depth.
 A broad subject learned for a job (e.g. "Python for a job at Zoho") takes weeks (e.g. 20-50 hours).
 A narrow question (e.g. "how to write a follow-up email") learned for a job takes under 2 hours (e.g. 1 hour).
@@ -103,12 +112,10 @@ Required JSON Schema:
   "guidance": "About X hours/minutes — roughly Y sessions at Z minutes a day."
 }`;
 
-    const userPrompt = `Subject / Goal Text: "${topic}"
-Motivation / Intent: "${whyGoal}"
+    const userPrompt = `${wrapUntrustedInput('study_plan_input', `Subject / Goal: ${topic}\nMotivation / Intent: ${whyGoal}\nSyllabus / Context: ${syllabusText || 'None'}`, 3500)}
 Daily Time Allotted: ${mins} minutes/day
 Starting Level: ${startingLevel}
 Target Deadline: ${deadlineDate || 'None'}
-Syllabus / Context: ${syllabusText || 'None'}
 
 Estimate realistic hours for THIS specific subject and generate JSON plan now.`;
 

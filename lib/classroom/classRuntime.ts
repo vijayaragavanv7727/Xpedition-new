@@ -115,15 +115,31 @@ function freshAnswer(step: ClassroomLessonStep | undefined): ClassAnswerState {
   return { stepId: step?.id ?? '', selectedOptionId: null, submitted: false, isCorrect: null, attempts: 0 };
 }
 
-export function createClassRuntimeState(lesson: ClassroomLesson, intent: ClassIntent): ClassRuntimeState {
+export function createClassRuntimeState(
+  lesson: ClassroomLesson,
+  intent: ClassIntent,
+  requestedInitialStepIndex = 0
+): ClassRuntimeState {
+  // Clamp requested starting step so deep-linking (e.g. /class?concept=neural_network_basics&step=3)
+  // lands on the requested module without skipping past an unanswered prerequisite check question.
+  const maxIndex = Math.max(0, lesson.steps.length - 1);
+  let targetIndex = Number.isFinite(requestedInitialStepIndex)
+    ? Math.max(0, Math.min(maxIndex, Math.floor(requestedInitialStepIndex)))
+    : 0;
+  for (let i = 0; i < targetIndex; i++) {
+    if (lesson.steps[i]?.checkQuestion) {
+      targetIndex = i;
+      break;
+    }
+  }
   return {
     conceptId: lesson.conceptId,
     lessonId: lesson.id,
     intent,
     lesson,
-    stepIndex: 0,
+    stepIndex: targetIndex,
     generation: 0,
-    answer: freshAnswer(lesson.steps[0]),
+    answer: freshAnswer(lesson.steps[targetIndex]),
     hintsRevealed: 0,
     feedback: null,
     evidence: {},

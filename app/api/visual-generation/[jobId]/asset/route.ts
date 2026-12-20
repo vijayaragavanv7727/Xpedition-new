@@ -1,6 +1,7 @@
 import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
 import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
 import { readOwnedAsset } from '@/lib/visualGeneration/learnerVisualGeneration';
 
 export const runtime = 'nodejs';
@@ -12,6 +13,9 @@ export const runtime = 'nodejs';
 export async function GET(request: Request, { params }: { params: { jobId: string } }) {
   const { user, errorResponse } = await requireServerAuth(request);
   if (errorResponse || !user) return errorResponse!;
+
+  const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.visualAssetRead);
+  if (rateLimitResponse) return rateLimitResponse;
 
   const asset = await readOwnedAsset(String(params.jobId || ''), user.id);
   if (!asset) {

@@ -1,6 +1,8 @@
+import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { currentAuthMode } from '@/lib/auth/authMode';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
 
 export const runtime = 'nodejs';
 
@@ -22,6 +24,11 @@ export async function GET() {
     const { data: { user }, error } = await supabase.auth.getUser();
     if (error || !user) {
       return NextResponse.json({ error: 'Unauthorized: Session missing or expired', isAdmin: false }, { status: 401 });
+    }
+
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.adminCheck);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
     }
 
     const adminEmails = (process.env.ADMIN_EMAILS || '')

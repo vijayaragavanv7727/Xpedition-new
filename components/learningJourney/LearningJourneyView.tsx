@@ -21,7 +21,7 @@ interface LearningJourneyViewProps {
 export const LearningJourneyView: React.FC<LearningJourneyViewProps> = ({ data }) => {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialSearch = searchParams?.get('search') || '';
+  const initialSearch = searchParams?.get('search') || searchParams?.get('q') || '';
   const initialTab = searchParams?.get('tab') === 'explore' || Boolean(initialSearch) ? 'explore' : 'journey';
   const [activeTab, setActiveTab] = useState<'journey' | 'explore'>(initialTab);
 

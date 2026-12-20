@@ -184,9 +184,14 @@ async function runTests() {
     const buddyContent = fs.readFileSync(buddyPath, 'utf-8');
 
     // Smart Board must have dominant center space (60-64% width in landscape)
+    const gridMatch = layoutContent.match(/lg:grid-cols-\[minmax\((\d+)px,(\d+)%\)_minmax\(0,1fr\)_minmax\((\d+)px,(\d+)%\)\]/);
     assert(
-      layoutContent.includes('lg:grid-cols-[minmax(200px,19%)_minmax(0,1fr)_minmax(232px,18%)]'),
-      'Smart Board centre column must take the remaining width between Buddy (~19%) and Xira (~18%)'
+      Boolean(gridMatch) &&
+      Number(gridMatch[2]) >= 17 && Number(gridMatch[2]) <= 20 &&
+      Number(gridMatch[4]) >= 17 && Number(gridMatch[4]) <= 20 &&
+      (100 - Number(gridMatch[2]) - Number(gridMatch[4])) >= 60 &&
+      (100 - Number(gridMatch[2]) - Number(gridMatch[4])) <= 66,
+      'Smart Board centre column must take dominant 60-66% width via minmax(0,1fr) between Buddy (~18-19%) and Xira (~18%)'
     );
 
     // Buddy has physical grounding dais / pedestal

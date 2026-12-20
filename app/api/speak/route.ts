@@ -1,13 +1,29 @@
+import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
 
 export const runtime = 'nodejs';
-export const maxDuration = 60;
+export const maxDuration = 30;
 
-// Server-side cache and telemetry tracking
+// Bounded server-side audio cache (prevents unbounded RAM growth)
+const MAX_AUDIO_CACHE_ENTRIES = 50;
+const MAX_TTS_CHARS = 800; // Single-chunk cap: prevents WAV header corruption and controls cost
+const SARVAM_TIMEOUT_MS = 15000;
 const audioMemoryCache = new Map<string, { audioBase64: string; charLength: number }>();
 let totalCharactersConsumed = 0;
+
+function setBoundedAudioCache(key: string, val: { audioBase64: string; charLength: number }) {
+  if (audioMemoryCache.has(key)) audioMemoryCache.delete(key);
+  audioMemoryCache.set(key, val);
+  while (audioMemoryCache.size > MAX_AUDIO_CACHE_ENTRIES) {
+    const oldest = audioMemoryCache.keys().next().value;
+    if (oldest !== undefined) audioMemoryCache.delete(oldest);
+    else break;
+  }
+}
 
 function hashKey(text: string, language: string, speaker: string): string {
   return crypto
@@ -19,38 +35,51 @@ function hashKey(text: string, language: string, speaker: string): string {
 export async function POST(request: Request) {
   try {
     const { user, errorResponse } = await requireServerAuth(request);
-    if (errorResponse) {
-      return errorResponse;
+    if (errorResponse || !user) {
+      return errorResponse!;
     }
 
-    const body = await request.json().catch(() => ({}));
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.ttsSpeak);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
+    }
+
+    // Phase 0 Zero-Cost Policy: Browser Web Speech API is default; Sarvam AI is
+    // disabled by default unless explicitly opted in via SARVAM_TTS_ENABLED=true.
+    const sarvamEnabled = process.env.SARVAM_TTS_ENABLED === 'true' || process.env.SARVAM_TTS_ENABLED === '1';
+    if (!sarvamEnabled) {
+      return NextResponse.json(
+        { error: true, fallbackBrowserTts: true, reason: 'sarvam_disabled_by_default' },
+        { status: 503 }
+      );
+    }
+
+    const parsedBody = await readJsonBodyWithLimit(request, 8 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: true, message: parsedBody.error, fallbackBrowserTts: true }, { status: parsedBody.status });
+    }
+    const body = (parsedBody.value && typeof parsedBody.value === 'object' ? parsedBody.value : {}) as Record<string, any>;
     const { text = '', language = 'english', speaker = 'ratan' } = body;
 
-    const trimmedText = String(text).trim();
+    const trimmedText = String(text).trim().slice(0, MAX_TTS_CHARS);
     if (!trimmedText) {
       return NextResponse.json({ error: true, message: 'Text required' }, { status: 400 });
     }
 
     const apiKey = process.env.SARVAM_API_KEY;
     if (!apiKey) {
-      console.warn('[Sarvam TTS] SARVAM_API_KEY is not configured in .env.local.');
       return NextResponse.json({ error: true, fallbackBrowserTts: true }, { status: 503 });
     }
 
-    // 1. Language mapping
+    // 1. Language & speaker allowlisting
     const normLang = String(language).toLowerCase().trim();
-    let targetLanguageCode = 'en-IN';
-    if (normLang === 'tamil') {
-      targetLanguageCode = 'ta-IN';
-    } else if (normLang === 'tanglish' || normLang === 'english') {
-      targetLanguageCode = 'en-IN';
-    }
+    const targetLanguageCode = normLang === 'tamil' ? 'ta-IN' : 'en-IN';
+    const safeSpeaker = /^[a-z0-9_-]{1,32}$/i.test(String(speaker)) ? String(speaker) : 'ratan';
 
     // 2. Cache Lookup (Text + Language + Speaker)
-    const cacheHash = hashKey(trimmedText, targetLanguageCode, speaker);
+    const cacheHash = hashKey(trimmedText, targetLanguageCode, safeSpeaker);
     if (audioMemoryCache.has(cacheHash)) {
       const cached = audioMemoryCache.get(cacheHash)!;
-      console.log(`[Sarvam TTS Cache Hit] Served from memory cache | Hash: ${cacheHash.substring(0, 8)}... | Chars: 0 (API skipped)`);
       return NextResponse.json({
         audioBase64: cached.audioBase64,
         cached: true,
@@ -58,60 +87,43 @@ export async function POST(request: Request) {
       });
     }
 
-    // 3. Character Cap Guard (2,500 chars limit per call)
-    let parts: string[] = [trimmedText];
-    if (trimmedText.length > 2000) {
-      const matchedSentences = trimmedText.match(/[^.!?]+[.!?]+/g);
-      if (matchedSentences && matchedSentences.length > 0) {
-        parts = matchedSentences;
-      }
-    }
-
-    const base64Buffers: string[] = [];
-
-    for (const part of parts) {
-      const res = await fetch('https://api.sarvam.ai/text-to-speech', {
+    // 3. Single bounded call with strict AbortController timeout (no corrupted WAV concat)
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), SARVAM_TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch('https://api.sarvam.ai/text-to-speech', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'api-subscription-key': apiKey,
         },
         body: JSON.stringify({
-          text: part,
+          text: trimmedText,
           target_language_code: targetLanguageCode,
-          speaker,
+          speaker: safeSpeaker,
           model: 'bulbul:v3',
         }),
+        signal: controller.signal,
       });
-
-      if (!res.ok) {
-        console.error(`[Sarvam TTS Error] HTTP ${res.status} ${res.statusText}`);
-        return NextResponse.json({ error: true, fallbackBrowserTts: true }, { status: res.status });
-      }
-
-      const data = await res.json();
-      if (data.audios && Array.isArray(data.audios) && data.audios[0]) {
-        base64Buffers.push(data.audios[0]);
-      } else {
-        return NextResponse.json({ error: true, fallbackBrowserTts: true }, { status: 502 });
-      }
+    } finally {
+      clearTimeout(timeoutId);
     }
 
-    // Combine base64 WAV parts if multiple
-    let finalAudioBase64 = base64Buffers[0];
-    if (base64Buffers.length > 1) {
-      const buffers = base64Buffers.map((b64) => Buffer.from(b64, 'base64'));
-      const combined = Buffer.concat(buffers);
-      finalAudioBase64 = combined.toString('base64');
+    if (!res.ok) {
+      console.error(`[Sarvam TTS Error] HTTP ${res.status} ${res.statusText}`);
+      return NextResponse.json({ error: true, fallbackBrowserTts: true }, { status: res.status });
     }
 
-    // Telemetry tracking
+    const data = await res.json();
+    const finalAudioBase64 = data?.audios && Array.isArray(data.audios) ? data.audios[0] : null;
+    if (!finalAudioBase64 || typeof finalAudioBase64 !== 'string') {
+      return NextResponse.json({ error: true, fallbackBrowserTts: true }, { status: 502 });
+    }
+
     const consumed = trimmedText.length;
     totalCharactersConsumed += consumed;
-    console.log(`[Sarvam TTS Telemetry] Consumed: ${consumed} chars | Total Cumulative: ${totalCharactersConsumed} chars | Lang: ${targetLanguageCode}`);
-
-    // Store in cache
-    audioMemoryCache.set(cacheHash, {
+    setBoundedAudioCache(cacheHash, {
       audioBase64: finalAudioBase64,
       charLength: consumed,
     });
@@ -123,7 +135,7 @@ export async function POST(request: Request) {
       totalCharactersConsumed,
     });
   } catch (err: any) {
-    console.error('[Sarvam TTS Route Exception]:', err);
+    console.error('[Sarvam TTS Route Exception]:', err?.message || err);
     return NextResponse.json({ error: true, fallbackBrowserTts: true }, { status: 500 });
   }
 }

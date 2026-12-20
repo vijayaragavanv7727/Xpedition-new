@@ -11,9 +11,12 @@
 
 import { execFileSync, spawnSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 const ROOT = path.resolve(__dirname, '..', '..');
+const IS_WIN = process.platform === 'win32';
+const EXE = IS_WIN ? '.exe' : '';
 
 export interface PgTarget {
   host: string; // socket dir
@@ -31,21 +34,31 @@ export interface SqlResult {
 }
 
 function findPgBin(): string | null {
-  const candidates = ['/usr/lib/postgresql/16/bin', '/usr/lib/postgresql/17/bin', '/usr/lib/postgresql/15/bin'];
+  const candidates = IS_WIN
+    ? [
+        'C:\\Program Files\\PostgreSQL\\18\\bin',
+        'C:\\Program Files\\PostgreSQL\\17\\bin',
+        'C:\\Program Files\\PostgreSQL\\16\\bin',
+        'C:\\Program Files\\PostgreSQL\\15\\bin',
+      ]
+    : ['/usr/lib/postgresql/16/bin', '/usr/lib/postgresql/17/bin', '/usr/lib/postgresql/18/bin', '/usr/lib/postgresql/15/bin'];
   for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, 'pg_ctl')) && fs.existsSync(path.join(dir, 'initdb'))) return dir;
+    const hasBins = fs.existsSync(path.join(dir, `pg_ctl${EXE}`)) && fs.existsSync(path.join(dir, `initdb${EXE}`));
+    const hasShare = !IS_WIN || fs.existsSync(path.join(dir, '..', 'share', 'postgres.bki'));
+    if (hasBins && hasShare) return dir;
   }
   return null;
 }
 
 function hasPsql(): boolean {
-  return spawnSync('psql', ['--version']).status === 0;
+  return spawnSync(`psql${EXE}`, ['--version']).status === 0;
 }
 
-function asPostgres(cmd: string, args: string[]) {
+function asPostgres(cmd: string, args: string[], ignoreStdio = false) {
+  const stdio = ignoreStdio ? ('ignore' as const) : ('pipe' as const);
   const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
-  if (isRoot) return execFileSync('runuser', ['-u', 'postgres', '--', cmd, ...args], { stdio: 'pipe' });
-  return execFileSync(cmd, args, { stdio: 'pipe' });
+  if (isRoot) return execFileSync('runuser', ['-u', 'postgres', '--', cmd, ...args], { stdio });
+  return execFileSync(cmd, args, { stdio });
 }
 
 /** Returns a reason string when a real PostgreSQL cannot be used here. */
@@ -61,39 +74,45 @@ export function ensureServer(): { host: string; port: string } {
     return { host: process.env.XP_PG_SOCKET_DIR, port: process.env.XP_PG_PORT };
   }
   const bin = findPgBin()!;
-  const base = process.env.XP_PG_BASE_DIR || '/var/tmp/xp-pg-test';
+  const base = process.env.XP_PG_BASE_DIR || path.join(os.tmpdir(), 'xp-pg-test');
   const port = process.env.XP_PG_TEST_PORT || '54339';
+  const host = IS_WIN ? '127.0.0.1' : base;
   const dataDir = path.join(base, 'data');
   fs.mkdirSync(base, { recursive: true });
-  try {
-    execFileSync('chown', ['postgres', base], { stdio: 'pipe' });
-  } catch {
-    /* not root: the current user owns it */
+  if (!IS_WIN) {
+    try {
+      execFileSync('chown', ['postgres', base], { stdio: 'pipe' });
+    } catch {
+      /* not root: the current user owns it */
+    }
   }
   if (!fs.existsSync(path.join(dataDir, 'PG_VERSION'))) {
-    asPostgres(path.join(bin, 'initdb'), ['-D', dataDir, '-A', 'trust', '-U', 'postgres']);
+    asPostgres(path.join(bin, `initdb${EXE}`), ['-D', dataDir, '-A', 'trust', '-U', 'postgres', '-E', 'UTF8']);
   }
-  const ready = spawnSync('psql', ['-h', base, '-p', port, '-U', 'postgres', '-Atc', 'select 1']);
+  const ready = spawnSync(`psql${EXE}`, ['-h', host, '-p', port, '-U', 'postgres', '-Atc', 'select 1']);
   if (ready.status !== 0) {
-    asPostgres(path.join(bin, 'pg_ctl'), [
-      '-D', dataDir, '-o', `-p ${port} -k ${base} -c listen_addresses=''`, '-l', path.join(base, 'log'), '-w', 'start',
-    ]);
+    const pgOpts = IS_WIN
+      ? `-p ${port} -c listen_addresses=127.0.0.1`
+      : `-p ${port} -k ${base} -c listen_addresses=''`;
+    asPostgres(path.join(bin, `pg_ctl${EXE}`), [
+      '-D', dataDir, '-o', pgOpts, '-l', path.join(base, 'log'), '-w', 'start',
+    ], true);
   }
-  return { host: base, port };
+  return { host, port };
 }
 
 function psql(target: { host: string; port: string; db?: string }, sql: string): SqlResult {
   const res = spawnSync(
-    'psql',
+    `psql${EXE}`,
     ['-h', target.host, '-p', target.port, '-U', 'postgres', '-d', target.db || 'postgres', '-X', '-q', '-At',
       '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose'],
     { input: `\\set VERBOSITY verbose\n${sql}`, encoding: 'utf8' }
   );
-  const rows = (res.stdout || '').split('\n').filter((l) => l.length > 0);
+  const rows = (res.stdout || '').split(/\r?\n/).filter((l) => l.length > 0);
   if (res.status === 0) return { ok: true, rows };
   const err = res.stderr || '';
   const m = err.match(/ERROR:\s+([0-9A-Z]{5}):/);
-  return { ok: false, rows, error: err.trim().split('\n')[0], sqlstate: m?.[1] };
+  return { ok: false, rows, error: err.trim().split(/\r?\n/)[0], sqlstate: m?.[1] };
 }
 
 export function createDatabase(server: { host: string; port: string }, name: string): PgTarget {
@@ -102,7 +121,12 @@ export function createDatabase(server: { host: string; port: string }, name: str
   const created = psql(server, `CREATE DATABASE ${safe};`);
   if (!created.ok) throw new Error(`createdb failed: ${created.error}`);
   const target = { ...server, db: safe };
-  for (const file of ['test/support/supabase-auth-shim.sql', 'supabase/schema.sql']) {
+  const files = ['test/support/supabase-auth-shim.sql', 'supabase/schema.sql'];
+  const migrationPath = 'supabase/migrations/20261220_001_phase0_rls_hardening.sql';
+  if (fs.existsSync(path.join(ROOT, migrationPath))) {
+    files.push(migrationPath);
+  }
+  for (const file of files) {
     const loaded = psql(target, fs.readFileSync(path.join(ROOT, file), 'utf8'));
     if (!loaded.ok) throw new Error(`loading ${file} failed: ${loaded.error}`);
   }
@@ -118,12 +142,13 @@ export function dropDatabase(server: { host: string; port: string }, db: string)
  * the request role plus verified JWT claims. Superuser bypasses RLS (setup only).
  */
 export function runAs(target: PgTarget, actor: Actor, sql: string): SqlResult {
+  const nullSink = IS_WIN ? 'NUL' : '/dev/null';
   let prelude = '';
   if (actor.kind === 'user') {
     const claims = JSON.stringify({ sub: actor.id, role: 'authenticated' }).replace(/'/g, "''");
-    prelude = `SET LOCAL ROLE authenticated;\nSELECT set_config('request.jwt.claims', '${claims}', true) \\g /dev/null\n`;
+    prelude = `SET LOCAL ROLE authenticated;\nSELECT set_config('request.jwt.claims', '${claims}', true) \\g ${nullSink}\n`;
   } else if (actor.kind === 'anon') {
-    prelude = `SET LOCAL ROLE anon;\nSELECT set_config('request.jwt.claims', '{"role":"anon"}', true) \\g /dev/null\n`;
+    prelude = `SET LOCAL ROLE anon;\nSELECT set_config('request.jwt.claims', '{"role":"anon"}', true) \\g ${nullSink}\n`;
   }
   return psql(target, `BEGIN;\n${prelude}${sql}\nCOMMIT;`);
 }

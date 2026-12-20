@@ -51,6 +51,7 @@ export interface ClassroomLayoutProps {
   concept: CanonicalConcept;
   lesson: ClassroomLesson;
   intent: ClassIntent;
+  initialStepIndex?: number;
   backHref?: string;
   onClassComplete?: () => void;
   className?: string;
@@ -80,11 +81,16 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
   concept,
   lesson,
   intent,
+  initialStepIndex = 0,
   backHref = '/learn',
   onClassComplete,
   className = '',
 }) => {
-  const [state, dispatch] = useReducer(classRuntimeReducer, undefined, () => createClassRuntimeState(lesson, intent));
+  const [state, dispatch] = useReducer(
+    classRuntimeReducer,
+    undefined,
+    () => createClassRuntimeState(lesson, intent, initialStepIndex)
+  );
 
   // Defensive re-init if props change without a remount.
   useEffect(() => {
@@ -208,20 +214,44 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
   }, [state.completed, onClassComplete]);
 
   const toggleAudio = useCallback(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    if (isAudioPlaying) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
       setIsAudioPlaying(false);
+      setDownloadNotice('Browser speech narration is not supported on this device.');
+      setTimeout(() => setDownloadNotice(null), 2600);
       return;
     }
-    const utterance = new SpeechSynthesisUtterance(buddy.dialogue);
-    utterance.rate = 1.0;
-    utterance.pitch = 1.05;
-    utterance.onend = () => setIsAudioPlaying(false);
-    utterance.onerror = () => setIsAudioPlaying(false);
-    setIsAudioPlaying(true);
-    window.speechSynthesis.speak(utterance);
-  }, [buddy.dialogue, isAudioPlaying]);
+    try {
+      window.speechSynthesis.cancel();
+      if (isAudioPlaying) {
+        setIsAudioPlaying(false);
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(buddyDialogue);
+      utterance.lang = 'en-IN';
+      utterance.rate = 1.0;
+      utterance.pitch = 1.05;
+      utterance.onend = () => setIsAudioPlaying(false);
+      utterance.onerror = () => setIsAudioPlaying(false);
+      setIsAudioPlaying(true);
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setIsAudioPlaying(false);
+    }
+  }, [buddyDialogue, isAudioPlaying]);
+
+  // Stop narration cleanly when step/dialogue changes or classroom unmounts.
+  useEffect(() => {
+    setIsAudioPlaying(false);
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [buddyDialogue]);
 
   const handleNextStep = useCallback(() => dispatch({ type: 'NEXT_STEP' }), []);
   const handlePreviousStep = useCallback(() => dispatch({ type: 'PREVIOUS_STEP' }), []);

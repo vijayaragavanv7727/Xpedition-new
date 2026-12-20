@@ -1,6 +1,7 @@
 import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
 import { defaultLocalPersistence, defaultSupabasePersistence } from '@/lib/persistence';
 
 export const runtime = 'nodejs';
@@ -15,25 +16,18 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(request: Request) {
   try {
-    let userId: string | null = null;
-    let email = 'learner@xpedition.local';
-
-    // 1. Check authoritative Supabase session
-    const supabase = createClient();
-    if (supabase) {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        userId = user.id;
-        email = user.email || email;
-      }
+    const { user, errorResponse } = await requireServerAuth(request);
+    if (errorResponse || !user) {
+      return errorResponse!;
     }
 
-    if (!userId) {
-      return NextResponse.json(
-        { error: 'Unauthorized: You must be logged in to export your learning data.' },
-        { status: 401 }
-      );
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.userRead);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
     }
+
+    const userId = user.id;
+    const email = user.email || 'learner@xpedition.local';
 
     // 3. Fetch canonical data scoped strictly to this authenticated userId
     let canonicalState = await defaultSupabasePersistence.getUserState(userId);

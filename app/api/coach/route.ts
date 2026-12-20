@@ -1,6 +1,10 @@
+import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
 import { callAi } from '@/lib/ai';
 import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
+import { sanitizePromptField, UNTRUSTED_INPUT_SECURITY_RULE, wrapUntrustedInput } from '@/lib/security/piiScrubber';
 
 export const runtime = 'nodejs';
 
@@ -13,12 +17,26 @@ const FALLBACK_COACH_RESPONSE = {
 export async function POST(request: Request) {
   try {
     const { user, errorResponse } = await requireServerAuth(request);
-    if (errorResponse) {
-      return errorResponse;
+    if (errorResponse || !user) {
+      return errorResponse!;
     }
 
-    const body = await request.json().catch(() => ({}));
-    const { concept, prompt, chosen, correct, questId = 'q_generic', bypassCache = false } = body;
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.aiCoach);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
+    }
+
+    const parsedBody = await readJsonBodyWithLimit(request, 16 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const body = (parsedBody.value && typeof parsedBody.value === 'object' ? parsedBody.value : {}) as Record<string, any>;
+    const concept = sanitizePromptField(body.concept, 140, 'Core Concept');
+    const prompt = sanitizePromptField(body.prompt, 500, 'Code execution item');
+    const chosen = sanitizePromptField(body.chosen, 250, '');
+    const correct = sanitizePromptField(body.correct, 250, '');
+    const questId = sanitizePromptField(body.questId, 80, 'q_generic');
+    const bypassCache = Boolean(body.bypassCache);
 
     const groqApiKey = process.env.GROQ_API_KEY;
     const geminiApiKey = process.env.GEMINI_API_KEY;
@@ -27,6 +45,7 @@ export async function POST(request: Request) {
     }
 
     const systemPrompt = `You are a concise, direct technical tutor speaking to a learner whom our telemetry system has detected is frustrated.
+${UNTRUSTED_INPUT_SECURITY_RULE}
 Provide at most 3 short sentences. Explain the single core idea they are missing plainly.
 Strict constraints:
 - Do NOT use lists, bullet points, or headings.
@@ -34,10 +53,7 @@ Strict constraints:
 - Do NOT apologize.
 - End with exactly one concrete pattern or detail for them to notice next time.`;
 
-    const userPrompt = `Concept: ${concept || 'Core Concept'}
-Question Prompt: ${prompt || 'Code execution item'}
-Learner Selected Answer: "${chosen || ''}"
-Correct Answer: "${correct || ''}"
+    const userPrompt = `${wrapUntrustedInput('coach_context', `Concept: ${concept}\nQuestion Prompt: ${prompt}\nLearner Selected Answer: ${chosen}\nCorrect Answer: ${correct}`, 1200)}
 
 Provide targeted guidance now.`;
 

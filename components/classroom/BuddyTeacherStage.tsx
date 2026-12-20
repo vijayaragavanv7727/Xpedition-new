@@ -106,19 +106,27 @@ export const BuddyTeacherStage: React.FC<BuddyTeacherStageProps> = React.memo(({
   const compact = variant === 'compact';
 
   const toggleSpeech = useCallback(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    if (speaking) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
       setSpeaking(false);
       return;
     }
-    const utterance = new SpeechSynthesisUtterance(dialogue);
-    utterance.rate = 1.0;
-    utterance.pitch = 1.05;
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-    setSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+    try {
+      window.speechSynthesis.cancel();
+      if (speaking) {
+        setSpeaking(false);
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(dialogue);
+      utterance.lang = 'en-IN';
+      utterance.rate = 1.0;
+      utterance.pitch = 1.05;
+      utterance.onend = () => setSpeaking(false);
+      utterance.onerror = () => setSpeaking(false);
+      setSpeaking(true);
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setSpeaking(false);
+    }
   }, [dialogue, speaking]);
 
   // New line from Buddy: stop reading the old one.

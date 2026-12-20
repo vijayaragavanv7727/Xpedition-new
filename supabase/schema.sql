@@ -396,7 +396,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 -- Re-attach trigger idempotently
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
@@ -590,11 +590,37 @@ CREATE POLICY "Users can manage own assessments" ON public.assessments
   WITH CHECK (auth.uid() = user_id);
 
 -- -----------------------------------------------------------------------------
--- 9g. Feedback Policies (Insert-Only Public Access, No Public Select)
+-- 9g. Feedback Policies (Insert-Only Authenticated Bounded Access, No Select)
 -- -----------------------------------------------------------------------------
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'feedback_body_length_check') THEN
+    ALTER TABLE public.feedback
+      ADD CONSTRAINT feedback_body_length_check
+      CHECK (char_length(btrim(body)) BETWEEN 1 AND 2000) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'feedback_rating_range_check') THEN
+    ALTER TABLE public.feedback
+      ADD CONSTRAINT feedback_rating_range_check
+      CHECK (rating IS NULL OR rating BETWEEN 1 AND 5) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'feedback_route_length_check') THEN
+    ALTER TABLE public.feedback
+      ADD CONSTRAINT feedback_route_length_check
+      CHECK (route IS NULL OR char_length(route) <= 256) NOT VALID;
+  END IF;
+END;
+$$;
+
 DROP POLICY IF EXISTS "Anyone can submit feedback" ON public.feedback;
-CREATE POLICY "Anyone can submit feedback" ON public.feedback
-  FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "Authenticated users can submit bounded feedback" ON public.feedback;
+CREATE POLICY "Authenticated users can submit bounded feedback" ON public.feedback
+  FOR INSERT WITH CHECK (
+    auth.role() = 'authenticated'
+    AND char_length(btrim(body)) BETWEEN 1 AND 2000
+    AND (rating IS NULL OR rating BETWEEN 1 AND 5)
+    AND (route IS NULL OR char_length(route) <= 256)
+  );
 
 -- -----------------------------------------------------------------------------
 -- 9h. Social & Multiplayer Policies
@@ -607,6 +633,25 @@ DROP POLICY IF EXISTS "Authenticated users can create guilds" ON public.guilds;
 CREATE POLICY "Authenticated users can create guilds" ON public.guilds
   FOR INSERT WITH CHECK (auth.role() = 'authenticated');
 
+CREATE OR REPLACE FUNCTION public.is_guild_member(p_guild_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM public.guild_members gm
+     WHERE gm.guild_id = p_guild_id
+       AND gm.user_id = auth.uid()
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.is_guild_member(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.is_guild_member(UUID) FROM anon;
+GRANT EXECUTE ON FUNCTION public.is_guild_member(UUID) TO authenticated;
+
 DROP POLICY IF EXISTS "Users can manage own guild membership" ON public.guild_members;
 CREATE POLICY "Users can manage own guild membership" ON public.guild_members
   FOR ALL USING (auth.uid() = user_id)
@@ -614,16 +659,39 @@ CREATE POLICY "Users can manage own guild membership" ON public.guild_members
 
 DROP POLICY IF EXISTS "Guild members can view co-members" ON public.guild_members;
 CREATE POLICY "Guild members can view co-members" ON public.guild_members
-  FOR SELECT USING (auth.role() = 'authenticated');
+  FOR SELECT USING (auth.uid() = user_id OR public.is_guild_member(guild_id));
 
 DROP POLICY IF EXISTS "Anyone can view approved peer quests" ON public.peer_quests;
-CREATE POLICY "Anyone can view approved peer quests" ON public.peer_quests
-  FOR SELECT USING (approved = true OR auth.uid() = author_user_id);
-
 DROP POLICY IF EXISTS "Authors can manage own peer quests" ON public.peer_quests;
-CREATE POLICY "Authors can manage own peer quests" ON public.peer_quests
-  FOR ALL USING (auth.uid() = author_user_id)
-  WITH CHECK (auth.uid() = author_user_id);
+DROP POLICY IF EXISTS "Authenticated users can view approved peer quests" ON public.peer_quests;
+DROP POLICY IF EXISTS "Authors can insert unapproved peer quests" ON public.peer_quests;
+DROP POLICY IF EXISTS "Authors can update own unapproved peer quests" ON public.peer_quests;
+DROP POLICY IF EXISTS "Authors can delete own unapproved peer quests" ON public.peer_quests;
+
+CREATE POLICY "Authenticated users can view approved peer quests" ON public.peer_quests
+  FOR SELECT USING (
+    auth.role() = 'authenticated'
+    AND (approved = TRUE OR auth.uid() = author_user_id)
+  );
+
+CREATE POLICY "Authors can insert unapproved peer quests" ON public.peer_quests
+  FOR INSERT WITH CHECK (
+    auth.uid() = author_user_id
+    AND COALESCE(approved, FALSE) = FALSE
+    AND COALESCE(plays, 0) = 0
+  );
+
+CREATE POLICY "Authors can update own unapproved peer quests" ON public.peer_quests
+  FOR UPDATE
+  USING (auth.uid() = author_user_id AND approved = FALSE)
+  WITH CHECK (
+    auth.uid() = author_user_id
+    AND approved = FALSE
+    AND COALESCE(plays, 0) = 0
+  );
+
+CREATE POLICY "Authors can delete own unapproved peer quests" ON public.peer_quests
+  FOR DELETE USING (auth.uid() = author_user_id AND approved = FALSE);
 
 DROP POLICY IF EXISTS "Users can manage own queue entry" ON public.matchmaking_queue;
 CREATE POLICY "Users can manage own queue entry" ON public.matchmaking_queue
@@ -634,10 +702,56 @@ DROP POLICY IF EXISTS "Authenticated users can view queue" ON public.matchmaking
 CREATE POLICY "Authenticated users can view queue" ON public.matchmaking_queue
   FOR SELECT USING (auth.role() = 'authenticated');
 
+CREATE OR REPLACE FUNCTION public.prevent_raid_participant_reassignment()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF NEW.player1_id IS DISTINCT FROM OLD.player1_id
+     OR NEW.player2_id IS DISTINCT FROM OLD.player2_id THEN
+    RAISE EXCEPTION 'raid session participants cannot be reassigned'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_prevent_raid_participant_reassignment ON public.raid_sessions;
+CREATE TRIGGER trg_prevent_raid_participant_reassignment
+  BEFORE UPDATE ON public.raid_sessions
+  FOR EACH ROW EXECUTE FUNCTION public.prevent_raid_participant_reassignment();
+
 DROP POLICY IF EXISTS "Participants can view and manage own raid sessions" ON public.raid_sessions;
-CREATE POLICY "Participants can view and manage own raid sessions" ON public.raid_sessions
-  FOR ALL USING (auth.uid() = player1_id OR auth.uid() = player2_id)
+DROP POLICY IF EXISTS "Participants can view own raid sessions" ON public.raid_sessions;
+DROP POLICY IF EXISTS "Player1 can create valid raid sessions" ON public.raid_sessions;
+DROP POLICY IF EXISTS "Participants can update own raid sessions" ON public.raid_sessions;
+DROP POLICY IF EXISTS "Player1 can delete own raid sessions" ON public.raid_sessions;
+
+CREATE POLICY "Participants can view own raid sessions" ON public.raid_sessions
+  FOR SELECT USING (auth.uid() = player1_id OR auth.uid() = player2_id);
+
+CREATE POLICY "Player1 can create valid raid sessions" ON public.raid_sessions
+  FOR INSERT WITH CHECK (
+    auth.uid() = player1_id
+    AND (
+      (COALESCE(is_ai_partner, FALSE) = TRUE AND player2_id = auth.uid())
+      OR EXISTS (
+        SELECT 1
+          FROM public.matchmaking_queue q
+         WHERE q.user_id = player2_id
+           AND q.status = 'queued'
+      )
+    )
+  );
+
+CREATE POLICY "Participants can update own raid sessions" ON public.raid_sessions
+  FOR UPDATE
+  USING (auth.uid() = player1_id OR auth.uid() = player2_id)
   WITH CHECK (auth.uid() = player1_id OR auth.uid() = player2_id);
+
+CREATE POLICY "Player1 can delete own raid sessions" ON public.raid_sessions
+  FOR DELETE USING (auth.uid() = player1_id);
 
 -- =============================================================================
 -- 10. CLASSROOM PERSISTENCE, VISUAL ASSETS & GENERATION JOBS (PHASE 4 & 5)
@@ -738,6 +852,10 @@ DROP POLICY IF EXISTS "Users can view own classroom telemetry" ON public.classro
 CREATE POLICY "Users can view own classroom telemetry" ON public.classroom_telemetry
   FOR SELECT USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can delete own classroom telemetry" ON public.classroom_telemetry;
+CREATE POLICY "Users can delete own classroom telemetry" ON public.classroom_telemetry
+  FOR DELETE USING (auth.uid() = user_id);
+
 DROP POLICY IF EXISTS "Anyone can view ready educational assets" ON public.educational_assets;
 CREATE POLICY "Anyone can view ready educational assets" ON public.educational_assets
   FOR SELECT USING (status = 'ready');
@@ -749,6 +867,10 @@ CREATE POLICY "Authenticated users can view own generation jobs" ON public.gener
 DROP POLICY IF EXISTS "Authenticated users can create generation jobs" ON public.generation_jobs;
 CREATE POLICY "Authenticated users can create generation jobs" ON public.generation_jobs
   FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can delete own generation jobs" ON public.generation_jobs;
+CREATE POLICY "Users can delete own generation jobs" ON public.generation_jobs
+  FOR DELETE USING (auth.uid() = user_id);
 
 -- =============================================================================
 -- 11. PHASE 4 — SHARED (MULTI-INSTANCE) PER-LEARNER RATE LIMITING
@@ -784,7 +906,7 @@ BEGIN
     RAISE EXCEPTION 'authentication required' USING ERRCODE = '42501';
   END IF;
   IF p_bucket IS NULL OR p_bucket !~ '^[a-z0-9_.:-]{1,64}$'
-     OR p_window_seconds IS NULL OR p_window_seconds < 1 OR p_window_seconds > 3600
+     OR p_window_seconds IS NULL OR p_window_seconds < 1 OR p_window_seconds > 86400
      OR p_max IS NULL OR p_max < 1 OR p_max > 10000 THEN
     RAISE EXCEPTION 'invalid rate limit arguments' USING ERRCODE = '22023';
   END IF;

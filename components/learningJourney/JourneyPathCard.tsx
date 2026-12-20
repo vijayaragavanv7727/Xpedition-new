@@ -39,8 +39,12 @@ export const JourneyPathCard: React.FC<JourneyPathCardProps> = ({ data, onExplor
     setSelectedNode(node);
   };
 
-  const handleContinueLesson = (conceptId: string) => {
-    router.push(`/class?concept=${conceptId}`);
+  const handleContinueLesson = (conceptId: string, stepNumber?: number) => {
+    const params = new URLSearchParams({ concept: conceptId });
+    if (conceptId === 'neural_network_basics' && typeof stepNumber === 'number' && stepNumber >= 1) {
+      params.set('step', String(stepNumber));
+    }
+    router.push(`/class?${params.toString()}`);
   };
 
   return (
@@ -389,8 +393,10 @@ export const JourneyPathCard: React.FC<JourneyPathCardProps> = ({ data, onExplor
               <button
                 type="button"
                 onClick={() => {
+                  const targetConcept = selectedNode.conceptId;
+                  const targetStep = selectedNode.stepNumber;
                   setSelectedNode(null);
-                  handleContinueLesson(selectedNode.conceptId);
+                  handleContinueLesson(targetConcept, targetStep);
                 }}
                 className="px-4 py-2 rounded-xl bg-[#0F5132] hover:bg-[#0B3D26] text-white text-xs font-sans font-bold flex items-center gap-1.5 shadow-sm"
               >

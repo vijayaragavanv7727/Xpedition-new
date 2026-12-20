@@ -29,49 +29,8 @@ export default function HomePage() {
     return resolveHomeDashboardData(storeData, authUser);
   }, [storeData, authUser]);
 
-  // Non-blocking idle pre-fetch for target concept to eliminate cold latency without competing with Home render
-  useEffect(() => {
-    if (!dashboardData?.continueLearning?.conceptId) return;
-    const conceptId = dashboardData.continueLearning.conceptId;
-    const conceptName = dashboardData.continueLearning.title;
-
-    if (conceptId && conceptId !== 'default') {
-      const cacheKey = `xyra_lesson_${conceptId}`;
-      if (typeof window !== 'undefined' && !sessionStorage.getItem(cacheKey)) {
-        let idleId: any;
-        const doPrefetch = () => {
-          fetch('/api/lesson', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              conceptId,
-              conceptName,
-              conceptSummary: '',
-              language: storeData?.learnerProfile?.language || 'english',
-              startingLevel: storeData?.learnerProfile?.startingLevel || 'Complete beginner',
-              masteryPercentage: dashboardData.progress.percentage || 0,
-              isQuickLearn: false,
-            }),
-          })
-            .then((res) => res.json())
-            .then((data) => {
-              if (data?.chunks && typeof window !== 'undefined') {
-                sessionStorage.setItem(cacheKey, JSON.stringify(data));
-              }
-            })
-            .catch(() => {});
-        };
-
-        if ('requestIdleCallback' in window) {
-          idleId = (window as any).requestIdleCallback(doPrefetch, { timeout: 4000 });
-          return () => (window as any).cancelIdleCallback(idleId);
-        } else {
-          idleId = setTimeout(doPrefetch, 2500);
-          return () => clearTimeout(idleId);
-        }
-      }
-    }
-  }, [dashboardData?.continueLearning?.conceptId, dashboardData?.continueLearning?.title, dashboardData?.progress?.percentage, storeData?.learnerProfile]);
+  // Phase 0 Free-Tier Safeguard: Idle /api/lesson prefetch removed because /class
+  // does not consume sessionStorage['xyra_lesson_*'], preventing wasted LLM quota.
 
   return (
     <div className="xp-home-page relative min-h-[100dvh] w-full bg-[#FAF8F5] text-slate-900 flex flex-col md:flex-row overflow-x-hidden selection:bg-[#184E38] selection:text-white">

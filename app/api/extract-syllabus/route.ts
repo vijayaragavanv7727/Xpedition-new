@@ -1,16 +1,25 @@
+import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
 const pdfParse = require('pdf-parse');
-import { callAi } from '@/lib/ai';
 import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
+import { scrubPii } from '@/lib/security/piiScrubber';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
+const ALLOWED_EXTENSIONS = ['.pdf', '.txt', '.md', '.json', '.docx', '.doc', '.jpg', '.jpeg', '.png'];
+
 export async function POST(request: Request) {
   try {
     const { user, errorResponse } = await requireServerAuth(request);
-    if (errorResponse) {
-      return errorResponse;
+    if (errorResponse || !user) {
+      return errorResponse!;
+    }
+
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.aiExtractSyllabus);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
     }
 
     const formData = await request.formData();
@@ -20,16 +29,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
     }
 
-    // 1. Size Limit Check (Max 5MB)
+    // 1. Size & Extension Allowlist Check (Max 5MB)
     const MAX_SIZE = 5 * 1024 * 1024;
     if (file.size > MAX_SIZE) {
       return NextResponse.json(
         { error: 'File size exceeds 5MB limit. Please upload a smaller document or paste topics manually.' },
-        { status: 400 }
+        { status: 413 }
       );
     }
 
     const fileName = file.name.toLowerCase();
+    if (!ALLOWED_EXTENSIONS.some((ext) => fileName.endsWith(ext))) {
+      return NextResponse.json(
+        { error: 'Unsupported file format. Upload PDF, TXT, MD, DOCX, or paste topics manually.' },
+        { status: 400 }
+      );
+    }
     const fileBuffer = Buffer.from(await file.arrayBuffer());
     let extractedText = '';
 
@@ -52,31 +67,14 @@ export async function POST(request: Request) {
       }
     }
 
-    // 3. Fallback to Gemini OCR/Vision if text extraction was empty or for JPG/PNG images
-    if (!extractedText.trim() && (fileName.endsWith('.jpg') || fileName.endsWith('.jpeg') || fileName.endsWith('.png') || fileName.endsWith('.pdf'))) {
-      const base64Content = fileBuffer.toString('base64');
-      const mimeType = file.type || (fileName.endsWith('.png') ? 'image/png' : 'image/jpeg');
-
-      const ocrResult = await callAi<string>({
-        systemPrompt: 'You are an OCR and document parser. Extract all syllabus topics, unit names, and course outlines from this document data. Return plain text listing the units and key topics.',
-        userPrompt: `Document File: ${file.name}\nBase64 Payload Snippet: ${base64Content.slice(0, 500)}\n\nExtract all syllabus text clearly.`,
-        json: false,
-        temperature: 0.2,
-        route: '/api/extract-syllabus',
-      });
-
-      if (ocrResult.text) {
-        extractedText = ocrResult.text;
-      }
-    }
-
-    // Cap extracted text to sensible token budget (max 3000 chars)
-    const cleanedText = extractedText.trim().slice(0, 3000);
+    // 3. Phase 0 Free-Tier Safeguard: Do not send truncated base64 blobs as plain text to LLMs.
+    // Return honest guidance so scanned image PDFs/photos don't waste tokens on unparseable base64.
+    const cleanedText = scrubPii(extractedText, 3000);
 
     if (!cleanedText) {
       return NextResponse.json({
         text: '',
-        warning: 'Could not extract text automatically from this file. Please paste your topics manually below.',
+        warning: 'Could not extract selectable text from this file (scanned images require manual paste). Please paste your topics below.',
       });
     }
 

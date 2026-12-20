@@ -15,23 +15,43 @@ import { ClassLessonUnavailable } from './ClassLessonUnavailable';
 export interface ClassRouteProps {
   rawConceptId: string | null | undefined;
   rawIntent: string | null | undefined;
+  rawStep?: string | null | undefined;
   backHref?: string;
 }
 
-export const ClassRoute: React.FC<ClassRouteProps> = ({ rawConceptId, rawIntent, backHref = '/learn' }) => {
+function resolveInitialStepIndex(
+  rawStep: string | null | undefined,
+  steps: Array<{ id: string; stepNumber?: number }>
+): number {
+  if (!rawStep || !steps.length) return 0;
+  const trimmed = rawStep.trim();
+  if (!trimmed) return 0;
+  const byId = steps.findIndex((s) => s.id === trimmed);
+  if (byId >= 0) return byId;
+  const asNum = Number(trimmed);
+  if (Number.isInteger(asNum) && asNum >= 1 && asNum <= steps.length) {
+    return asNum - 1;
+  }
+  return 0;
+}
+
+export const ClassRoute: React.FC<ClassRouteProps> = ({ rawConceptId, rawIntent, rawStep, backHref = '/learn' }) => {
   const resolution = useMemo(() => resolveClassLesson(rawConceptId ?? '', rawIntent ?? undefined), [rawConceptId, rawIntent]);
 
   if (resolution.status !== 'resolved') {
     return <ClassLessonUnavailable requestedConceptId={resolution.requestedConceptId} reason={resolution.reason} />;
   }
 
+  const initialStepIndex = resolveInitialStepIndex(rawStep, resolution.lesson.steps);
+
   return (
     <ClassroomLayout
-      key={`${resolution.conceptId}|${resolution.intent}`}
+      key={`${resolution.conceptId}|${resolution.intent}|${initialStepIndex}`}
       requestedConceptId={resolution.requestedConceptId}
       concept={resolution.concept}
       lesson={resolution.lesson}
       intent={resolution.intent}
+      initialStepIndex={initialStepIndex}
       backHref={backHref}
     />
   );

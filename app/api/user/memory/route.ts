@@ -1,6 +1,8 @@
 import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
 import { defaultSupabasePersistence, XiraEducationalMemory } from '@/lib/persistence';
 
 export const runtime = 'nodejs';
@@ -19,23 +21,20 @@ const ALLOWED_CATEGORIES = new Set([
  */
 export async function GET(request: Request) {
   try {
+    const { user, errorResponse } = await requireServerAuth(request);
+    if (errorResponse || !user) {
+      return errorResponse!;
+    }
+
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.userRead);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
+    }
+
     const { searchParams } = new URL(request.url);
     const conceptId = searchParams.get('conceptId') || undefined;
 
-    let userId: string | null = null;
-    const supabase = createClient();
-    if (supabase) {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        userId = user.id;
-      }
-    }
-
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const memories = await defaultSupabasePersistence.getXiraMemories(userId, conceptId);
+    const memories = await defaultSupabasePersistence.getXiraMemories(user.id, conceptId);
     return NextResponse.json({ success: true, memories });
   } catch (err: any) {
     console.error('[API /api/user/memory GET] Error:', err);
@@ -49,24 +48,26 @@ export async function GET(request: Request) {
  */
 export async function POST(request: Request) {
   try {
-    let userId: string | null = null;
-    const supabase = createClient();
-    if (supabase) {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        userId = user.id;
-      }
+    const { user, errorResponse } = await requireServerAuth(request);
+    if (errorResponse || !user) {
+      return errorResponse!;
     }
 
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.userWrite);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
     }
 
-    const body = await request.json().catch(() => null);
+    const parsedBody = await readJsonBodyWithLimit(request, 16 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const body = parsedBody.value as Record<string, any>;
     if (!body || !body.memory) {
       return NextResponse.json({ error: 'Missing memory payload' }, { status: 400 });
     }
 
+    const userId = user.id;
     const mem = body.memory;
 
     // Validate category

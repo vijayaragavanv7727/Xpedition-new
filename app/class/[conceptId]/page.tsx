@@ -23,5 +23,12 @@ export default function ConceptClassPage() {
   const params = useParams();
   const searchParams = useSearchParams();
   const rawId = typeof params?.conceptId === 'string' ? safeDecode(params.conceptId) : '';
-  return <ClassRoute rawConceptId={rawId} rawIntent={searchParams?.get('intent')} backHref="/learn" />;
+  return (
+    <ClassRoute
+      rawConceptId={rawId}
+      rawIntent={searchParams?.get('intent')}
+      rawStep={searchParams?.get('step')}
+      backHref="/learn"
+    />
+  );
 }

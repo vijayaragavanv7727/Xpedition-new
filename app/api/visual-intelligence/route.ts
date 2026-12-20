@@ -1,5 +1,8 @@
+import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
 import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
 import { visualRequirementEngine, VisualStage } from '@/lib/visualIntelligence';
 import { LocalAssetStore } from '@/lib/visualGeneration';
 
@@ -20,11 +23,29 @@ const VALID_STAGES: Set<VisualStage> = new Set([
 export async function POST(request: Request) {
   try {
     const { user, errorResponse } = await requireServerAuth(request);
-    if (errorResponse) {
-      return errorResponse;
+    if (errorResponse || !user) {
+      return errorResponse!;
     }
 
-    const body = await request.json().catch(() => null);
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.visualIntelligence);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
+    }
+
+    const parsedBody = await readJsonBodyWithLimit(request, 16 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'INVALID_REQUEST',
+            message: parsedBody.error,
+          },
+        },
+        { status: parsedBody.status }
+      );
+    }
+    const body = parsedBody.value as Record<string, any>;
     if (!body || typeof body !== 'object') {
       return NextResponse.json(
         {

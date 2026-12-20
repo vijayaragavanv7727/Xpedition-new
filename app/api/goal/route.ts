@@ -1,6 +1,10 @@
+import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
 import { callAi } from '@/lib/ai';
 import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
+import { sanitizePromptField, UNTRUSTED_INPUT_SECURITY_RULE, wrapUntrustedInput } from '@/lib/security/piiScrubber';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -38,14 +42,27 @@ interface GroqResponsePayload {
 export async function POST(request: Request) {
   try {
     const { user, errorResponse } = await requireServerAuth(request);
-    if (errorResponse) {
-      return errorResponse;
+    if (errorResponse || !user) {
+      return errorResponse!;
     }
 
-    const body = await request.json().catch(() => ({}));
-    const { goal, bypassCache = false } = body;
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.aiGoal);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
+    }
 
-    if (!goal || typeof goal !== 'string' || !goal.trim()) {
+    const parsedBody = await readJsonBodyWithLimit(request, 16 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const body = (parsedBody.value && typeof parsedBody.value === 'object' ? parsedBody.value : {}) as Record<string, any>;
+    const { goal: rawGoal, bypassCache = false } = body;
+
+    if (!rawGoal || typeof rawGoal !== 'string' || !rawGoal.trim()) {
+      return NextResponse.json({ error: 'Goal is required' }, { status: 400 });
+    }
+    const goal = sanitizePromptField(rawGoal, 300, '');
+    if (!goal) {
       return NextResponse.json({ error: 'Goal is required' }, { status: 400 });
     }
 
@@ -87,6 +104,7 @@ export async function POST(request: Request) {
     }
 
     const systemPrompt = `You are an expert curriculum engine.
+${UNTRUSTED_INPUT_SECURITY_RULE}
 Return ONLY valid minified JSON without markdown code fences, prose, or commentary.
 Required JSON Schema:
 {
@@ -121,18 +139,18 @@ STRICT GENERATION RULES:
 5. Questions test deep conceptual understanding of the requested topic, NOT trivia or programming if the topic is non-technical.
 6. Concept IDs MUST be formatted as c_1, c_2, etc., and quest IDs as q1, q2, ... q14.`;
 
-    const userPrompt = `Learning Goal: "${goal}"
-${groundingContext ? `Industry Grounding Context:\n${groundingContext}\n` : ''}
+    const userPrompt = `${wrapUntrustedInput('learning_goal', goal, 300)}
+${groundingContext ? `${wrapUntrustedInput('web_grounding', groundingContext, 2000)}\n` : ''}
 Generate the full concept graph and item bank now.`;
 
-    // Unified Centralized AI Call via lib/ai.ts
+    // Unified Centralized AI Call via lib/ai.ts (free-tier bounded tokens)
     const aiResult = await callAi<GroqResponsePayload>({
       systemPrompt,
       userPrompt,
       json: true,
       temperature: 0.4,
-      maxTokens: 6000,
-      bypassCache,
+      maxTokens: 4000,
+      bypassCache: Boolean(bypassCache),
       cacheKey: `goal:${goal.trim().toLowerCase()}`,
       route: '/api/goal',
     });

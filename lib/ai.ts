@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { scrubPii } from './security/piiScrubber';
 
 export interface AiCallOptions {
   systemPrompt: string;
@@ -20,8 +21,20 @@ export interface AiCallResult<T = any> {
   error?: string;
 }
 
-// In-memory cache for fast lookup across local requests
-const memoryCache = new Map<string, { data: any; text: string; hitCount: number }>();
+// Bounded in-memory LRU cache with TTL for local repeat requests (prevents unbounded RAM growth)
+const MAX_CACHE_ENTRIES = 250;
+const CACHE_TTL_MS = 30 * 60 * 1000;
+const memoryCache = new Map<string, { data: any; text: string; hitCount: number; cachedAt: number }>();
+
+function setBoundedCache(key: string, value: { data: any; text: string; hitCount: number; cachedAt: number }) {
+  if (memoryCache.has(key)) memoryCache.delete(key);
+  memoryCache.set(key, value);
+  while (memoryCache.size > MAX_CACHE_ENTRIES) {
+    const oldestKey = memoryCache.keys().next().value;
+    if (oldestKey !== undefined) memoryCache.delete(oldestKey);
+    else break;
+  }
+}
 
 function generateHash(input: string): string {
   return crypto.createHash('sha256').update(input).digest('hex');
@@ -40,22 +53,27 @@ function stripMarkdownFences(text: string): string {
 export async function callAi<T = any>(options: AiCallOptions): Promise<AiCallResult<T>> {
   const startTime = Date.now();
   const {
-    systemPrompt,
-    userPrompt,
+    systemPrompt: rawSystemPrompt,
+    userPrompt: rawUserPrompt,
     json = false,
     temperature = 0.4,
-    maxTokens = 4000,
+    maxTokens: requestedMaxTokens = 3000,
     bypassCache = false,
     cacheKey,
     route = '/api/ai',
   } = options;
+
+  // Phase 0: Strip student PII / credentials before any outbound AI call and bound token budget.
+  const systemPrompt = scrubPii(rawSystemPrompt, 8000);
+  const userPrompt = scrubPii(rawUserPrompt, 8000);
+  const maxTokens = Math.max(64, Math.min(4000, Number(requestedMaxTokens) || 2000));
 
   const finalCacheKey = cacheKey || generateHash(`${route}:${json}:${systemPrompt}:${userPrompt}`);
 
   // 1. CHECK CACHE (Unless bypassed)
   if (!bypassCache) {
     const memHit = memoryCache.get(finalCacheKey);
-    if (memHit) {
+    if (memHit && Date.now() - memHit.cachedAt < CACHE_TTL_MS) {
       memHit.hitCount++;
       const latencyMs = Date.now() - startTime;
       console.log(`[AI Layer] Served by CACHE (memory) in ${latencyMs}ms | Key: ${finalCacheKey.slice(0, 12)} | Hits: ${memHit.hitCount}`);
@@ -66,18 +84,29 @@ export async function callAi<T = any>(options: AiCallOptions): Promise<AiCallRes
         latencyMs,
         cached: true,
       };
+    } else if (memHit) {
+      memoryCache.delete(finalCacheKey);
     }
   }
 
   const groqApiKey = process.env.GROQ_API_KEY;
   const geminiApiKey = process.env.GEMINI_API_KEY;
+  const geminiEnabled = process.env.GEMINI_ENABLED !== 'false' && process.env.GEMINI_ENABLED !== '0';
 
   let rawResultText = '';
   let providerUsed: 'groq' | 'gemini' | 'fallback' = 'fallback';
 
-  // 2. TRY GROQ PRIMARY (Primary: openai/gpt-oss-120b)
+  // 2. TRY GROQ PRIMARY (Free-first primary)
   if (groqApiKey) {
-    const groqModels = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'groq/compound'];
+    const configuredGroq = process.env.GROQ_MODEL?.trim();
+    const groqModels = Array.from(
+      new Set([
+        ...(configuredGroq ? [configuredGroq] : []),
+        'openai/gpt-oss-120b',
+        'openai/gpt-oss-20b',
+        'groq/compound',
+      ])
+    );
 
     for (const model of groqModels) {
       const controller = new AbortController();
@@ -128,9 +157,17 @@ export async function callAi<T = any>(options: AiCallOptions): Promise<AiCallRes
     }
   }
 
-  // 3. TRY GEMINI FALLBACK (Primary: gemini-3.6-flash)
-  if (!rawResultText && geminiApiKey) {
-    const geminiModels = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-flash-latest'];
+  // 3. TRY GEMINI FREE-TIER FALLBACK (Non-PII scrubbed prompts only)
+  if (!rawResultText && geminiApiKey && geminiEnabled) {
+    const configuredGemini = process.env.GEMINI_MODEL?.trim();
+    const geminiModels = Array.from(
+      new Set([
+        ...(configuredGemini ? [configuredGemini] : []),
+        'gemini-2.5-flash',
+        'gemini-2.0-flash',
+        'gemini-flash-latest',
+      ])
+    );
 
     for (const model of geminiModels) {
       const controller = new AbortController();
@@ -210,12 +247,13 @@ export async function callAi<T = any>(options: AiCallOptions): Promise<AiCallRes
     }
   }
 
-  // Store in memory cache for immediate repeat requests
+  // Store in bounded memory cache for immediate repeat requests
   if (!bypassCache) {
-    memoryCache.set(finalCacheKey, {
+    setBoundedCache(finalCacheKey, {
       data: parsedData,
       text: cleanedText,
       hitCount: 1,
+      cachedAt: Date.now(),
     });
   }
 

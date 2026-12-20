@@ -1,6 +1,9 @@
 import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
 import { defaultSupabasePersistence } from '@/lib/persistence';
 
 export const runtime = 'nodejs';
@@ -18,26 +21,24 @@ export const dynamic = 'force-dynamic';
  */
 export async function POST(request: Request) {
   try {
-    let userId: string | null = null;
-
-    // 1. Verify session identity strictly via Supabase server client
-    const supabase = createClient();
-    if (supabase) {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        userId = user.id;
-      }
+    const { user, errorResponse } = await requireServerAuth(request);
+    if (errorResponse || !user) {
+      return errorResponse!;
     }
 
-    if (!userId) {
-      return NextResponse.json(
-        { error: 'Unauthorized: You must be logged in to delete your account.' },
-        { status: 401 }
-      );
+    const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.userDelete);
+    if (rateLimitResponse) {
+      return rateLimitResponse;
     }
 
-    // 3. Verify explicit user confirmation
-    const body = await request.json().catch(() => null);
+    const userId = user.id;
+
+    // 3. Verify explicit user confirmation with bounded payload size
+    const parsedBody = await readJsonBodyWithLimit(request, 4 * 1024);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const body = parsedBody.value as Record<string, any>;
     if (!body || body.confirm !== 'DELETE_MY_ACCOUNT_AND_DATA') {
       return NextResponse.json(
         {
@@ -57,6 +58,7 @@ export async function POST(request: Request) {
     }
 
     // 5. Invalidate active session if Supabase is connected
+    const supabase = createClient();
     if (supabase) {
       try {
         await supabase.auth.signOut();

@@ -3,6 +3,7 @@
  */
 
 import { BaseProvider } from './base';
+import { scrubPii } from '../../security/piiScrubber';
 import {
   Capability,
   ProviderExecutionRequest,
@@ -14,14 +15,24 @@ import {
 export class GeminiProvider extends BaseProvider {
   readonly providerId: ProviderId = 'gemini';
   readonly envKeyName = 'GEMINI_API_KEY';
-  readonly isPaidProvider = true;
+  // Google AI Studio Free Tier fallback behind Groq (non-PII scrubbed prompts only).
+  // Opt-out cleanly via GEMINI_ENABLED=false.
+  readonly isPaidProvider = false;
+
+  isEnabled(): boolean {
+    const flag = process.env.GEMINI_ENABLED;
+    if (flag === 'false' || flag === '0') {
+      return false;
+    }
+    return true;
+  }
 
   readonly defaultPolicy: ProviderPolicy = {
     providerId: 'gemini',
-    costTier: 'paid',
+    costTier: 'low',
     latencyTier: 'fast',
     qualityTier: 'high',
-    priority: 3, // Specialized / fallback priority
+    priority: 2, // Free-tier fallback behind Groq (priority 1)
     supportedCapabilities: [
       'multimodal',
       'longContext',
@@ -69,18 +80,31 @@ export class GeminiProvider extends BaseProvider {
     }
 
     const {
-      systemPrompt = '',
-      userPrompt,
-      documentContext,
+      systemPrompt: rawSystemPrompt = '',
+      userPrompt: rawUserPrompt,
+      documentContext: rawDocumentContext,
       json = false,
       temperature = 0.3,
-      maxTokens = 4000,
+      maxTokens: requestedMaxTokens = 3000,
       multimodalAttachments,
     } = request;
 
-    const model = process.env.GEMINI_MODEL || 'gemini-1.5-flash';
-    const models = [model, 'gemini-1.5-pro', 'gemini-flash-latest'];
+    const systemPrompt = rawSystemPrompt ? scrubPii(rawSystemPrompt, 8000) : '';
+    const userPrompt = scrubPii(rawUserPrompt, 8000);
+    const documentContext = rawDocumentContext ? scrubPii(rawDocumentContext, 12000) : undefined;
+    const maxTokens = Math.max(64, Math.min(4000, Number(requestedMaxTokens) || 2000));
+
+    const configuredGemini = process.env.GEMINI_MODEL?.trim();
+    const models = Array.from(
+      new Set([
+        ...(configuredGemini ? [configuredGemini] : []),
+        'gemini-2.5-flash',
+        'gemini-2.0-flash',
+        'gemini-flash-latest',
+      ])
+    );
     let lastError: string | undefined;
+    let lastStatus: number | undefined;
 
     for (const targetModel of models) {
       const controller = new AbortController();
@@ -158,6 +182,7 @@ export class GeminiProvider extends BaseProvider {
             success: true,
           };
         } else {
+          lastStatus = res.status;
           lastError = `Gemini status ${res.status}`;
         }
       } catch (err: any) {
@@ -173,6 +198,7 @@ export class GeminiProvider extends BaseProvider {
       latencyMs: Date.now() - startTime,
       success: false,
       error: lastError || 'All Gemini models failed',
+      failureType: this.classifyFailure(lastError, lastStatus),
     };
   }
 }

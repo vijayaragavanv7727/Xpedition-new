@@ -93,10 +93,10 @@ async function main() {
         WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity;`);
       assert.deepStrictEqual(rows, []);
     });
-    await test('R0.2 learner tables have no USING(true)/WITH CHECK(true) policies (only curriculum modules + anonymous feedback insert)', () => {
+    await test('R0.2 learner tables have no USING(true)/WITH CHECK(true) policies (only curriculum modules SELECT)', () => {
       const rows = ok(db, su, `SELECT tablename || ':' || cmd FROM pg_policies WHERE schemaname = 'public'
         AND (qual = 'true' OR with_check = 'true') ORDER BY 1;`);
-      assert.deepStrictEqual(rows, ['feedback:INSERT', 'modules:SELECT']);
+      assert.deepStrictEqual(rows, ['modules:SELECT']);
     });
 
     console.log('\nR1. Class sessions (classroom_sessions)');
@@ -219,6 +219,50 @@ async function main() {
       assert.deepStrictEqual([hit(asA), hit(asA), hit(asA), hit(asA)], ['t', 't', 't', 'f']);
       assert.strictEqual(hit(asB), 't', 'B has an independent bucket; A cannot exhaust B');
       denied(db, asA, `SELECT * FROM public.xp_rate_limit_hit('bad bucket!', 60, 3);`, ['22023']);
+      // Phase 0: daily (86400s) free-tier quota window is supported
+      assert.strictEqual(ok(db, asA, `SELECT allowed FROM public.xp_rate_limit_hit('ai-daily-test', 86400, 2);`)[0], 't');
+    });
+
+    console.log('\nR6. Phase 0 RLS hardening (6 audit gaps)');
+    await test('R6.1 handle_new_user() pins search_path = public, pg_temp', () => {
+      const cfg = ok(db, su, `SELECT array_to_string(proconfig, ',') FROM pg_proc WHERE proname = 'handle_new_user' AND pronamespace = 'public'::regnamespace;`)[0];
+      assert.ok(cfg && cfg.includes('search_path=public, pg_temp'), `expected pinned search_path, got: ${cfg}`);
+    });
+    await test('R6.2 peer_quests: authors cannot self-approve on INSERT or UPDATE; anon cannot read', () => {
+      denied(db, asA, `INSERT INTO public.peer_quests (author_user_id, skill_name, prompt, options, correct_index, approved)
+        VALUES ('${A}', 'AI', 'Forged?', '["A","B"]', 0, true);`);
+      const qid = ok(db, asA, `INSERT INTO public.peer_quests (author_user_id, skill_name, prompt, options, correct_index, approved)
+        VALUES ('${A}', 'AI', 'Draft?', '["A","B"]', 0, false) RETURNING id;`)[0];
+      denied(db, asA, `UPDATE public.peer_quests SET approved = true WHERE id = '${qid}';`);
+      assert.strictEqual(count(db, anon, `SELECT count(*) FROM public.peer_quests;`), 0);
+      assert.strictEqual(count(db, asB, `SELECT count(*) FROM public.peer_quests;`), 0);
+    });
+    await test('R6.3 guild_members: non-members cannot enumerate another guild\'s roster; co-members can', () => {
+      const g1 = ok(db, asA, `INSERT INTO public.guilds (name, code) VALUES ('Alpha', 'ALPHA1') RETURNING id;`)[0];
+      ok(db, asA, `INSERT INTO public.guild_members (guild_id, user_id) VALUES ('${g1}', '${A}');`);
+      assert.strictEqual(count(db, asB, `SELECT count(*) FROM public.guild_members WHERE guild_id = '${g1}';`), 0);
+      ok(db, asB, `INSERT INTO public.guild_members (guild_id, user_id) VALUES ('${g1}', '${B}');`);
+      assert.strictEqual(count(db, asB, `SELECT count(*) FROM public.guild_members WHERE guild_id = '${g1}';`), 2);
+    });
+    await test('R6.4 raid_sessions: cannot target unqueued victim player2_id or reassign participants', () => {
+      denied(db, asA, `INSERT INTO public.raid_sessions (player1_id, player1_name, player2_id, player2_name, is_ai_partner)
+        VALUES ('${A}', 'A', '${B}', 'B', false);`);
+      const raidId = ok(db, asA, `INSERT INTO public.raid_sessions (player1_id, player1_name, player2_id, player2_name, is_ai_partner)
+        VALUES ('${A}', 'A', '${A}', 'AI Bot', true) RETURNING id;`)[0];
+      denied(db, asA, `UPDATE public.raid_sessions SET player2_id = '${B}' WHERE id = '${raidId}';`);
+      assert.deepStrictEqual(ok(db, asB, `DELETE FROM public.raid_sessions WHERE id = '${raidId}' RETURNING id;`), []);
+    });
+    await test('R6.5 feedback: anon insert denied; oversized/invalid rating rejected; authenticated bounded insert allowed', () => {
+      denied(db, anon, `INSERT INTO public.feedback (rating, body) VALUES (5, 'anon spam');`);
+      denied(db, asA, `INSERT INTO public.feedback (rating, body) VALUES (99, 'bad rating');`, ['42501', '23514']);
+      denied(db, asA, `INSERT INTO public.feedback (rating, body) VALUES (5, '   ');`, ['42501', '23514']);
+      ok(db, asA, `INSERT INTO public.feedback (rating, body, route) VALUES (5, 'Valid authenticated feedback', '/class');`);
+    });
+    await test('R6.6 classroom_telemetry & generation_jobs: owner can DELETE own rows, B cannot delete A\'s', () => {
+      assert.deepStrictEqual(ok(db, asB, `DELETE FROM public.classroom_telemetry WHERE user_id = '${A}' RETURNING id;`), []);
+      assert.deepStrictEqual(ok(db, asB, `DELETE FROM public.generation_jobs WHERE job_id = 'job_A1' RETURNING job_id;`), []);
+      assert.strictEqual(ok(db, asA, `DELETE FROM public.classroom_telemetry WHERE user_id = '${A}' RETURNING id;`).length, 1);
+      assert.deepStrictEqual(ok(db, asA, `DELETE FROM public.generation_jobs WHERE job_id = 'job_A1' RETURNING job_id;`), ['job_A1']);
     });
   } finally {
     dropDatabase(server, dbName);
