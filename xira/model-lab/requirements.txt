@@ -1,0 +1,12 @@
+# Isolated GPU training requirements for XIRA Model Lab ONLY
+# Do NOT install into the Next.js production environment or run heavy CUDA builds on Intel iGPU.
+torch>=2.3.0
+transformers>=4.45.0
+datasets>=3.0.0
+peft>=0.13.0
+trl>=0.11.0
+accelerate>=0.34.0
+bitsandbytes>=0.44.0
+pyyaml>=6.0.1
+sentencepiece>=0.2.0
+protobuf>=4.25.0

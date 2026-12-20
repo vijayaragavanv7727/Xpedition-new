@@ -318,6 +318,37 @@ async function main() {
       assert.strictEqual(count(db, asB, `SELECT count(*) FROM public.xira_explanation_cache WHERE cache_key = 'photosynthesis:step_1:why:english';`), 1);
       assert.strictEqual(count(db, anon, `SELECT count(*) FROM public.xira_explanation_cache;`), 0);
     });
+
+    console.log('\nR8. Phase 2 XIRA AI Foundation RLS & Visual/Evaluation Isolation');
+    await test('R8.1 xira_visual_assets: shared read for validated assets; curated_assets cannot be overwritten', () => {
+      ok(db, su, `INSERT INTO public.xira_visual_assets (cache_key, concept_slug, lesson_id, step_id, provider, license, content_hash, validation_status) VALUES ('vis::neural_network_basics::m3_forward::v1', 'neural_network_basics', 'nn_1', 'm3_forward', 'curated_assets', 'Curated XPEDITION', 'hash_curated_1', 'validated');`);
+      denied(
+        db,
+        asA,
+        `SELECT public.xp_upsert_xira_visual_asset('vis::neural_network_basics::m3_forward::v1', 'neural_network_basics', 'nn_1', 'm3_forward', 'programmatic_svg', 'Generated', 'hash_fake', 'validated');`
+      );
+      ok(
+        db,
+        asA,
+        `SELECT public.xp_upsert_xira_visual_asset('vis::binary_search::step_1::v1', 'binary_search', 'bs_1', 'step_1', 'programmatic_svg', 'Programmatic XIRA', 'hash_bs_1', 'validated');`
+      );
+      assert.strictEqual(count(db, asB, `SELECT count(*) FROM public.xira_visual_assets WHERE cache_key = 'vis::binary_search::step_1::v1';`), 1);
+      assert.strictEqual(count(db, anon, `SELECT count(*) FROM public.xira_visual_assets;`), 0);
+    });
+    await test('R8.2 xira_model_evaluations: strictly isolated per evaluated_by auth.uid()', () => {
+      ok(db, asA, `INSERT INTO public.xira_model_evaluations (model_id, dataset_version, split_name, metrics_json, evaluated_by) VALUES ('xira-slm-v0.1', '0.1.0', 'test', '{"score":0.83}'::jsonb, '${A}');`);
+      assert.strictEqual(count(db, asA, `SELECT count(*) FROM public.xira_model_evaluations;`), 1);
+      assert.strictEqual(count(db, asB, `SELECT count(*) FROM public.xira_model_evaluations;`), 0);
+      assert.strictEqual(count(db, anon, `SELECT count(*) FROM public.xira_model_evaluations;`), 0);
+      denied(db, asB, `INSERT INTO public.xira_model_evaluations (model_id, dataset_version, split_name, metrics_json, evaluated_by) VALUES ('xira-slm-v0.1', '0.1.0', 'test', '{}'::jsonb, '${A}');`);
+    });
+    await test('R8.3 xira_knowledge_sources & chunks: direct writes blocked for users, anon sees 0, public OER readable by authenticated', () => {
+      denied(db, asA, `INSERT INTO public.xira_knowledge_sources (id, title, publisher, subject, license) VALUES ('bad_src', 'Injected', 'User', 'CS', 'CC0');`);
+      ok(db, su, `INSERT INTO public.xira_knowledge_sources (id, title, publisher, subject, license, is_public_oer) VALUES ('oer_1', 'Binary Search', 'MIT OCW', 'CS', 'CC BY-SA 4.0', true);`);
+      ok(db, su, `INSERT INTO public.xira_knowledge_chunks (chunk_id, source_id, subject, content, content_hash, license) VALUES ('c1', 'oer_1', 'CS', 'Binary search halves a sorted array.', 'hash_c1', 'CC BY-SA 4.0');`);
+      assert.strictEqual(count(db, asA, `SELECT count(*) FROM public.xira_knowledge_chunks;`), 1);
+      assert.strictEqual(count(db, anon, `SELECT count(*) FROM public.xira_knowledge_chunks;`), 0);
+    });
   } finally {
     dropDatabase(server, dbName);
   }

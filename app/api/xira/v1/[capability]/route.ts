@@ -1,0 +1,323 @@
+/**
+ * XIRA AI — Versioned Reusable Educational Intelligence API (v1)
+ *
+ * Route: /api/xira/v1/[capability]
+ * Supported capabilities:
+ *   GET  /api/xira/v1/status      -> provider health, quota usage, product version
+ *   GET  /api/xira/v1/models      -> registered models, licenses, evaluation status
+ *   POST /api/xira/v1/chat        -> step-grounded multimodal contextual chat
+ *   POST /api/xira/v1/explain     -> concept / diagram explanation with adaptive guidance
+ *   POST /api/xira/v1/curriculum  -> concept understanding & adaptive curriculum planning
+ *   POST /api/xira/v1/lesson      -> full universal lesson generation (curated/cache/staged)
+ *   POST /api/xira/v1/visual-plan -> XIRA Vision visual planning + validation + optional OER
+ *   POST /api/xira/v1/knowledge   -> XIRA Knowledge BM25 educational RAG retrieval
+ *   POST /api/xira/v1/assessment  -> conceptual assessment explanation/check
+ *   POST /api/xira/v1/narration   -> XIRA Voice visual-synchronized Buddy narration plan
+ *   POST /api/xira/v1/reason      -> XIRA Reason deterministic math/algebra/calculus/matrix verifier
+ *
+ * Security: Fail-closed Supabase auth, per-learner rate limiting, 24 KB body limit,
+ * PII scrubbing, strict capability allowlist, and versioned headers.
+ */
+
+import '@/lib/supabase/serverDb';
+import { NextResponse } from 'next/server';
+import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
+import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
+import { defaultXiraCore } from '@/lib/xira/core';
+import { XIRA_PRODUCT_INFO, type XiraCapability } from '@/lib/xira/types';
+import { computeScientificFormula, multiplyMatrices } from '@/lib/xira/reason/mathEngine';
+
+export const runtime = 'nodejs';
+
+const XIRA_HEADERS = {
+  'X-XIRA-Product': XIRA_PRODUCT_INFO.productName,
+  'X-XIRA-Version': XIRA_PRODUCT_INFO.version,
+  'X-XIRA-API-Version': XIRA_PRODUCT_INFO.apiVersion,
+  'Cache-Control': 'no-store',
+};
+
+const VALID_POST_CAPABILITIES = new Set<XiraCapability>([
+  'chat',
+  'explain',
+  'curriculum',
+  'lesson',
+  'visual-plan',
+  'knowledge',
+  'assessment',
+  'narration',
+  'reason',
+]);
+
+function jsonWithHeaders(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: XIRA_HEADERS });
+}
+
+export async function GET(
+  request: Request,
+  context: { params: { capability: string } }
+) {
+  const { user, errorResponse } = await requireServerAuth(request);
+  if (errorResponse) return errorResponse;
+  if (!user) return jsonWithHeaders({ ok: false, error: { code: 'UNAUTHORIZED', message: 'Valid session required', retryable: false } }, 401);
+
+  const rateLimitResponse = await enforceRateLimits(user.id, API_RATE_LIMITS.aiChat);
+  if (rateLimitResponse) return rateLimitResponse;
+
+  const capability = String(context?.params?.capability || '').toLowerCase();
+  if (capability === 'status') {
+    return jsonWithHeaders(defaultXiraCore.getStatus(), 200);
+  }
+  if (capability === 'models') {
+    return jsonWithHeaders(defaultXiraCore.getModels(), 200);
+  }
+  return jsonWithHeaders(
+    {
+      ok: false,
+      error: {
+        code: 'INVALID_CAPABILITY',
+        message: `GET /api/xira/v1/${capability} is not supported. Use GET /status or /models, or POST a valid capability.`,
+        retryable: false,
+      },
+    },
+    400
+  );
+}
+
+export async function POST(
+  request: Request,
+  context: { params: { capability: string } }
+) {
+  const { user, errorResponse } = await requireServerAuth(request);
+  if (errorResponse) return errorResponse;
+  if (!user) return jsonWithHeaders({ ok: false, error: { code: 'UNAUTHORIZED', message: 'Valid session required', retryable: false } }, 401);
+
+  const capability = String(context?.params?.capability || '').toLowerCase() as XiraCapability;
+  if (!VALID_POST_CAPABILITIES.has(capability)) {
+    return jsonWithHeaders(
+      {
+        ok: false,
+        error: {
+          code: 'INVALID_CAPABILITY',
+          message: `Unsupported XIRA v1 capability "${capability}".`,
+          retryable: false,
+        },
+      },
+      400
+    );
+  }
+
+  const limitBucket =
+    capability === 'lesson' || capability === 'curriculum'
+      ? API_RATE_LIMITS.aiLesson
+      : API_RATE_LIMITS.aiChat;
+  const rateLimitResponse = await enforceRateLimits(user.id, limitBucket);
+  if (rateLimitResponse) return rateLimitResponse;
+
+  const parsed = await readJsonBodyWithLimit(request, 24 * 1024);
+  if (!parsed.ok) {
+    return jsonWithHeaders({ ok: false, error: { code: 'INVALID_BODY', message: parsed.error, retryable: false } }, parsed.status);
+  }
+  const body = (parsed.value && typeof parsed.value === 'object' ? parsed.value : {}) as Record<string, any>;
+
+  try {
+    switch (capability) {
+      case 'reason': {
+        if (body.matrixA && body.matrixB && Array.isArray(body.matrixA) && Array.isArray(body.matrixB)) {
+          const t0 = Date.now();
+          const res = multiplyMatrices(body.matrixA, body.matrixB);
+          return jsonWithHeaders(
+            {
+              ok: res.solved,
+              data: res,
+              meta: {
+                product: XIRA_PRODUCT_INFO.productName,
+                version: XIRA_PRODUCT_INFO.version,
+                apiVersion: XIRA_PRODUCT_INFO.apiVersion,
+                capability: 'reason',
+                provider: 'deterministic',
+                modelUsed: 'xira-reason-math-v0.1',
+                cached: false,
+                latencyMs: Date.now() - t0,
+                deterministicVerified: res.verified,
+              },
+            },
+            res.solved ? 200 : 422
+          );
+        }
+        if (body.formulaId && body.variables && typeof body.variables === 'object') {
+          const allowedFormulas = new Set([
+            'newtons_second_law',
+            'kinetic_energy',
+            'ohms_law',
+            'gradient_descent_step',
+            'binary_search_steps',
+          ]);
+          if (!allowedFormulas.has(String(body.formulaId))) {
+            return jsonWithHeaders({ ok: false, error: { code: 'INVALID_FORMULA', message: 'Unsupported formulaId', retryable: false } }, 400);
+          }
+          const t0 = Date.now();
+          const res = computeScientificFormula(body.formulaId, body.variables);
+          return jsonWithHeaders(
+            {
+              ok: res.solved,
+              data: res,
+              meta: {
+                product: XIRA_PRODUCT_INFO.productName,
+                version: XIRA_PRODUCT_INFO.version,
+                apiVersion: XIRA_PRODUCT_INFO.apiVersion,
+                capability: 'reason',
+                provider: 'deterministic',
+                modelUsed: 'xira-reason-math-v0.1',
+                cached: false,
+                latencyMs: Date.now() - t0,
+                deterministicVerified: res.verified,
+              },
+            },
+            res.solved ? 200 : 422
+          );
+        }
+        const expr = String(body.query || body.expression || '').trim();
+        if (!expr) {
+          return jsonWithHeaders({ ok: false, error: { code: 'MISSING_QUERY', message: 'Provide query or expression.', retryable: false } }, 400);
+        }
+        const env = defaultXiraCore.reason(expr);
+        return jsonWithHeaders(env, env.ok ? 200 : 422);
+      }
+
+      case 'knowledge': {
+        const q = String(body.query || '').trim();
+        if (!q) {
+          return jsonWithHeaders({ ok: false, error: { code: 'MISSING_QUERY', message: 'Provide query.', retryable: false } }, 400);
+        }
+        const env = await defaultXiraCore.retrieveKnowledge(q, {
+          subject: typeof body.subject === 'string' ? body.subject : undefined,
+          topK: typeof body.topK === 'number' ? body.topK : 4,
+          allowNetwork: body.allowNetwork !== false,
+        });
+        return jsonWithHeaders(env, 200);
+      }
+
+      case 'visual-plan': {
+        const conceptName = String(body.conceptName || body.query || '').trim();
+        const stepTitle = String(body.stepTitle || conceptName).trim();
+        if (!conceptName) {
+          return jsonWithHeaders({ ok: false, error: { code: 'MISSING_CONCEPT', message: 'Provide conceptName.', retryable: false } }, 400);
+        }
+        const env = await defaultXiraCore.planAndResolveVisual({
+          conceptSlug: String(body.conceptSlug || conceptName).toLowerCase().replace(/[^a-z0-9_]/g, '_'),
+          conceptName,
+          subject: String(body.subject || 'General'),
+          stepId: String(body.stepId || 'step_1'),
+          stepNumber: Number(body.stepNumber) || 1,
+          stepTitle,
+          learningObjective: typeof body.learningObjective === 'string' ? body.learningObjective : undefined,
+          conciseTheory: typeof body.conciseTheory === 'string' ? body.conciseTheory : undefined,
+          keyIdea: typeof body.keyIdea === 'string' ? body.keyIdea : undefined,
+          difficulty: ['beginner', 'intermediate', 'advanced'].includes(body.difficulty) ? body.difficulty : 'intermediate',
+          isCurated: Boolean(body.isCurated),
+          existingVisualSpec: body.visualSpec,
+          formulaSnippet: typeof body.formulaSnippet === 'string' ? body.formulaSnippet : undefined,
+          allowWikimediaRetrieval: body.allowWikimediaRetrieval === true && process.env.XIRA_WIKIMEDIA_ENABLED !== 'false',
+        });
+        return jsonWithHeaders(env, 200);
+      }
+
+      case 'narration': {
+        const stepTitle = String(body.stepTitle || '').trim();
+        if (!stepTitle) {
+          return jsonWithHeaders({ ok: false, error: { code: 'MISSING_STEP', message: 'Provide stepTitle.', retryable: false } }, 400);
+        }
+        const env = defaultXiraCore.planNarration({
+          conceptSlug: String(body.conceptSlug || 'concept'),
+          stepId: String(body.stepId || 'step_1'),
+          stepTitle,
+          buddyDialogue: String(body.buddyDialogue || ''),
+          keyIdea: typeof body.keyIdea === 'string' ? body.keyIdea : undefined,
+          workedExample: body.workedExample,
+          visualSpec: body.visualSpec,
+          language: ['english', 'tanglish', 'tamil'].includes(body.language) ? body.language : 'english',
+        });
+        return jsonWithHeaders(env, 200);
+      }
+
+      case 'curriculum': {
+        const q = String(body.query || '').trim();
+        if (!q) {
+          return jsonWithHeaders({ ok: false, error: { code: 'MISSING_QUERY', message: 'Provide query.', retryable: false } }, 400);
+        }
+        const t0 = Date.now();
+        const understanding = defaultXiraCore.understand(
+          q,
+          ['beginner', 'intermediate', 'advanced'].includes(body.difficulty) ? body.difficulty : undefined
+        );
+        return jsonWithHeaders(
+          {
+            ok: understanding.status !== 'rejected',
+            data: understanding,
+            meta: {
+              product: XIRA_PRODUCT_INFO.productName,
+              version: XIRA_PRODUCT_INFO.version,
+              apiVersion: XIRA_PRODUCT_INFO.apiVersion,
+              capability: 'curriculum',
+              provider: 'deterministic',
+              cached: false,
+              latencyMs: Date.now() - t0,
+              deterministicVerified: true,
+            },
+          },
+          understanding.status === 'rejected' ? 400 : 200
+        );
+      }
+
+      case 'lesson': {
+        const q = String(body.query || '').trim();
+        if (!q) {
+          return jsonWithHeaders({ ok: false, error: { code: 'MISSING_QUERY', message: 'Provide query.', retryable: false } }, 400);
+        }
+        const env = await defaultXiraCore.generateLesson({
+          query: q,
+          userId: user.id,
+          difficulty: ['beginner', 'intermediate', 'advanced'].includes(body.difficulty) ? body.difficulty : undefined,
+          language: ['english', 'tanglish', 'tamil'].includes(body.language) ? body.language : 'english',
+          adaptiveProfile: body.adaptiveProfile,
+          skipClarification: Boolean(body.skipClarification),
+          allowNetworkGrounding: body.allowNetworkGrounding !== false,
+          bypassCache: Boolean(body.bypassCache),
+        });
+        const status = env.ok ? 200 : env.error?.code === 'REJECTED_QUERY' ? 400 : 503;
+        return jsonWithHeaders(env, status);
+      }
+
+      case 'chat':
+      case 'explain':
+      case 'assessment': {
+        const msg = String(body.message || body.query || '').trim();
+        if (!msg) {
+          return jsonWithHeaders({ ok: false, error: { code: 'MISSING_MESSAGE', message: 'Provide message or query.', retryable: false } }, 400);
+        }
+        const env = await defaultXiraCore.explainOrChat({
+          capability,
+          userId: user.id,
+          message: msg,
+          stepContext: body.stepContext,
+          adaptiveProfile: body.adaptiveProfile,
+          allowNetworkGrounding: body.allowNetworkGrounding === true,
+        });
+        return jsonWithHeaders(env, env.ok ? 200 : 503);
+      }
+    }
+  } catch (err: any) {
+    return jsonWithHeaders(
+      {
+        ok: false,
+        error: {
+          code: 'XIRA_INTERNAL_ERROR',
+          message: String(err?.message || 'Unexpected XIRA API failure'),
+          retryable: true,
+        },
+      },
+      500
+    );
+  }
+}

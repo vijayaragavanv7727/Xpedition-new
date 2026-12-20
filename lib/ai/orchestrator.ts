@@ -17,7 +17,7 @@
 import crypto from 'crypto';
 import { scrubPii } from '../security/piiScrubber';
 
-export type OrchestratorProviderId = 'groq' | 'gemini' | 'mock_test';
+export type OrchestratorProviderId = 'groq' | 'gemini' | 'xira_slm' | 'mock_test';
 
 export interface OrchestratorRequest {
   systemPrompt: string;

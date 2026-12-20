@@ -85,6 +85,7 @@ test('P0.3 Every authenticated AI/TTS/visual/user/admin API route enforces rate 
     'app/api/classroom/generate/route.ts',
     'app/api/classroom/generate/[runId]/route.ts',
     'app/api/classroom/progress/route.ts',
+    'app/api/xira/v1/[capability]/route.ts',
     'app/api/user/state/route.ts',
     'app/api/user/attempt/route.ts',
     'app/api/user/memory/route.ts',

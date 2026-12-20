@@ -179,9 +179,14 @@ export const ClassroomXiraAssistant: React.FC<ClassroomXiraAssistantProps> = Rea
           <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-[0_0_10px_rgba(6,182,212,0.4)]">
             <Sparkles className="w-3.5 h-3.5" />
           </div>
-          <span className="font-sans font-black text-xs tracking-wider text-white uppercase">
-            XIRA
-          </span>
+          <div className="flex flex-col leading-none">
+            <span className="font-sans font-black text-xs tracking-wider text-white uppercase">
+              XIRA
+            </span>
+            <span className="font-mono text-[8.5px] tracking-wider text-cyan-300/75 uppercase">
+              Powered by XIRA AI · v0.1
+            </span>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">

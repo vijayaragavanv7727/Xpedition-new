@@ -248,7 +248,11 @@ export function validateUniversalLesson(
       typeof s?.buddyScript === 'string'
         ? s.buddyScript
         : s?.buddyScript?.dialogue ?? s?.buddyScript?.text ?? s?.buddyDialogue;
-    const buddyDialogue = safeText(rawBuddyDialogue, 420);
+    let buddyDialogue = safeText(rawBuddyDialogue, 420);
+    if (buddyDialogue.length < 15 && conciseTheory.length >= 20 && keyIdea.length >= 10) {
+      buddyDialogue = safeText(`${safeText(s?.beginnerExplanation, 220, conciseTheory)} Remember: ${keyIdea}`, 420);
+      warnings.push(`Step ${stepNum} buddyScript.dialogue synthesized from validated step explanation.`);
+    }
 
     if (!title) errors.push(`Step ${stepNum} is missing title.`);
     if (conciseTheory.length < 20) errors.push(`Step ${stepNum} conciseTheory is too short.`);

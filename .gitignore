@@ -37,3 +37,18 @@ public/lottie/*
 
 # private learner-generated assets (never under public/)
 /.data/
+
+# XIRA Model Lab isolated ML artifacts (never commit weights, venvs, or caches)
+xira/model-lab/.venv/
+xira/model-lab/venv/
+xira/model-lab/checkpoints/
+xira/model-lab/outputs/
+xira/model-lab/cache/
+**/__pycache__/
+*.pyc
+*.gguf
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+

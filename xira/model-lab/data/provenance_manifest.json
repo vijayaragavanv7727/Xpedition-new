@@ -1,0 +1,44 @@
+{
+  "dataset_name": "xira-edu-seed-v0.1",
+  "version": "0.1.0",
+  "created_at": "2026-12-20",
+  "license": "CC0-1.0",
+  "redistribution_allowed": true,
+  "commercial_use_allowed": true,
+  "synthetic_provider_data_used": false,
+  "pii_scrubbed": true,
+  "split_strategy": "strict_concept_disjoint",
+  "provenance_notes": "All seed instruction records were manually authored for XPEDITION/XIRA Model Lab using verified textbook-standard STEM principles with zero third-party copyrighted copying, zero synthetic Groq/Gemini API distillation outputs, and zero student PII.",
+  "domains": [
+    "Computer Science",
+    "Python Programming",
+    "Artificial Intelligence",
+    "Machine Learning",
+    "Data Science",
+    "Mathematics",
+    "Physics",
+    "Chemistry",
+    "Biology",
+    "Engineering Fundamentals"
+  ],
+  "task_types": [
+    "concept_definition",
+    "beginner_explanation",
+    "advanced_explanation",
+    "analogy",
+    "worked_example",
+    "misconception_correction",
+    "question_answering",
+    "mcq_generation",
+    "short_answer",
+    "curriculum_generation",
+    "structured_json_output",
+    "visual_planning",
+    "safe_uncertainty_handling"
+  ],
+  "splits": {
+    "train": "xira/model-lab/data/seed_train.jsonl",
+    "val": "xira/model-lab/data/seed_val.jsonl",
+    "test": "xira/model-lab/data/seed_test.jsonl"
+  }
+}

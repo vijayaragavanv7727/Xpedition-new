@@ -125,6 +125,7 @@ export function createDatabase(server: { host: string; port: string }, name: str
   for (const mig of [
     'supabase/migrations/20261220_001_phase0_rls_hardening.sql',
     'supabase/migrations/20261220_002_phase1_universal_lessons.sql',
+    'supabase/migrations/20261220_003_phase2_xira_foundation.sql',
   ]) {
     if (fs.existsSync(path.join(ROOT, mig))) {
       files.push(mig);

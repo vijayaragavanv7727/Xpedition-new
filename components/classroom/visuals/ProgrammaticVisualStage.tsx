@@ -8,7 +8,8 @@
  * Strictly typed JSON input only — NEVER executes arbitrary AI HTML or JS.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import type { WikimediaImageAsset } from '@/lib/xira/vision/types';
 import type {
   ComparisonSpecData,
   DataStructureSpecData,
@@ -622,12 +623,49 @@ export interface ProgrammaticVisualStageProps {
   spec: ProgrammaticVisualSpec;
   conceptName?: string;
   className?: string;
+  referenceImage?: WikimediaImageAsset;
+  onFocusLabelChange?: (label: string) => void;
+}
+
+function extractSpotlightLabels(spec: ProgrammaticVisualSpec): string[] {
+  switch (spec.kind) {
+    case 'flowchart':
+      return (spec.data as FlowchartSpecData).nodes.map((n) => n.label);
+    case 'process_diagram':
+      return (spec.data as ProcessDiagramSpecData).stages.map((s) => `${s.step}. ${s.title}`);
+    case 'hierarchy': {
+      const d = spec.data as HierarchySpecData;
+      return [d.rootLabel, ...d.nodes.map((n) => n.label)];
+    }
+    case 'timeline':
+      return (spec.data as TimelineSpecData).events.map((e) => `${e.period} — ${e.title}`);
+    case 'comparison':
+      return (spec.data as ComparisonSpecData).rows.map((r) => r.dimension);
+    case 'math_graph':
+      return (spec.data as MathGraphSpecData).series.map((s) => s.label);
+    case 'network_diagram':
+      return ((spec.data as NetworkDiagramSpecData).layers || []).map((l) => l.name);
+    case 'decision_tree':
+      return (spec.data as DecisionTreeSpecData).nodes.map((n) => n.questionOrOutcome);
+    case 'data_structure':
+      return (spec.data as DataStructureSpecData).items.map((i) => (i.key ? `${i.key}: ${i.value}` : i.value));
+    case 'layered_architecture':
+      return (spec.data as LayeredArchitectureSpecData).layers.map((l) => l.name);
+    case 'labeled_component':
+      return (spec.data as LabeledComponentSpecData).parts.map((p) => `${p.name} — ${p.role}`);
+    case 'step_transformation':
+      return (spec.data as StepTransformationSpecData).stages.map((s) => `${s.label}: ${s.operation}`);
+    default:
+      return [];
+  }
 }
 
 export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = ({
   spec,
   conceptName = 'Concept',
   className = '',
+  referenceImage,
+  onFocusLabelChange,
 }) => {
   const safeSpec = useMemo(() => {
     const check = validateVisualSpec(spec);
@@ -640,41 +678,162 @@ export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = (
     });
   }, [spec, conceptName]);
 
+  const spotlightItems = useMemo(() => extractSpotlightLabels(safeSpec).slice(0, 8), [safeSpec]);
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [viewMode, setViewMode] = useState<'diagram' | 'reference'>('diagram');
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  useEffect(() => {
+    setSpotlightIndex(0);
+    setViewMode('diagram');
+    setIsPlaying(false);
+  }, [safeSpec.title, safeSpec.kind]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener?.('change', handler);
+    return () => mq.removeEventListener?.('change', handler);
+  }, []);
+
+  useEffect(() => {
+    if (!isPlaying || reducedMotion || spotlightItems.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setSpotlightIndex((prev) => (prev + 1) % spotlightItems.length);
+    }, 2600);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, reducedMotion, spotlightItems.length]);
+
+  useEffect(() => {
+    const currentLabel = spotlightItems[spotlightIndex];
+    if (currentLabel && onFocusLabelChange) {
+      onFocusLabelChange(currentLabel);
+    }
+  }, [spotlightIndex, spotlightItems, onFocusLabelChange]);
+
+  const activeSpotlight = spotlightItems[spotlightIndex];
+
   return (
     <div
       data-testid="programmatic-visual-stage"
       data-visual-kind={safeSpec.kind}
+      role="region"
+      aria-label={safeSpec.altText || safeSpec.title}
       className={`w-full rounded-[22px] border border-cyan-300/25 bg-[#040B1C]/95 p-3.5 sm:p-4 text-white shadow-[0_18px_50px_-24px_rgba(14,165,233,0.45)] ${className}`}
     >
-      <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2">
         <div className="min-w-0">
           <div className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-cyan-300/80">
-            Interactive Visual · {KIND_LABELS[safeSpec.kind] || 'Diagram'}
+            XIRA Vision · {KIND_LABELS[safeSpec.kind] || 'Diagram'}
           </div>
           <h4 className="truncate text-sm font-black text-white">{safeSpec.title}</h4>
         </div>
-        <span className="shrink-0 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] uppercase text-emerald-300">
-          Live SVG
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {spotlightItems.length > 1 && viewMode === 'diagram' && (
+            <button
+              type="button"
+              onClick={() => setIsPlaying((p) => !p)}
+              disabled={reducedMotion}
+              title={reducedMotion ? 'Auto-highlight paused (reduced motion preferred)' : isPlaying ? 'Pause walkthrough' : 'Play progressive highlight'}
+              className="rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 font-mono text-[9px] uppercase text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-40 cursor-pointer"
+            >
+              {isPlaying ? 'Pause' : 'Walkthrough'}
+            </button>
+          )}
+          {referenceImage && (
+            <button
+              type="button"
+              onClick={() => setViewMode((m) => (m === 'diagram' ? 'reference' : 'diagram'))}
+              className="rounded-lg border border-violet-400/35 bg-violet-500/15 px-2 py-0.5 font-mono text-[9px] uppercase text-violet-200 hover:bg-violet-500/25 cursor-pointer"
+            >
+              {viewMode === 'diagram' ? 'OER Photo' : 'Diagram'}
+            </button>
+          )}
+          <span className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] uppercase text-emerald-300">
+            Live SVG
+          </span>
+        </div>
       </div>
 
-      <div className="min-h-[160px]">
-        {safeSpec.kind === 'flowchart' && <FlowchartView data={safeSpec.data as FlowchartSpecData} />}
-        {safeSpec.kind === 'process_diagram' && <ProcessDiagramView data={safeSpec.data as ProcessDiagramSpecData} />}
-        {safeSpec.kind === 'hierarchy' && <HierarchyView data={safeSpec.data as HierarchySpecData} />}
-        {safeSpec.kind === 'timeline' && <TimelineView data={safeSpec.data as TimelineSpecData} />}
-        {safeSpec.kind === 'comparison' && <ComparisonView data={safeSpec.data as ComparisonSpecData} />}
-        {safeSpec.kind === 'math_graph' && <MathGraphView data={safeSpec.data as MathGraphSpecData} />}
-        {safeSpec.kind === 'network_diagram' && <NetworkDiagramView data={safeSpec.data as NetworkDiagramSpecData} />}
-        {safeSpec.kind === 'decision_tree' && <DecisionTreeView data={safeSpec.data as DecisionTreeSpecData} />}
-        {safeSpec.kind === 'data_structure' && <DataStructureView data={safeSpec.data as DataStructureSpecData} />}
-        {safeSpec.kind === 'layered_architecture' && <LayeredArchitectureView data={safeSpec.data as LayeredArchitectureSpecData} />}
-        {safeSpec.kind === 'labeled_component' && <LabeledComponentView data={safeSpec.data as LabeledComponentSpecData} />}
-        {safeSpec.kind === 'step_transformation' && <StepTransformationView data={safeSpec.data as StepTransformationSpecData} />}
-      </div>
+      {viewMode === 'reference' && referenceImage ? (
+        <div className="space-y-2.5">
+          <div className="overflow-hidden rounded-xl border border-white/10 bg-black/40">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={referenceImage.thumbUrl}
+              alt={safeSpec.altText || referenceImage.title}
+              className="mx-auto max-h-[250px] w-auto object-contain"
+              loading="lazy"
+            />
+          </div>
+          <div className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-[10px] leading-relaxed text-slate-300">
+            <div className="font-semibold text-cyan-200">{referenceImage.attributionText}</div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-3 text-[9.5px] text-slate-400">
+              <span>{referenceImage.educationalDisclaimer}</span>
+              <a
+                href={referenceImage.sourcePageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline text-cyan-300 hover:text-cyan-200"
+              >
+                Wikimedia Source
+              </a>
+              <a
+                href={referenceImage.licenseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline text-emerald-300 hover:text-emerald-200"
+              >
+                {referenceImage.licenseName}
+              </a>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="min-h-[160px]">
+          {safeSpec.kind === 'flowchart' && <FlowchartView data={safeSpec.data as FlowchartSpecData} />}
+          {safeSpec.kind === 'process_diagram' && <ProcessDiagramView data={safeSpec.data as ProcessDiagramSpecData} />}
+          {safeSpec.kind === 'hierarchy' && <HierarchyView data={safeSpec.data as HierarchySpecData} />}
+          {safeSpec.kind === 'timeline' && <TimelineView data={safeSpec.data as TimelineSpecData} />}
+          {safeSpec.kind === 'comparison' && <ComparisonView data={safeSpec.data as ComparisonSpecData} />}
+          {safeSpec.kind === 'math_graph' && <MathGraphView data={safeSpec.data as MathGraphSpecData} />}
+          {safeSpec.kind === 'network_diagram' && <NetworkDiagramView data={safeSpec.data as NetworkDiagramSpecData} />}
+          {safeSpec.kind === 'decision_tree' && <DecisionTreeView data={safeSpec.data as DecisionTreeSpecData} />}
+          {safeSpec.kind === 'data_structure' && <DataStructureView data={safeSpec.data as DataStructureSpecData} />}
+          {safeSpec.kind === 'layered_architecture' && <LayeredArchitectureView data={safeSpec.data as LayeredArchitectureSpecData} />}
+          {safeSpec.kind === 'labeled_component' && <LabeledComponentView data={safeSpec.data as LabeledComponentSpecData} />}
+          {safeSpec.kind === 'step_transformation' && <StepTransformationView data={safeSpec.data as StepTransformationSpecData} />}
+        </div>
+      )}
 
-      {safeSpec.caption && (
-        <p className="mt-3 border-t border-white/[0.07] pt-2 text-[11px] leading-relaxed text-slate-300">
+      {viewMode === 'diagram' && spotlightItems.length > 1 && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-2">
+          <span className="font-mono text-[9px] uppercase tracking-wider text-slate-400">Focus:</span>
+          {spotlightItems.map((item, idx) => (
+            <button
+              key={`${item}-${idx}`}
+              type="button"
+              onClick={() => {
+                setIsPlaying(false);
+                setSpotlightIndex(idx);
+              }}
+              className={`rounded-md px-2 py-0.5 text-[10px] transition-colors cursor-pointer ${
+                idx === spotlightIndex
+                  ? 'border border-cyan-400/60 bg-cyan-500/20 text-cyan-100 font-semibold'
+                  : 'border border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.08]'
+              }`}
+            >
+              {item.slice(0, 32)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {(safeSpec.caption || activeSpotlight) && (
+        <p className="mt-2.5 border-t border-white/[0.07] pt-2 text-[11px] leading-relaxed text-slate-300" aria-live="polite">
           {safeSpec.caption}
         </p>
       )}

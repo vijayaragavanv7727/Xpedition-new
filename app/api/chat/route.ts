@@ -10,6 +10,8 @@ import {
   wrapUntrustedInput,
 } from '@/lib/security/piiScrubber';
 import { defaultLessonRepository } from '@/lib/lessonEngine/lessonRepository';
+import { reasonAboutQuery } from '@/lib/xira/reason/mathEngine';
+import { XIRA_PRODUCT_INFO } from '@/lib/xira/types';
 import {
   runIntelligence,
   defaultDecisionEngine,
@@ -85,7 +87,12 @@ export async function POST(request: Request) {
     const keyIdea = sanitizePromptField(safeContext.keyIdea, 240, '');
     const theorySummary = sanitizePromptField(safeContext.theorySummary, 500, '');
     const visualExplanation = sanitizePromptField(safeContext.visualExplanation, 320, '');
+    const visualLabels = Array.isArray(safeContext.visualLabels)
+      ? safeContext.visualLabels.slice(0, 10).map((l: any) => sanitizePromptField(l, 80, '')).filter(Boolean)
+      : [];
+    const focusedVisualLabel = sanitizePromptField(safeContext.focusedVisualLabel, 100, '');
     const workedExampleSummary = sanitizePromptField(safeContext.workedExampleSummary, 280, '');
+    const deterministicReason = reasonAboutQuery(trimmedMessage);
     const previousSteps = Array.isArray(safeContext.previousSteps)
       ? safeContext.previousSteps.slice(0, 3).map((s: any) => sanitizePromptField(s, 140, '')).filter(Boolean)
       : [];
@@ -191,6 +198,9 @@ ${learningObjective ? `Learning Objective: ${learningObjective}` : ''}
 ${theorySummary ? `Step Theory: ${theorySummary}` : ''}
 ${keyIdea ? `Step Key Idea: ${keyIdea}` : ''}
 ${visualExplanation ? `Smart Board Visual Explanation: ${visualExplanation}` : ''}
+${visualLabels.length > 0 ? `Visible Smart Board Labels: ${visualLabels.join(', ')}` : ''}
+${focusedVisualLabel ? `Highlighted Diagram Component: ${focusedVisualLabel}` : ''}
+${deterministicReason.solved ? `Verified Deterministic Math Result (${deterministicReason.kind}): ${deterministicReason.resultText}` : ''}
 ${workedExampleSummary ? `Worked Example: ${workedExampleSummary}` : ''}
 ${previousSteps.length > 0 ? `Previous Steps Covered: ${previousSteps.join(' | ')}` : ''}
 Preferred Language: ${language}
