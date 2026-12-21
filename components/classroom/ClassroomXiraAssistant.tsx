@@ -183,8 +183,8 @@ export const ClassroomXiraAssistant: React.FC<ClassroomXiraAssistantProps> = Rea
             <span className="font-sans font-black text-xs tracking-wider text-white uppercase">
               XIRA
             </span>
-            <span className="font-mono text-[8.5px] tracking-wider text-cyan-300/75 uppercase">
-              Powered by XIRA AI · v0.1
+            <span className="font-mono text-[8px] tracking-wide text-cyan-300/75 uppercase whitespace-nowrap" title="Powered by XIRA AI v0.1 Preview">
+              Powered by XIRA AI
             </span>
           </div>
         </div>

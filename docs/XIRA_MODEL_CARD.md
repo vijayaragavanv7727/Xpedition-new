@@ -1,24 +1,20 @@
-# XIRA Model Card — `xira-edu-qwen2.5-1.5b-lora-v0.1` (Template / Pre-Training)
+# XIRA Model Card — `XIRA-SLM-0.1` (`Qwen2.5-1.5B-Instruct` LoRA Pipeline)
 
-## 1. Model Details
-- **Model Name:** XIRA Experimental Educational SLM Adapter (`v0.1.0-untrained-template`)
+## 1. Model Identity & Attribution
+- **Model Identifier:** `XIRA-SLM-0.1` (`xira-edu-qwen2.5-1.5b-lora-v0.1`)
 - **Base Model:** `Qwen/Qwen2.5-1.5B-Instruct` (1.54B parameters, 32K context)
-- **Base Model License:** Apache 2.0
-- **Adapter Method:** QLoRA (4-bit NF4 base + LoRA rank `r=16`, `alpha=32` on attention + MLP projections)
-- **Target Quantization for Serving:** `GGUF Q4_K_M` (~1.0 GB RAM footprint for optional `llama.cpp` / Ollama serving)
-- **Current Training Status:** **NOT YET TRAINED** (`pipeline_ready_untrained` — awaiting free Colab/Kaggle T4 GPU execution)
+- **Base Model License:** **Apache 2.0** (verified commercial use, modification, and redistribution permitted with attribution notice)
+- **Honest Description:** An educational small language model fine-tuning pipeline built atop Apache 2.0 `Qwen/Qwen2.5-1.5B-Instruct` — **not** a foundation model trained from scratch.
+- **Training Dataset:** `xira-edu-dataset-v0.2` (`258` verified CC0-1.0 records: `192` train, `36` val, `30` strictly frozen concept-disjoint test; 0 synthetic API distillation, 0 PII).
+- **Current Training Status:** **NOT YET TRAINED** (`pipeline_ready_untrained` — awaiting free Colab/Kaggle T4 GPU execution per `BLK-06`).
 
-## 2. Intended Use & Out-of-Scope Use
-- **Intended Use (Once Trained & Evaluated):** Lightweight educational tutoring, beginner explanations, misconception clarification, structured JSON visual planning, and quiz drafting inside XPEDITION / XIRA API.
-- **Out-of-Scope Use:** Medical diagnosis, legal/financial advice, grading high-stakes exams without human oversight, or authoritative citation generation without XIRA Knowledge grounding.
-- **Clear Product Distinction:** XIRA AI is **not** a foundation model trained from scratch. It builds on open-weight Apache 2.0 base weights (`Qwen/Qwen2.5-1.5B-Instruct`) plus proprietary XIRA orchestration, deterministic math reasoning (`XIRA Reason`), programmatic visuals (`XIRA Vision`), and educational RAG (`XIRA Knowledge`).
+## 2. Architecture & Packaging Target
+- **Fine-Tuning Method:** 4-bit NF4 QLoRA (`r=16`, `alpha=32`, dropout `0.05`, attention + MLP targets, `seq_len=1024`, `lr=1.5e-4`, 3 epochs, resumable checkpoints).
+- **Packaging Checklist (Post-GPU Training):** LoRA adapter + `adapter_config.json`, tokenizer files, `slm_lora_v0.2.yaml`, `provenance_manifest.json`, evaluation JSONs (base vs fine-tuned), Apache 2.0 & CC0 notices, and SHA-256 `artifact_checksums.json`. Optional `GGUF Q4_K_M` (~1.0 GB RAM) for local `llama.cpp` / Ollama testing.
 
-## 3. Evaluation Status
-- **Held-Out Split:** `xira/model-lab/data/seed_test.jsonl` (6 concept-disjoint tasks across CS, Math, Physics, Biology, Engineering, and Safe Uncertainty).
-- **Scorer Verification:** `6/6` passed on gold references (`evaluate_xira.py --mode baseline_reference`).
-- **Base Model vs Fine-Tuned Adapter Scores:** **Pending GPU execution** (do not report synthetic or fabricated benchmark deltas).
-- **Current Live Runtime Fallback:** Groq Free Tier (`openai/gpt-oss-120b` / `openai/gpt-oss-20b`) → Gemini Free Tier (`gemini-2.5-flash`), with deterministic XIRA Reason verified independently.
-
-## 4. Safety, Privacy & Bias Considerations
-- Seed training data contains zero student PII and explicitly includes safe uncertainty/refusal examples against fabricated citations and private student record requests.
-- Production runtime wraps all learner/web inputs with prompt-injection boundary delimiters and never executes model-generated code.
+## 3. Benchmarks & Safety Posture
+- **Frozen Held-Out Test Set (`30` records, SHA-256 `4d630a2a0a32444f327503c5388e7b25d74975d6f9a808826d7d10d3cda24e60`):**
+  - Live Groq Free-Tier Reference (`openai/gpt-oss-20b`, 12-item bounded run): **7/12 (58.3% raw; 7/8 = 87.5% excluding 4 transient Groq rate-limit errors, 639 ms avg)**.
+  - Unmodified Base `Qwen/Qwen2.5-1.5B-Instruct`: **Pending GPU execution**.
+  - Fine-Tuned `XIRA-SLM-0.1`: **Pending GPU execution**.
+- **Production Integration Guard:** `XIRA_SLM_ENABLED=false` by default until real held-out evaluation proves quality without regressions. XPEDITION runtime continues using Groq → Gemini Free Tier + deterministic `XIRA Reason` + `XIRA Knowledge`.

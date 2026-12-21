@@ -1,12 +1,13 @@
 # Isolated GPU training requirements for XIRA Model Lab ONLY
-# Do NOT install into the Next.js production environment or run heavy CUDA builds on Intel iGPU.
-torch>=2.3.0
-transformers>=4.45.0
-datasets>=3.0.0
-peft>=0.13.0
-trl>=0.11.0
-accelerate>=0.34.0
-bitsandbytes>=0.44.0
-pyyaml>=6.0.1
-sentencepiece>=0.2.0
-protobuf>=4.25.0
+# Compatibility: Python 3.10 - 3.12 with CUDA 12.1 (Google Colab T4 / Kaggle T4).
+# NOTE: Do NOT install into Next.js package.json or Python 3.14 (PyTorch CUDA wheels target <=3.12).
+torch==2.4.1
+transformers==4.45.2
+datasets==3.0.1
+peft==0.13.2
+trl==0.11.4
+accelerate==1.0.1
+bitsandbytes==0.44.1
+pyyaml==6.0.2
+sentencepiece==0.2.0
+protobuf==4.25.5

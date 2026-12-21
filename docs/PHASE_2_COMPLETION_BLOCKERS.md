@@ -1,0 +1,11 @@
+# XPEDITION + XIRA AI — Phase 2 Completion Blockers & Owner Action Checklist
+
+| ID | Blocker | Status | Exact Action Required by Owner |
+|---|---|---|---|
+| **BLK-01** | `NEXT_PUBLIC_SUPABASE_URL` & `NEXT_PUBLIC_SUPABASE_ANON_KEY` for `trkiwjifuaaeitvyxwpb` are empty in local `.env.local` | **OPEN** | Copy URL (`https://trkiwjifuaaeitvyxwpb.supabase.co`) & Publishable/Anon key from Supabase Dashboard → `trkiwjifuaaeitvyxwpb` → Project Settings → API into `.env.local` and Vercel. Never reuse legacy `sdzxtkksqybwqugsmgpk`. |
+| **BLK-02** | Production Supabase migrations `001`→`002`→`003` require fresh backup + explicit owner execution | **OPEN** | Confirm fresh backup in Supabase Dashboard, then run `001`, `002`, `003` + `supabase/verify_phase2_migrations.sql` in SQL Editor. |
+| **BLK-03** | Vercel Dashboard GitHub linkage & env vars not inspectable locally | **OPEN** | Verify Vercel `xpedition-new` → Settings → Git (`vijayaragavanv7727/Xpedition-new`, `main`) & `PAID_AI_ENABLED=false`. |
+| **BLK-04** | Windows Git Credential Manager currently signed into `vijayaragavan7727` | **OPEN** | Run `git credential-manager github logout vijayaragavan7727` then `git credential-manager github login` with `vijayaragavanv7727`. |
+| **BLK-05** | Live Supabase Auth (Email + Google OAuth) & two-user hosted Auth isolation require owner dashboard & test accounts | **OPEN** | Verify Site URL (`https://xpedition-new.vercel.app`), Redirect URLs (`/auth/callback`), Google OAuth credentials, and 2-user isolation in `trkiwjifuaaeitvyxwpb`. |
+| **BLK-06** | Local hardware has 16 GB RAM + Intel integrated graphics (no CUDA GPU) + Python 3.14 (incompatible with PyTorch CUDA wheels) | **OPEN (Hardware)** | Run `xira/model-lab/notebooks/xira_slm_colab_t4.ipynb` (Colab free T4) or `xira_slm_kaggle_t4.ipynb` (Kaggle free T4) to execute base-model pre-eval, Experiment A/B QLoRA training, and post-training evaluation. |
+| **BLK-07** | Zero-cost policy excludes paid AI image APIs (`PAID_AI_ENABLED=false`, `COMFYUI_ENABLED=false`); no free production-reliable FLUX/SDXL API configured | **OPEN (Zero-Cost Policy)** | Programmatic 12-renderer SVG + live-verified Wikimedia Commons CC/PD OER serve classroom visuals; optionally enable self-hosted ComfyUI (`FLUX.1-schnell`, Apache 2.0) when GPU hosting is available. |

@@ -492,7 +492,7 @@ async function run() {
       [path.join(root, 'xira/model-lab/scripts/evaluate_xira.py'), '--mode', 'baseline_reference'],
       { encoding: 'utf8' }
     );
-    assert.ok(evalOut.includes('HELD-OUT SCORE: 6/6 passed'), 'Python held-out evaluator passed');
+    assert.ok(evalOut.includes('HELD-OUT SCORE: 30/30 passed'), 'Python held-out evaluator passed on 30-record frozen test set');
 
     // Verify zero ML dependencies leaked into Next.js package.json
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));

@@ -1,0 +1,30 @@
+{
+  "dataset_name": "xira-edu-dataset-v0.2",
+  "version": "0.2.0",
+  "stage": "Stage B (Quality-Controlled Expanded Educational Dataset)",
+  "created_at": "2026-12-21",
+  "license": "CC0-1.0",
+  "redistribution_allowed": true,
+  "commercial_use_allowed": true,
+  "synthetic_provider_data_used": false,
+  "pii_scrubbed": true,
+  "split_strategy": "strict_concept_disjoint",
+  "stage_a_seed_preserved": 34,
+  "counts": {
+    "train": 192,
+    "val": 36,
+    "test_frozen": 30,
+    "total": 258
+  },
+  "sha256_checksums": {
+    "train.jsonl": "eb3d489bf6a38b8f036f4dff539477bfaca446fb1760a98120a824031045d473",
+    "val.jsonl": "28857f93769fb46afdea46001a6edeffe05ce32bd460a1acad9691087190c22d",
+    "test_frozen.jsonl": "4d630a2a0a32444f327503c5388e7b25d74975d6f9a808826d7d10d3cda24e60"
+  },
+  "provenance_notes": "Stage B dataset preserves all 34 Stage A records and adds original manually authored STEM records plus deterministically computed arithmetic/algebra/calculus/matrix/physics and AST-verified Python records. Zero third-party LLM distillation outputs. Zero copyrighted textbook scraping. Zero PII.",
+  "splits": {
+    "train": "xira/model-lab/data/v0.2/train.jsonl",
+    "val": "xira/model-lab/data/v0.2/val.jsonl",
+    "test_frozen": "xira/model-lab/data/v0.2/test_frozen.jsonl"
+  }
+}

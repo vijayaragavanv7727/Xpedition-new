@@ -1,0 +1,68 @@
+# XIRA-SLM-0.1 Stage B QLoRA Configuration (v0.2.0 Dataset)
+# Base Model: Qwen/Qwen2.5-1.5B-Instruct (Apache 2.0)
+
+experiment_name: xira-slm-0.1-qwen2.5-1.5b-stageB
+model_version: "0.1.0-experimental"
+base_model: "Qwen/Qwen2.5-1.5B-Instruct"
+base_model_license: "Apache-2.0"
+supported_python: "3.10-3.12"
+
+dataset:
+  version: "0.2.0"
+  train_path: "xira/model-lab/data/v0.2/train.jsonl"
+  val_path: "xira/model-lab/data/v0.2/val.jsonl"
+  test_path: "xira/model-lab/data/v0.2/test_frozen.jsonl"
+  provenance_manifest: "xira/model-lab/data/v0.2/provenance_manifest.json"
+
+training:
+  max_seq_length: 1024
+  learning_rate: 0.00015
+  num_train_epochs: 3
+  per_device_train_batch_size: 2
+  per_device_eval_batch_size: 2
+  gradient_accumulation_steps: 8
+  warmup_ratio: 0.08
+  weight_decay: 0.01
+  lr_scheduler_type: "cosine"
+  seed: 42
+  eval_steps: 10
+  save_steps: 10
+  save_total_limit: 2
+  logging_steps: 5
+  bf16: false
+  fp16: true
+  use_4bit_qlora: true
+  bnb_4bit_quant_type: "nf4"
+  bnb_4bit_use_double_quant: true
+  resume_from_checkpoint: true
+  checkpoint_dir: "xira/model-lab/checkpoints/xira-slm-0.1"
+
+lora:
+  r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  bias: "none"
+  task_type: "CAUSAL_LM"
+  target_modules:
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+    - "gate_proj"
+    - "up_proj"
+    - "down_proj"
+
+experiment_a_smoke:
+  max_seq_length: 512
+  num_train_epochs: 1
+  max_steps: 6
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 2
+
+quantization_export:
+  target_format: "GGUF"
+  recommended_quant: "Q4_K_M"
+  serving_compatible:
+    - "llama.cpp"
+    - "ollama"
+    - "openai-compatible-http"

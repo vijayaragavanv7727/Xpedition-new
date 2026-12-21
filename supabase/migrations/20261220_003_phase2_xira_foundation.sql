@@ -112,26 +112,32 @@ ALTER TABLE public.xira_knowledge_chunks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.xira_retrieval_cache ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.xira_model_evaluations ENABLE ROW LEVEL SECURITY;
 
--- Shared read-only catalogs for authenticated users (writes via SECURITY DEFINER RPC or service role only)
+-- Shared read-only catalogs for authenticated users (explicit non-trivial predicates; writes via SECURITY DEFINER RPC or service role only)
 DROP POLICY IF EXISTS xira_model_registry_auth_read ON public.xira_model_registry;
 CREATE POLICY xira_model_registry_auth_read
   ON public.xira_model_registry FOR SELECT TO authenticated
-  USING (TRUE);
+  USING (auth.uid() IS NOT NULL AND id IS NOT NULL);
 
 DROP POLICY IF EXISTS xira_visual_assets_auth_read ON public.xira_visual_assets;
 CREATE POLICY xira_visual_assets_auth_read
   ON public.xira_visual_assets FOR SELECT TO authenticated
-  USING (validation_status IN ('validated', 'fallback'));
+  USING (auth.uid() IS NOT NULL AND validation_status IN ('validated', 'fallback'));
 
 DROP POLICY IF EXISTS xira_knowledge_sources_auth_read ON public.xira_knowledge_sources;
 CREATE POLICY xira_knowledge_sources_auth_read
   ON public.xira_knowledge_sources FOR SELECT TO authenticated
-  USING (is_public_oer = TRUE);
+  USING (auth.uid() IS NOT NULL AND is_public_oer = TRUE);
 
 DROP POLICY IF EXISTS xira_knowledge_chunks_auth_read ON public.xira_knowledge_chunks;
 CREATE POLICY xira_knowledge_chunks_auth_read
   ON public.xira_knowledge_chunks FOR SELECT TO authenticated
-  USING (TRUE);
+  USING (
+    auth.uid() IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM public.xira_knowledge_sources s
+      WHERE s.id = source_id AND s.is_public_oer = TRUE
+    )
+  );
 
 DROP POLICY IF EXISTS xira_retrieval_cache_auth_read ON public.xira_retrieval_cache;
 CREATE POLICY xira_retrieval_cache_auth_read
