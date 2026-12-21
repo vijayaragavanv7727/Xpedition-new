@@ -1,0 +1,31 @@
+{
+  "dataset_name": "xira-edu-dataset-v0.3",
+  "version": "0.3.0",
+  "created_at": "2026-12-21",
+  "license": "CC0-1.0",
+  "redistribution_allowed": true,
+  "commercial_use_allowed": true,
+  "synthetic_provider_data_used": false,
+  "pii_scrubbed": true,
+  "split_strategy": "strict_4way_concept_disjoint",
+  "counts": {
+    "train": 944,
+    "val_dev": 120,
+    "test_independent_v03": 70,
+    "historical_regression_30": 30,
+    "total_new_v03": 1134
+  },
+  "sha256_checksums": {
+    "train.jsonl": "e0b2c9c4520a9e7141a4fd081f44a47da18f339e5a451a0444cf648468fe7487",
+    "val_dev.jsonl": "8d2986de6cfbff8fd0af1c449b5785da9a9643ea370475b74b85801c810b7d62",
+    "test_independent_v03.jsonl": "73c3a4fc1de8683245f2984a8a69ecc3858443679b3de127712ab5597c3c98d5",
+    "historical_regression_30.jsonl": "4d630a2a0a32444f327503c5388e7b25d74975d6f9a808826d7d10d3cda24e60"
+  },
+  "provenance_notes": "XIRA EDU v0.3 expands coverage to 12 subjects with rich multi-step explanations (curing v0.1 brevity collapse), explicit JSON schema instructions, real AST+exec verified Python tasks, deterministically verified STEM math, and a brand-new 70-item frozen independent held-out benchmark completely disjoint from train, val_dev, and the untouched 30-item historical regression benchmark.",
+  "splits": {
+    "train": "xira/model-lab/data/v0.3/train.jsonl",
+    "val_dev": "xira/model-lab/data/v0.3/val_dev.jsonl",
+    "test_independent_v03": "xira/model-lab/data/v0.3/test_independent_v03.jsonl",
+    "historical_regression_30": "xira/model-lab/data/v0.3/historical_regression_30.jsonl"
+  }
+}

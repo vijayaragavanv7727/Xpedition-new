@@ -1,0 +1,70 @@
+{
+  "dataset_version": "v0.3",
+  "passed": true,
+  "error_count": 0,
+  "errors": [],
+  "splits": {
+    "train": 944,
+    "val": 120,
+    "test": 70,
+    "historical_30": 30
+  },
+  "total_records": 1164,
+  "unique_topics_by_split": {
+    "train": 66,
+    "val": 14,
+    "test": 18,
+    "historical_30": 19
+  },
+  "concept_overlap_count": 0,
+  "cross_split_near_duplicates": 0,
+  "deterministic_math_verified": 736,
+  "python_ast_verified": 14,
+  "structured_json_verified": 144,
+  "domain_distribution": {
+    "Artificial Intelligence": 36,
+    "Biology": 56,
+    "Chemistry": 135,
+    "Computer Science": 105,
+    "Data Science": 84,
+    "Deep Learning": 69,
+    "Engineering Fundamentals": 93,
+    "General Educational Concepts": 36,
+    "Machine Learning": 90,
+    "Mathematics": 293,
+    "Physics": 140,
+    "Python Programming": 27
+  },
+  "difficulty_distribution": {
+    "advanced": 112,
+    "beginner": 416,
+    "intermediate": 636
+  },
+  "task_type_distribution": {
+    "advanced_explanation": 49,
+    "analogy": 1,
+    "beginner_explanation": 67,
+    "concept_definition": 53,
+    "curriculum_generation": 37,
+    "mcq_generation": 37,
+    "misconception_correction": 51,
+    "question_answering": 36,
+    "safe_uncertainty_handling": 10,
+    "short_answer": 1,
+    "structured_json_output": 20,
+    "visual_planning": 50,
+    "worked_example": 752
+  },
+  "provenance_distribution": {
+    "deterministically_verified_stem_generator": 6,
+    "deterministically_verified_stem_v03": 730,
+    "manually_authored_verified_stem": 24,
+    "manually_authored_verified_stem_v03": 404
+  },
+  "sha256_checksums": {
+    "train": "e0b2c9c4520a9e7141a4fd081f44a47da18f339e5a451a0444cf648468fe7487",
+    "val": "8d2986de6cfbff8fd0af1c449b5785da9a9643ea370475b74b85801c810b7d62",
+    "test": "73c3a4fc1de8683245f2984a8a69ecc3858443679b3de127712ab5597c3c98d5",
+    "historical_30": "4d630a2a0a32444f327503c5388e7b25d74975d6f9a808826d7d10d3cda24e60"
+  }
+}

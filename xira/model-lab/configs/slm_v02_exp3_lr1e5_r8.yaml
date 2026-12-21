@@ -1,0 +1,64 @@
+# XIRA-SLM-0.2 Experiment 3 — Ultra-Safe Minimal Perturbation Floor
+# RCA Rationale: lr=1e-5 with r=8/alpha=16 provides a low-variance floor if exp1/exp2 drift.
+
+experiment_name: xira-slm-0.2-exp3-lr1e5-r8
+model_version: "0.2.0-exp3"
+base_model: "Qwen/Qwen2.5-1.5B-Instruct"
+base_model_license: "Apache-2.0"
+
+dataset:
+  version: "0.3.0"
+  train_path: "xira/model-lab/data/v0.3/train.jsonl"
+  val_path: "xira/model-lab/data/v0.3/val_dev.jsonl"
+  test_path: "xira/model-lab/data/v0.3/test_independent_v03.jsonl"
+  historical_test_path: "xira/model-lab/data/v0.3/historical_regression_30.jsonl"
+
+training:
+  max_seq_length: 1024
+  learning_rate: 0.00001
+  num_train_epochs: 2
+  per_device_train_batch_size: 2
+  per_device_eval_batch_size: 2
+  gradient_accumulation_steps: 8
+  warmup_ratio: 0.10
+  weight_decay: 0.01
+  lr_scheduler_type: "cosine"
+  max_grad_norm: 1.0
+  seed: 42
+  eval_steps: 25
+  save_steps: 25
+  save_total_limit: 2
+  logging_steps: 10
+  early_stopping: true
+  early_stopping_patience: 2
+  bf16: false
+  fp16: true
+  use_4bit_qlora: true
+  bnb_4bit_quant_type: "nf4"
+  bnb_4bit_use_double_quant: true
+  resume_from_checkpoint: true
+  checkpoint_dir: "xira/model-lab/checkpoints/xira-slm-0.2-exp3"
+
+lora:
+  r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  bias: "none"
+  task_type: "CAUSAL_LM"
+  target_modules:
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+    - "gate_proj"
+    - "up_proj"
+    - "down_proj"
+
+experiment_a_smoke:
+  max_seq_length: 512
+  num_train_epochs: 1
+  max_steps: 6
+  eval_steps: 6
+  save_steps: 6
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 2

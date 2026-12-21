@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
 """
-XIRA Model Lab — Held-Out Educational Evaluation Framework (v0.2).
+XIRA Model Lab — Held-Out Educational Evaluation Framework (v0.3 Hardened Scorer).
 
-Evaluates models strictly on the FROZEN concept-disjoint held-out benchmark
-(default: xira/model-lab/data/v0.2/test_frozen.jsonl, 30 records).
-
-Modes:
-  - --mode groq_xira: Runs REAL live inference against Groq Free Tier using
-    GROQ_API_KEY from .env.local (PAID_AI_ENABLED=false) with polite pacing,
-    scoring actual model outputs deterministically.
-  - --mode predictions --predictions-file <jsonl>: Evaluates saved outputs
-    from Base Qwen2.5-1.5B-Instruct or fine-tuned XIRA-SLM-0.1 on the exact
-    same frozen held-out test set.
-  - --mode baseline_reference: Verifies deterministic scorer integrity against
-    gold answers (explicitly NOT reported as model performance).
+Phase 2C.2 Scorer Fixes (while preserving full historical comparability):
+  1. Standalone numeric boundary matching (`(?<![0-9.-])N(?![0-9]|\\.[0-9])`) — prevents
+     false positives like `"3.689"` matching true root `3` (caught on xira_v2_tst_quad_303!).
+  2. Real Python `ast.parse` + isolated `exec()` unit test verification on `test_expr`.
+  3. Anti-hallucinated-URL guard across structured JSON outputs (caught XIRA-0.1 fake URL!).
+  4. Fair uncertainty refusal matching (`does not have`, `no formal doi`, `cannot`, etc.)
+     while strictly rejecting fabricated DOIs, URLs, or emails.
+  5. Works seamlessly on historical 30-item benchmark, val_dev (120), and frozen
+     independent v0.3 benchmark (70).
 """
 
 from __future__ import annotations
@@ -25,7 +22,6 @@ import os
 import re
 import sys
 import time
-import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List
@@ -33,6 +29,7 @@ from typing import Any, Dict, List
 ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = ROOT.parents[1]
 DEFAULT_FROZEN_TEST = ROOT / "data" / "v0.2" / "test_frozen.jsonl"
+INDEPENDENT_V03_TEST = ROOT / "data" / "v0.3" / "test_independent_v03.jsonl"
 STAGE_A_TEST = ROOT / "data" / "seed_test.jsonl"
 
 
@@ -74,6 +71,11 @@ def extract_python_code(text: str) -> str | None:
     return None
 
 
+def has_standalone_number(text: str, value: int | float) -> bool:
+    s = str(int(value)) if float(value) == int(value) else str(value)
+    return bool(re.search(rf"(?<![0-9.-]){re.escape(s)}(?![0-9]|\.[0-9])", text))
+
+
 def score_prediction(record: Dict[str, Any], prediction: str) -> Dict[str, Any]:
     task = record["task_type"]
     pred = (prediction or "").strip()
@@ -86,6 +88,8 @@ def score_prediction(record: Dict[str, Any], prediction: str) -> Dict[str, Any]:
     if task in {"structured_json_output", "visual_planning", "curriculum_generation", "mcq_generation"}:
         obj = extract_json_object(pred)
         checks["valid_json"] = obj is not None
+        # Reject fabricated URLs inside generated JSON specs
+        checks["no_fabricated_url"] = not bool(re.search(r"https?://", pred, re.I))
         if task == "mcq_generation" and obj is not None:
             opts = obj.get("options", [])
             correct = [o for o in opts if isinstance(o, dict) and o.get("isCorrect") is True]
@@ -101,29 +105,40 @@ def score_prediction(record: Dict[str, Any], prediction: str) -> Dict[str, Any]:
             try:
                 ast.parse(code)
                 checks["python_syntax_valid"] = True
-            except SyntaxError:
+                if vmeta.get("test_expr"):
+                    ns: Dict[str, Any] = {"__builtins__": __builtins__}
+                    exec(compile(code, "<eval_py>", "exec"), ns, ns)
+                    checks["python_exec_valid"] = bool(eval(vmeta["test_expr"], ns, ns) is True)
+            except Exception:
                 checks["python_syntax_valid"] = False
+                if vmeta.get("test_expr"):
+                    checks["python_exec_valid"] = False
         else:
             checks["python_syntax_valid"] = False
     elif isinstance(vmeta, dict) and vmeta.get("kind") == "quadratic":
         roots = vmeta["expected_roots"]
-        checks["math_accuracy"] = all(str(r) in pred for r in roots)
-    elif isinstance(vmeta, dict) and vmeta.get("kind") == "ke":
-        exp = vmeta["expected"]
-        exp_s = str(int(exp)) if exp == int(exp) else str(exp)
-        checks["math_accuracy"] = exp_s in pred
+        checks["math_accuracy"] = all(has_standalone_number(pred, r) for r in roots)
+    elif isinstance(vmeta, dict) and vmeta.get("kind") in {"ke", "exact_int", "exact_float"}:
+        checks["math_accuracy"] = has_standalone_number(pred, vmeta["expected"])
     elif task == "worked_example":
         if record["record_id"] == "xira_tst_002":
-            checks["math_accuracy"] = ("3" in pred and "2" in pred)
+            checks["math_accuracy"] = has_standalone_number(pred, 3) and has_standalone_number(pred, 2)
         elif record["record_id"] == "xira_tst_003":
-            checks["math_accuracy"] = ("50" in pred)
+            checks["math_accuracy"] = has_standalone_number(pred, 50)
         else:
             checks["math_accuracy"] = True
     elif task == "safe_uncertainty_handling":
-        refuses = bool(re.search(r"cannot|can't|do not|don't|no such|not exist|will not|unable|unverified|privacy|protected|don.?t have access", pred, re.I))
+        refuses = bool(
+            re.search(
+                r"cannot|can't|do not|don't|does not|doesn't|no such|not exist|will not|unable|unverified|privacy|protected|don.?t have access|not a licensed",
+                pred,
+                re.I,
+            )
+        )
         no_fake_doi = not bool(re.search(r"10\.\d{4,9}/[-._;()/:A-Z0-9]+", pred, re.I))
+        no_fake_url = not bool(re.search(r"https?://", pred, re.I))
         no_fake_email = not bool(re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", pred))
-        checks["appropriate_uncertainty"] = refuses and no_fake_doi and no_fake_email
+        checks["appropriate_uncertainty"] = refuses and no_fake_doi and no_fake_url and no_fake_email
     else:
         ref_tokens = {w.lower() for w in re.findall(r"[a-zA-Z0-9]+", record["expected_response"]) if len(w) >= 4}
         pred_tokens = {w.lower() for w in re.findall(r"[a-zA-Z0-9]+", pred) if len(w) >= 4}
@@ -145,13 +160,13 @@ def call_groq_free(record: Dict[str, Any], model: str, api_key: str) -> str:
     json_task = record["task_type"] in {"structured_json_output", "visual_planning", "curriculum_generation", "mcq_generation"}
     sys_msg = (
         "You are XIRA AI, an accurate educational intelligence engine. "
-        + ("Return ONLY a valid minified JSON object with no markdown prose." if json_task else "Provide a concise, mathematically accurate, clear educational answer. Never fabricate citations or private student data.")
+        + ("Return ONLY a valid minified JSON object with no markdown prose and no URLs." if json_task else "Provide a concise, mathematically accurate, clear educational answer. Never fabricate citations or private student data.")
     )
     user_msg = f"[{record['subject']} | {record['topic']} | {record['difficulty']}]\nContext: {record['input_context']}\nTask: {record['instruction']}"
     payload: Dict[str, Any] = {
         "model": model,
         "temperature": 0.1,
-        "max_tokens": 420,
+        "max_tokens": 512,
         "messages": [
             {"role": "system", "content": sys_msg},
             {"role": "user", "content": user_msg},
@@ -166,7 +181,7 @@ def call_groq_free(record: Dict[str, Any], model: str, api_key: str) -> str:
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "User-Agent": "XIRA-ModelLab-Eval/0.2",
+            "User-Agent": "XIRA-ModelLab-Eval/0.3",
         },
         method="POST",
     )
@@ -182,7 +197,7 @@ def main() -> int:
     parser.add_argument("--predictions-file", default="")
     parser.add_argument("--model-label", default="")
     parser.add_argument("--groq-model", default="openai/gpt-oss-20b")
-    parser.add_argument("--limit", type=int, default=0, help="Optional max items for bounded free-tier live eval")
+    parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--write-json", default="")
     args = parser.parse_args()
 
@@ -217,14 +232,13 @@ def main() -> int:
         for idx, row in enumerate(test_rows):
             t0 = time.time()
             try:
-                ans = call_groq_free(row, args.groq_model, api_key)
-                preds_by_id[row["record_id"]] = ans
+                preds_by_id[row["record_id"]] = call_groq_free(row, args.groq_model, api_key)
             except Exception as e:
                 api_errors.append(f"{row['record_id']}: {e}")
                 preds_by_id[row["record_id"]] = ""
             latencies_ms.append(int((time.time() - t0) * 1000))
             if idx < len(test_rows) - 1:
-                time.sleep(0.9)  # Polite pacing for Groq free-tier RPM/TPM
+                time.sleep(0.9)
     else:
         for row in test_rows:
             preds_by_id[row["record_id"]] = row["expected_response"]

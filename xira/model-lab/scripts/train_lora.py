@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-XIRA Model Lab — Bulletproof Reproducible QLoRA / LoRA Fine-Tuning Script (Colab / Kaggle T4 Ready).
+XIRA Model Lab — Optimized QLoRA / LoRA Fine-Tuning Pipeline (XIRA-SLM-0.2 Ready).
 
-Features:
-  - Works seamlessly both inside the full XPEDITION repository AND inside an extracted
-    standalone Colab ZIP bundle.
-  - Adapts automatically to modern & legacy TRL/Transformers signatures
-    (max_length vs max_seq_length, processing_class vs tokenizer, eval_strategy vs evaluation_strategy).
-  - Pre-renders Qwen2.5 chat templates cleanly into a "text" column.
-  - Uses 4-bit NF4 QLoRA when bitsandbytes is compatible with the active Colab CUDA stack,
-    or falls back cleanly to FP16 LoRA (Qwen2.5-1.5B uses ~3.1 GB weights in FP16 — fits 16 GB T4 easily).
-  - Supports --dry-run (zero-GPU verification), --smoke (Experiment A 6-step verification),
-    --output-dir override, resumable checkpoints, and writes real training_metrics.json + SHA-256 checksums.
+Phase 2C.4 Evidence-Driven Improvements over v0.1:
+  1. Assistant-Only Completion Loss Masking: masks all system + user prompt tokens
+     with -100 so gradient updates focus 100% on educational responses (cures prompt
+     memorization & mitigates catastrophic forgetting of pretrained STEM knowledge).
+  2. Validation-Loss Early Stopping + Best Checkpoint Selection (`load_best_model_at_end=True`,
+     `metric_for_best_model="eval_loss"`) so overfitted late epochs are never saved.
+  3. Conservative learning-rate support (`1e-5` / `2e-5` / `5e-5`), higher dropout,
+     consistent random seeds, and full software/revision/VRAM/loss-history logging.
+  4. Seamless 4-bit NF4 QLoRA with automatic FP16 LoRA fallback on Colab/Kaggle T4.
+  5. Works identically in full repository OR isolated extracted Colab ZIP bundle.
 """
 
 from __future__ import annotations
@@ -27,8 +27,13 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 
+SYSTEM_PROMPT = (
+    "You are XIRA AI, a precise, encouraging educational intelligence assistant. "
+    "Provide clear, accurate step-by-step explanations. Never fabricate citations, URLs, or private student records."
+)
+
+
 def load_simple_yaml(path: Path) -> Dict[str, Any]:
-    """Loads YAML via PyYAML if installed, or parses key fields safely for zero-dep dry-runs."""
     try:
         import yaml  # type: ignore
 
@@ -57,7 +62,6 @@ def load_simple_yaml(path: Path) -> Dict[str, Any]:
 
 
 def resolve_project_root() -> Path:
-    """Resolves the root directory containing `xira/model-lab/` reliably in repo or extracted ZIP."""
     here = Path(__file__).resolve()
     for parent in here.parents:
         if (parent / "xira" / "model-lab" / "scripts" / "train_lora.py").exists():
@@ -68,13 +72,7 @@ def resolve_project_root() -> Path:
 def format_chat_example(row: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "messages": [
-            {
-                "role": "system",
-                "content": (
-                    "You are XIRA AI, a precise, encouraging educational intelligence assistant. "
-                    "Never fabricate citations or private student records."
-                ),
-            },
+            {"role": "system", "content": SYSTEM_PROMPT},
             {
                 "role": "user",
                 "content": (
@@ -83,10 +81,7 @@ def format_chat_example(row: Dict[str, Any]) -> Dict[str, Any]:
                     f"Task: {row['instruction']}"
                 ),
             },
-            {
-                "role": "assistant",
-                "content": row["expected_response"],
-            },
+            {"role": "assistant", "content": row["expected_response"]},
         ]
     }
 
@@ -121,7 +116,7 @@ def detect_hardware() -> Dict[str, Any]:
     return info
 
 
-def filter_kwargs_for_callable(fn: Any, raw_kwargs: Dict[str, Any]) -> Dict[str, Any]:
+def filter_kwargs(fn: Any, raw_kwargs: Dict[str, Any]) -> Dict[str, Any]:
     sig = inspect.signature(fn)
     params = sig.parameters
     if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
@@ -139,11 +134,36 @@ def find_latest_checkpoint(out_dir: Path) -> str | None:
     return str(ckpts[-1]) if ckpts else None
 
 
+def build_masked_token_record(ex: Dict[str, Any], tokenizer: Any, max_len: int) -> Dict[str, List[int]]:
+    """
+    Tokenizes a chat example with strict assistant-only completion loss masking:
+      - Prompt tokens (system + user + assistant generation header) get label = -100.
+      - Assistant completion tokens + EOS get real token-ID labels.
+    Guarantees proper EOS termination and prevents gradient waste on prompt templates.
+    """
+    prompt_msgs = ex["messages"][:2]
+    full_msgs = ex["messages"]
+
+    prompt_text = tokenizer.apply_chat_template(prompt_msgs, tokenize=False, add_generation_prompt=True)
+    full_text = tokenizer.apply_chat_template(full_msgs, tokenize=False, add_generation_prompt=False)
+    if tokenizer.eos_token and not full_text.rstrip().endswith(tokenizer.eos_token):
+        full_text = full_text + tokenizer.eos_token
+
+    prompt_ids = tokenizer(prompt_text, add_special_tokens=False)["input_ids"]
+    full_enc = tokenizer(full_text, truncation=True, max_length=max_len, add_special_tokens=False)
+    input_ids = list(full_enc["input_ids"])
+    attention_mask = list(full_enc["attention_mask"])
+
+    mask_len = min(len(prompt_ids), max(0, len(input_ids) - 1))
+    labels = [-100] * mask_len + input_ids[mask_len:]
+    return {"input_ids": input_ids, "attention_mask": attention_mask, "labels": labels}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="XIRA SLM QLoRA/LoRA fine-tuning pipeline")
-    parser.add_argument("--config", default="xira/model-lab/configs/slm_lora_v0.2.yaml")
+    parser.add_argument("--config", default="xira/model-lab/configs/slm_v02_exp1_lr2e5_r8.yaml")
     parser.add_argument("--dry-run", action="store_true", help="Validate pipeline, dataset formatting, and config without GPU")
-    parser.add_argument("--smoke", action="store_true", help="Run minimal Experiment A 6-step smoke fine-tune (requires GPU)")
+    parser.add_argument("--smoke", action="store_true", help="Run minimal smoke fine-tune (requires GPU)")
     parser.add_argument("--output-dir", default="", help="Optional override checkpoint/adapter output directory")
     parser.add_argument("--no-resume", action="store_true", help="Start fresh instead of resuming existing checkpoint-*")
     args = parser.parse_args()
@@ -158,9 +178,9 @@ def main() -> int:
     hw = detect_hardware()
 
     ds_cfg = cfg.get("dataset", {}) if isinstance(cfg.get("dataset"), dict) else {}
-    train_rel = ds_cfg.get("train_path") or cfg.get("train_path", "xira/model-lab/data/v0.2/train.jsonl")
-    val_rel = ds_cfg.get("val_path") or cfg.get("val_path", "xira/model-lab/data/v0.2/val.jsonl")
-    test_rel = ds_cfg.get("test_path") or cfg.get("test_path", "xira/model-lab/data/v0.2/test_frozen.jsonl")
+    train_rel = ds_cfg.get("train_path") or cfg.get("train_path", "xira/model-lab/data/v0.3/train.jsonl")
+    val_rel = ds_cfg.get("val_path") or cfg.get("val_path", "xira/model-lab/data/v0.3/val_dev.jsonl")
+    test_rel = ds_cfg.get("test_path") or cfg.get("test_path", "xira/model-lab/data/v0.3/test_independent_v03.jsonl")
 
     train_path = repo_root / train_rel
     val_path = repo_root / val_rel
@@ -172,12 +192,13 @@ def main() -> int:
     formatted_val = [format_chat_example(r) for r in val_rows]
 
     print("==========================================================")
-    print("XIRA MODEL LAB — LORA TRAINING PIPELINE")
+    print("XIRA MODEL LAB — LORA TRAINING PIPELINE (v0.2 OPTIMIZED)")
     print("==========================================================")
     print(f"Project Root: {repo_root}")
     print(f"Experiment:   {cfg.get('experiment_name')}")
     print(f"Base Model:   {cfg.get('base_model')} (License: {cfg.get('base_model_license')})")
     print(f"Splits:       train={len(formatted_train)}, val={len(formatted_val)}")
+    print(f"Loss Masking: assistant_completion_only (-100 on system+user prompt)")
     print(
         f"Hardware:     Python {hw['python']} | torch={hw['torch_version'] or hw['torch_installed']} "
         f"| cuda={hw['cuda_version'] or hw['cuda_available']} | gpu={hw['gpu_name']} ({hw['vram_gb']} GB)"
@@ -187,45 +208,52 @@ def main() -> int:
         assert len(formatted_train) >= 15, "Training split too small"
         assert len(formatted_val) >= 4, "Validation split too small"
         assert all(len(x["messages"]) == 3 for x in formatted_train), "Malformed chat template"
-        print("DRY-RUN PASSED: Config, chat templating, paths, and splits are valid.")
+        print("DRY-RUN PASSED: Config, assistant-only masking template, paths, and splits are valid.")
         print("TRAINING STATUS: NOT EXECUTED (dry-run only; requires T4/L4 GPU via Colab/Kaggle notebook).")
         return 0
 
     if not hw["torch_installed"] or not hw["cuda_available"]:
         print("BLOCKED: CUDA GPU & PyTorch/Transformers environment not available on this host.")
-        print("Use xira/model-lab/notebooks/xira_slm_colab_t4.ipynb on Google Colab T4 or Kaggle T4.")
         return 2
 
-    # Real GPU QLoRA / FP16 LoRA Training Path (Colab / Kaggle T4)
     import torch  # type: ignore
+    import transformers  # type: ignore
+    import peft  # type: ignore
+    import accelerate  # type: ignore
     from datasets import Dataset  # type: ignore
-    from peft import LoraConfig  # type: ignore
-    from transformers import AutoModelForCausalLM, AutoTokenizer  # type: ignore
-    from trl import SFTConfig, SFTTrainer  # type: ignore
+    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training  # type: ignore
+    from transformers import (  # type: ignore
+        AutoModelForCausalLM,
+        AutoTokenizer,
+        EarlyStoppingCallback,
+        Trainer,
+        TrainingArguments,
+    )
 
     base_model = cfg["base_model"]
     t_cfg = dict(cfg["training"])
     l_cfg = dict(cfg["lora"])
 
     if args.smoke:
-        smoke_block = cfg.get("experiment_a_smoke") or cfg.get("smoke_override") or {}
+        smoke_block = cfg.get("experiment_a_smoke") or cfg.get("smoke_override") or {"max_steps": 6, "eval_steps": 6, "save_steps": 6}
         t_cfg.update(smoke_block)
-        print(f"MODE: Experiment A SMOKE ({t_cfg.get('max_steps', 6)} steps)")
+        print(f"MODE: SMOKE ({t_cfg.get('max_steps', 6)} steps)")
     else:
-        print(f"MODE: Experiment B FULL FINE-TUNING ({t_cfg.get('num_train_epochs', 3)} epochs)")
+        print(f"MODE: CONTROLLED EXPERIMENT ({t_cfg.get('num_train_epochs', 2)} epochs, lr={t_cfg['learning_rate']}, r={l_cfg['r']})")
 
     out_dir = Path(args.output_dir) if args.output_dir else (repo_root / t_cfg["checkpoint_dir"])
     if args.smoke and not args.output_dir:
         out_dir = out_dir.parent / f"{out_dir.name}-smoke"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    torch.manual_seed(int(t_cfg["seed"]))
     tokenizer = AutoTokenizer.from_pretrained(base_model, trust_remote_code=False)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "right"
 
-    # Attempt 4-bit NF4 QLoRA first; fall back seamlessly to FP16 LoRA (fits 16 GB T4 easily for 1.5B)
     quant_mode = "fp16_lora"
+    bnb_ver = None
     model_kwargs: Dict[str, Any] = {
         "device_map": "auto",
         "trust_remote_code": False,
@@ -233,9 +261,10 @@ def main() -> int:
     }
     if bool(t_cfg.get("use_4bit_qlora", True)):
         try:
-            import bitsandbytes  # type: ignore  # noqa: F401
+            import bitsandbytes  # type: ignore
             from transformers import BitsAndBytesConfig  # type: ignore
 
+            bnb_ver = getattr(bitsandbytes, "__version__", "installed")
             model_kwargs["quantization_config"] = BitsAndBytesConfig(
                 load_in_4bit=True,
                 bnb_4bit_quant_type=t_cfg.get("bnb_4bit_quant_type", "nf4"),
@@ -246,21 +275,13 @@ def main() -> int:
         except Exception as e:
             print(f"WARNING: bitsandbytes 4-bit unavailable ({e}); falling back cleanly to FP16 LoRA.")
 
-    print(f"Loading base model '{base_model}' in {quant_mode} mode...")
+    print(f"Loading '{base_model}' in {quant_mode} mode...")
     model = AutoModelForCausalLM.from_pretrained(base_model, **model_kwargs)
     model.config.use_cache = False
-
-    # Pre-render chat template into "text" so all TRL versions tokenize identically
-    train_texts = [
-        {"text": tokenizer.apply_chat_template(ex["messages"], tokenize=False, add_generation_prompt=False)}
-        for ex in formatted_train
-    ]
-    val_texts = [
-        {"text": tokenizer.apply_chat_template(ex["messages"], tokenize=False, add_generation_prompt=False)}
-        for ex in formatted_val
-    ]
-    train_ds = Dataset.from_list(train_texts)
-    val_ds = Dataset.from_list(val_texts)
+    if quant_mode == "4bit_nf4_qlora":
+        model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+    else:
+        model.gradient_checkpointing_enable()
 
     lora_config = LoraConfig(
         r=int(l_cfg["r"]),
@@ -270,55 +291,80 @@ def main() -> int:
         task_type=l_cfg["task_type"],
         target_modules=l_cfg["target_modules"],
     )
+    model = get_peft_model(model, lora_config)
+    model.print_trainable_parameters()
 
     max_len = int(t_cfg.get("max_seq_length", 1024))
-    raw_sft_kwargs: Dict[str, Any] = {
+    train_ds = Dataset.from_list([build_masked_token_record(ex, tokenizer, max_len) for ex in formatted_train])
+    val_ds = Dataset.from_list([build_masked_token_record(ex, tokenizer, max_len) for ex in formatted_val])
+
+    # Verify non-empty supervised assistant tokens in every example
+    supervised_counts = [sum(1 for y in r["labels"] if y != -100) for r in train_ds]
+    assert min(supervised_counts) >= 5, "Found training example with <5 unmasked assistant tokens!"
+    print(f"Assistant-only token masking verified: avg {round(sum(supervised_counts)/len(supervised_counts), 1)} supervised tokens/example.")
+
+    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
+
+    def collate_masked(features: List[Dict[str, List[int]]]) -> Dict[str, Any]:
+        max_b = max(len(f["input_ids"]) for f in features)
+        input_ids, attention_mask, labels = [], [], []
+        for f in features:
+            pad_n = max_b - len(f["input_ids"])
+            input_ids.append(f["input_ids"] + [pad_id] * pad_n)
+            attention_mask.append(f["attention_mask"] + [0] * pad_n)
+            labels.append(f["labels"] + [-100] * pad_n)
+        return {
+            "input_ids": torch.tensor(input_ids, dtype=torch.long),
+            "attention_mask": torch.tensor(attention_mask, dtype=torch.long),
+            "labels": torch.tensor(labels, dtype=torch.long),
+        }
+
+    use_early_stop = (not args.smoke) and bool(t_cfg.get("early_stopping", True))
+    eval_steps = int(t_cfg.get("eval_steps", 20))
+    save_steps = int(t_cfg.get("save_steps", eval_steps))
+    if use_early_stop and save_steps % eval_steps != 0:
+        save_steps = eval_steps
+
+    raw_args: Dict[str, Any] = {
         "output_dir": str(out_dir),
-        "max_length": max_len,
-        "max_seq_length": max_len,
-        "dataset_text_field": "text",
         "learning_rate": float(t_cfg["learning_rate"]),
         "num_train_epochs": float(t_cfg["num_train_epochs"]),
         "max_steps": int(t_cfg.get("max_steps", -1)),
         "per_device_train_batch_size": int(t_cfg["per_device_train_batch_size"]),
         "per_device_eval_batch_size": int(t_cfg["per_device_eval_batch_size"]),
         "gradient_accumulation_steps": int(t_cfg["gradient_accumulation_steps"]),
-        "warmup_ratio": float(t_cfg.get("warmup_ratio", 0.05)),
+        "warmup_ratio": float(t_cfg.get("warmup_ratio", 0.08)),
         "weight_decay": float(t_cfg.get("weight_decay", 0.01)),
         "lr_scheduler_type": str(t_cfg.get("lr_scheduler_type", "cosine")),
+        "max_grad_norm": float(t_cfg.get("max_grad_norm", 1.0)),
         "seed": int(t_cfg["seed"]),
         "fp16": bool(t_cfg.get("fp16", True)),
         "bf16": bool(t_cfg.get("bf16", False)),
         "gradient_checkpointing": True,
-        "logging_steps": int(t_cfg["logging_steps"]),
+        "logging_steps": int(t_cfg.get("logging_steps", 5)),
         "eval_strategy": "steps",
         "evaluation_strategy": "steps",
-        "eval_steps": int(t_cfg["eval_steps"]),
+        "eval_steps": eval_steps,
         "save_strategy": "steps",
-        "save_steps": int(t_cfg["save_steps"]),
+        "save_steps": save_steps,
         "save_total_limit": int(t_cfg.get("save_total_limit", 2)),
+        "load_best_model_at_end": use_early_stop,
+        "metric_for_best_model": "eval_loss",
+        "greater_is_better": False,
         "report_to": "none",
+        "remove_unused_columns": False,
     }
-    sft_args = SFTConfig(**filter_kwargs_for_callable(SFTConfig.__init__, raw_sft_kwargs))
+    train_args = TrainingArguments(**filter_kwargs(TrainingArguments.__init__, raw_args))
 
-    trainer_sig = inspect.signature(SFTTrainer.__init__).parameters
-    trainer_kwargs: Dict[str, Any] = {
-        "model": model,
-        "train_dataset": train_ds,
-        "eval_dataset": val_ds,
-        "peft_config": lora_config,
-        "args": sft_args,
-    }
-    if "processing_class" in trainer_sig:
-        trainer_kwargs["processing_class"] = tokenizer
-    elif "tokenizer" in trainer_sig:
-        trainer_kwargs["tokenizer"] = tokenizer
-    if "dataset_text_field" in trainer_sig:
-        trainer_kwargs["dataset_text_field"] = "text"
-    if "max_seq_length" in trainer_sig:
-        trainer_kwargs["max_seq_length"] = max_len
-
-    trainer = SFTTrainer(**trainer_kwargs)
+    callbacks = [EarlyStoppingCallback(early_stopping_patience=int(t_cfg.get("early_stopping_patience", 2)))] if use_early_stop else []
+    trainer = Trainer(
+        model=model,
+        args=train_args,
+        train_dataset=train_ds,
+        eval_dataset=val_ds,
+        data_collator=collate_masked,
+        callbacks=callbacks,
+    )
 
     resume_ckpt = None
     if not args.no_resume and not args.smoke and bool(t_cfg.get("resume_from_checkpoint", True)):
@@ -336,15 +382,35 @@ def main() -> int:
     trainer.save_model(str(out_dir))
     tokenizer.save_pretrained(str(out_dir))
 
-    # Write real training metrics & SHA-256 artifact checksums
+    eval_history = [
+        {"step": h.get("step"), "eval_loss": round(float(h["eval_loss"]), 4)}
+        for h in trainer.state.log_history
+        if "eval_loss" in h
+    ]
+
     metrics = {
         "experiment_name": cfg.get("experiment_name"),
-        "mode": "experiment_a_smoke" if args.smoke else "experiment_b_full",
+        "mode": "smoke" if args.smoke else "controlled_experiment",
         "base_model": base_model,
+        "base_model_revision": getattr(model.config, "_commit_hash", None),
         "base_model_license": cfg.get("base_model_license", "Apache-2.0"),
-        "dataset_version": ds_cfg.get("version", "0.2.0"),
+        "dataset_version": ds_cfg.get("version", "0.3.0"),
+        "train_count": len(train_rows),
+        "val_count": len(val_rows),
         "frozen_test_sha256": hashlib.sha256(test_path.read_bytes()).hexdigest() if test_path.exists() else None,
         "quantization_mode": quant_mode,
+        "loss_masking": "assistant_completion_only",
+        "best_model_checkpoint": getattr(trainer.state, "best_model_checkpoint", None),
+        "best_eval_loss": round(float(trainer.state.best_metric), 4) if getattr(trainer.state, "best_metric", None) is not None else None,
+        "software_versions": {
+            "python": hw["python"],
+            "torch": hw["torch_version"],
+            "cuda": hw["cuda_version"],
+            "transformers": transformers.__version__,
+            "peft": peft.__version__,
+            "accelerate": accelerate.__version__,
+            "bitsandbytes": bnb_ver,
+        },
         "hardware": hw,
         "hyperparameters": {
             "seed": int(t_cfg["seed"]),
@@ -356,13 +422,14 @@ def main() -> int:
             "max_seq_length": max_len,
             "lora_r": int(l_cfg["r"]),
             "lora_alpha": int(l_cfg["lora_alpha"]),
+            "lora_dropout": float(l_cfg["lora_dropout"]),
         },
         "training_duration_seconds": duration_sec,
         "peak_vram_mb": peak_vram_mb,
         "global_step": int(getattr(train_output, "global_step", 0)),
         "train_loss": round(float(getattr(train_output, "training_loss", 0.0)), 4),
-        "eval_loss": round(float(eval_metrics.get("eval_loss", 0.0)), 4) if "eval_loss" in eval_metrics else None,
-        "eval_metrics": eval_metrics,
+        "final_eval_loss": round(float(eval_metrics.get("eval_loss", 0.0)), 4) if "eval_loss" in eval_metrics else None,
+        "eval_loss_history": eval_history,
         "saved_dir": str(out_dir),
     }
     (out_dir / "training_metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
@@ -376,7 +443,7 @@ def main() -> int:
 
     print("==========================================================")
     print(f"TRAINING COMPLETED in {duration_sec}s | Peak VRAM: {peak_vram_mb} MB")
-    print(f"Train Loss: {metrics['train_loss']} | Eval Loss: {metrics['eval_loss']}")
+    print(f"Train Loss: {metrics['train_loss']} | Best Eval Loss: {metrics['best_eval_loss']} | Final Eval Loss: {metrics['final_eval_loss']}")
     print(f"Adapter, tokenizer, metrics & SHA-256 checksums saved to: {out_dir}")
     print("==========================================================")
     return 0

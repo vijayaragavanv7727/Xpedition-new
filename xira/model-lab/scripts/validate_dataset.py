@@ -135,27 +135,50 @@ def verify_math_meta(meta: Dict[str, Any], response: str) -> str | None:
             return f"quotient mismatch: {calc}"
     elif kind == "dilution":
         calc = round((meta["c1"] * meta["v1"]) / meta["v2"], 4)
-        if abs(calc - meta["expected"]) > 1e-4 or str(calc) not in response:
+        calc_s = str(int(calc)) if calc == int(calc) else str(calc)
+        if abs(calc - meta["expected"]) > 1e-4 or (str(calc) not in response and calc_s not in response):
             return f"dilution mismatch: {calc}"
     elif kind == "f1_score":
         calc = round((2 * meta["p"] * meta["r"]) / (meta["p"] + meta["r"]), 4)
         if abs(calc - meta["expected"]) > 1e-4 or str(calc) not in response:
             return f"f1_score mismatch: {calc}"
+    elif kind == "exact_int":
+        if not re.search(rf"(?<![0-9.-]){re.escape(str(meta['expected']))}(?![0-9]|\.[0-9])", response):
+            return f"exact_int expected {meta['expected']} not found as standalone number"
+    elif kind == "exact_float":
+        exp_f = meta["expected"]
+        exp_s = str(int(exp_f)) if float(exp_f) == int(exp_f) else str(exp_f)
+        if not re.search(rf"(?<![0-9.-]){re.escape(exp_s)}(?![0-9]|\.[0-9])", response):
+            return f"exact_float expected {exp_s} not found"
     elif kind == "python_ast":
         try:
             ast.parse(meta["code"])
-        except SyntaxError as e:
-            return f"Python syntax error: {e}"
+            if meta.get("test_expr"):
+                ns: Dict[str, Any] = {"__builtins__": __builtins__}
+                exec(compile(meta["code"], "<val_py>", "exec"), ns, ns)
+                if eval(meta["test_expr"], ns, ns) is not True:
+                    return f"Python unit test failed: {meta['test_expr']}"
+        except Exception as e:
+            return f"Python syntax/execution error: {e}"
     return None
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="XIRA 14-Gate Dataset Quality Auditor")
-    parser.add_argument("--version", choices=["v0.1", "v0.2"], default="v0.1")
+    parser.add_argument("--version", choices=["v0.1", "v0.2", "v0.3"], default="v0.1")
     parser.add_argument("--write-report", default="")
     args = parser.parse_args()
 
-    if args.version == "v0.2":
+    if args.version == "v0.3":
+        base = DATA_DIR / "v0.3"
+        split_files = {
+            "train": base / "train.jsonl",
+            "val": base / "val_dev.jsonl",
+            "test": base / "test_independent_v03.jsonl",
+            "historical_30": base / "historical_regression_30.jsonl",
+        }
+        manifest_path = base / "provenance_manifest.json"
+    elif args.version == "v0.2":
         base = DATA_DIR / "v0.2"
         split_files = {"train": base / "train.jsonl", "val": base / "val.jsonl", "test": base / "test_frozen.jsonl"}
         manifest_path = base / "provenance_manifest.json"
@@ -269,15 +292,17 @@ def main() -> int:
             task_counts[str(row["task_type"]).strip()] += 1
             provenance_counts[str(row["provenance"]).strip()] += 1
 
-    # Gate 14: Concept-disjoint split leakage audit
-    for a, b in [("train", "val"), ("train", "test"), ("val", "test")]:
+    # Gate 14: Concept-disjoint split leakage audit (all pairs across all splits!)
+    split_names = list(splits.keys())
+    split_pairs = [(split_names[i], split_names[j]) for i in range(len(split_names)) for j in range(i + 1, len(split_names))]
+    for a, b in split_pairs:
         overlap = split_topics[a] & split_topics[b]
         if overlap:
             errors.append(f"Concept leakage between {a} and {b}: {sorted(overlap)}")
 
     # Gate 4: Cross-split near-duplicate audit (Jaccard >= 0.85)
     near_dups = 0
-    for a, b in [("train", "val"), ("train", "test"), ("val", "test")]:
+    for a, b in split_pairs:
         for rid_a, tok_a in split_token_records[a]:
             for rid_b, tok_b in split_token_records[b]:
                 if jaccard(tok_a, tok_b) >= 0.85:
