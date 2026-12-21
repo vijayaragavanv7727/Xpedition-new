@@ -1,0 +1,11 @@
+# Exclude XIRA Model Lab, model weights, archives, local test artifacts & docs from Vercel deployment bundles
+xira/model-lab/
+*.zip
+*.gguf
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+test/artifacts/
+.test-dist*/
+.data/
