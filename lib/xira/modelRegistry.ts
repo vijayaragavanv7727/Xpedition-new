@@ -51,12 +51,12 @@ export const XIRA_MODEL_CATALOG: readonly XiraModelRecord[] = [
     notes: 'Secondary fallback with thinkingBudget: 0 for fast JSON generation and non-PII content.',
   },
   {
-    id: 'xira-slm-qwen25-1.5b-v0.1',
-    displayName: 'XIRA Experimental SLM Adapter (Qwen2.5-1.5B-Instruct LoRA)',
+    id: 'xira-slm-qwen25-1.5b-v0.2-candidate',
+    displayName: 'XIRA Experimental SLM v0.2 Candidate (Qwen2.5-1.5B-Instruct LoRA)',
     provider: 'xira_slm',
-    modelIdentifier: 'xira-edu-qwen2.5-1.5b-lora-v0.1',
+    modelIdentifier: 'xira-edu-qwen2.5-1.5b-lora-v0.2',
     baseModel: 'Qwen/Qwen2.5-1.5B-Instruct',
-    adapterVersion: '0.1.0-untrained-template',
+    adapterVersion: '0.2.0-candidate-untrained',
     origin: 'open_weight_slm_adapter',
     license: 'Apache 2.0 (base weights + XIRA adapter scripts)',
     parameterCount: '1.54B',
@@ -65,8 +65,35 @@ export const XIRA_MODEL_CATALOG: readonly XiraModelRecord[] = [
     maxContextTokens: 32768,
     isPaid: false,
     evaluationStatus: 'pipeline_ready_untrained',
+    releaseGatePassed: false,
     notes:
-      'Optional experimental SLM target. Training pipeline, dataset, and Colab/Kaggle T4 notebook are ready in xira/model-lab/; GPU fine-tuning has not yet been executed. Automatically falls back to Groq/Gemini when XIRA_SLM_ENDPOINT is not configured.',
+      'Phase 2C optimized candidate trained with assistant-only loss masking, lr=2e-5/5e-5, r=8/16, early stopping, and XIRA EDU v0.3 (1,164 validated records). Awaiting Colab T4 GPU execution and independent 70-item release gate verification. Blocked from routing until XIRA_SLM_RELEASE_GATE_PASSED=true.',
+  },
+  {
+    id: 'xira-slm-qwen25-1.5b-v0.1',
+    displayName: 'XIRA Experimental SLM v0.1 (Archived Regression — Blocked)',
+    provider: 'xira_slm',
+    modelIdentifier: 'xira-edu-qwen2.5-1.5b-lora-v0.1',
+    baseModel: 'Qwen/Qwen2.5-1.5B-Instruct',
+    adapterVersion: '0.1.0-colab-t4-evaluated',
+    origin: 'open_weight_slm_adapter',
+    license: 'Apache 2.0 (base weights + XIRA adapter weights)',
+    parameterCount: '1.54B',
+    quantization: '4-bit NF4 QLoRA (r=16, alpha=32, lr=1.5e-4, 3 epochs)',
+    capabilities: ['chat', 'explain', 'visual-plan', 'assessment'],
+    maxContextTokens: 32768,
+    isPaid: false,
+    evaluationStatus: 'rejected_regression',
+    releaseGatePassed: false,
+    measuredBenchmark: {
+      benchmarkName: 'historical_regression_30',
+      basePct: 70.0,
+      candidatePct: 63.3,
+      deltaPct: -6.7,
+      sampleSize: 30,
+    },
+    notes:
+      'Completed Colab T4 training on XIRA EDU v0.2 (192 train rows), but regressed -6.7pp vs unmodified Qwen2.5-1.5B-Instruct (19/30 = 63.3% vs 21/30 = 70.0%). Permanently blocked from production routing; immutable archive preserved locally outside Git/Vercel.',
   },
   {
     id: 'xira-reason-deterministic-v0.1',
@@ -104,7 +131,8 @@ export interface XiraModelStatusView extends XiraModelRecord {
 export function listXiraModels(): XiraModelStatusView[] {
   const hasGroq = Boolean(process.env.GROQ_API_KEY?.trim()) && process.env.GROQ_ENABLED !== 'false';
   const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim()) && process.env.GEMINI_ENABLED !== 'false';
-  const hasSlm = Boolean(process.env.XIRA_SLM_ENDPOINT?.trim()) && process.env.XIRA_SLM_ENABLED === 'true';
+  const hasSlmEndpoint = Boolean(process.env.XIRA_SLM_ENDPOINT?.trim()) && process.env.XIRA_SLM_ENABLED === 'true';
+  const slmGatePassed = process.env.XIRA_SLM_RELEASE_GATE_PASSED === 'true';
 
   return XIRA_MODEL_CATALOG.map((m) => {
     let configured = false;
@@ -119,8 +147,9 @@ export function listXiraModels(): XiraModelStatusView[] {
       configured = hasGemini;
       runtimeAvailable = hasGemini;
     } else if (m.provider === 'xira_slm') {
-      configured = hasSlm;
-      runtimeAvailable = hasSlm;
+      const isRejected = m.evaluationStatus === 'rejected_regression';
+      configured = hasSlmEndpoint && !isRejected;
+      runtimeAvailable = configured && slmGatePassed;
     }
     return { ...m, configured, runtimeAvailable };
   });

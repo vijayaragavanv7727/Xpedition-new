@@ -43,7 +43,16 @@ export type XiraModelEvaluationStatus =
   | 'verified_deterministic'
   | 'live_smoke_verified'
   | 'pipeline_ready_untrained'
-  | 'experimental_evaluated';
+  | 'experimental_evaluated'
+  | 'rejected_regression';
+
+export interface XiraMeasuredBenchmark {
+  benchmarkName: string;
+  basePct: number;
+  candidatePct: number;
+  deltaPct: number;
+  sampleSize: number;
+}
 
 export interface XiraModelRecord {
   id: string;
@@ -60,6 +69,8 @@ export interface XiraModelRecord {
   maxContextTokens: number;
   isPaid: boolean;
   evaluationStatus: XiraModelEvaluationStatus;
+  releaseGatePassed?: boolean;
+  measuredBenchmark?: XiraMeasuredBenchmark;
   notes: string;
 }
 

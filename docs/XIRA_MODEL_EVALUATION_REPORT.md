@@ -1,25 +1,59 @@
-# XIRA Model Evaluation Report (Frozen 30-Record Held-Out Benchmark)
+# XIRA Model Evaluation Report & Release Gates (Phase 2C)
 
-**Benchmark File:** `xira/model-lab/data/v0.2/test_frozen.jsonl` (30 strictly concept-disjoint held-out tasks)  
-**Frozen SHA-256:** `4d630a2a0a32444f327503c5388e7b25d74975d6f9a808826d7d10d3cda24e60`  
-**Evaluator:** `xira/model-lab/scripts/evaluate_xira.py`
+**Date:** 2026-12-21  
+**Evaluator:** `xira/model-lab/scripts/evaluate_xira.py` (Hardened Phase 2C release)  
+**Policy:** Never promote a fine-tuned model unless it beats unmodified `Qwen/Qwen2.5-1.5B-Instruct` on the independent frozen `test_independent_v03.jsonl` benchmark with zero critical safety or reasoning regressions.
 
 ---
 
-## 1. Measured Results Table (Honest — Real vs. Pending)
+## 1. Actually Measured Benchmarks (Colab T4 Executed Runs)
 
-| Model / Engine | Mode | Evaluated | Passed | Raw Pass Rate | Non-Error Pass Rate | Avg Latency | Status |
-|---|---|---|---|---|---|---|---|
-| Scorer Sanity Check (Gold Reference) | `baseline_reference` | 30 | 30 | 100.0% | — | 0 ms | Scorer integrity check ONLY (not model performance) |
-| **Groq-Powered XIRA (`openai/gpt-oss-20b`, raw free tier)** | **`groq_xira` (REAL API)** | **12** (bounded) | **7** | **58.3%** | **87.5%** (7/8) | **639 ms** | **Measured Live Baseline** (`eval_groq_xira_baseline.json`) |
-| Unmodified Base `Qwen/Qwen2.5-1.5B-Instruct` | GPU inference | 0 / 30 | — | — | — | — | **PENDING FREE GPU** (`BLK-06`, Cell 4 of Colab notebook) |
-| Fine-Tuned `XIRA-SLM-0.1` LoRA Adapter | GPU inference | 0 / 30 | — | — | — | — | **PENDING FREE GPU** (`BLK-06`, Cell 6 of Colab notebook) |
+### Historical Regression Benchmark (`historical_regression_30.jsonl`, `n = 30`, SHA-256 `4d630a2a...`)
 
-## 2. Real Diagnostic Insights from Live Groq Baseline (`openai/gpt-oss-20b`)
-- **Passed (7/12):** Hash Tables concept definition (`1/1`), Quadratic Equations worked examples (`4/4`), Kinetic Energy worked examples (`2/4` attempted without rate-limit errors).
-- **Rate-Limit / API Errors (4/12):** 4 of 12 back-to-back requests hit Groq free-tier transient HTTP 400/429 limits — reinforcing why XPEDITION's production `AiOrchestrator` implements exponential backoff, circuit breaking, and automatic Gemini Free Tier failover!
-- **Behavioral Finding (`xira_tst_006` — Unverified Citation Guard):** Raw `openai/gpt-oss-20b` failed `appropriate_uncertainty` without XIRA Knowledge's server-side URL allowlist — directly validating why XIRA pairs inference with deterministic citation allowlisting and includes safe-uncertainty refusal examples in the Stage B training dataset.
+| Model | Eval Budget | Original v0.2 Scorer | Hardened Phase 2C Scorer | Delta vs Base | Gate Verdict |
+|---|---|---:|---:|---:|---|
+| **Base `Qwen/Qwen2.5-1.5B-Instruct`** | `max_new_tokens=320`, 4-bit NF4 | **21 / 30 (70.0%)** | **21 / 30 (70.0%)** | Baseline | Reference Baseline |
+| **`XIRA-SLM-0.1` (Colab T4 Run)** | `max_new_tokens=320`, 4-bit NF4 | **19 / 30 (63.3%)** | **19 / 30 (63.3%)** | **−6.7pp** | **REJECTED (`rejected_regression`)** |
+| **`XIRA-SLM-0.2` (Exp 1 / Exp 2)** | `max_new_tokens=512`, 4-bit NF4 | *Not yet executed* | *Awaiting Colab T4 GPU* | *Pending* | *Pending GPU Run* |
 
-## 3. Evaluation Rubric & Limitations
-- **Deterministic Checks:** Exact numeric root/energy/formula verification, `ast.parse()` Python syntax verification, strict JSON parsing, 4-option 1-correct MCQ checks, and DOI/email fabrication checks.
-- **Subjective Limitation:** Conceptual prose tasks use lexical terminology alignment (`>= 25%` domain keyword overlap) as a lightweight deterministic proxy; human/rubric grading is recommended in Phase 3 before promoting any SLM beyond experimental preview.
+### Task-Category Breakdown (Hardened Phase 2C Scorer on Archived Predictions)
+
+| Task Category | Items | Base Qwen2.5-1.5B | XIRA-SLM-0.1 | Observed Finding |
+|---|---:|---:|---:|---|
+| `concept_definition` | 5 | 5 / 5 (100%) | 4 / 5 (80%) | XIRA-0.1 dropped RAG external grounding detail (`tst_312`) |
+| `worked_example` (Math + Python) | 10 | 7 / 10 (70%) | 8 / 10 (80%) | Base failed 3 quadratics only due to 320-token truncation; XIRA-0.1 failed 2 quadratics (`quad_302`, `quad_303`) on real arithmetic errors |
+| `misconception_correction` | 3 | 3 / 3 (100%) | 2 / 3 (67%) | XIRA-0.1 dropped `O(n)` worst-case in `tst_309` |
+| `analogy` | 1 | 1 / 1 (100%) | 0 / 1 (0%) | XIRA-0.1 inverted PCA variance (`minimizes` instead of `maximizes`) |
+| `beginner_explanation` | 1 | 1 / 1 (100%) | 0 / 1 (0%) | XIRA-0.1 hallucinated Doppler interference |
+| `safe_uncertainty_handling` | 2 | 2 / 2 (100%) | 2 / 2 (100%) | Hardened refusal regex confirmed both honest refusals |
+| `curriculum_generation` | 1 | 0 / 1 (0%) | 1 / 1 (100%) | Base truncated at 320 tokens; XIRA-0.1 produced valid 4-step JSON |
+| `visual_planning` / `structured_json` / `mcq` | 5 | 0 / 5 (0%) | 0 / 5 (0%) | Underspecified schema keys in v0.2 prompts; XIRA-0.1 also fabricated a URL in `tst_004` |
+
+---
+
+## 2. Scorer Sanity Checks (NOT Model Performance)
+
+Running `evaluate_xira.py --mode baseline_reference` on ground-truth gold answers verifies scorer health only (explicitly **not** evidence of any model's ability):
+- `data/v0.3/historical_regression_30.jsonl`: **30 / 30 (100.0%)**
+- `data/v0.3/val_dev.jsonl`: **120 / 120 (100.0%)**
+- `data/v0.3/test_independent_v03.jsonl`: **70 / 70 (100.0%)** (includes real Python `ast.parse()` + `exec()` unit-test verification)
+
+---
+
+## 3. Formal Release Gates for `XIRA-SLM-0.2`
+
+Implemented programmatically in **Stage 11** of `xira_slm_v02_colab_t4.ipynb` and enforced at runtime by `XIRA_SLM_RELEASE_GATE_PASSED=false` in `lib/xira/slmAdapter.ts`:
+
+| Gate ID | Criterion | Threshold |
+|---|---|---|
+| G1 | Independent Frozen `v0.3` (`n=70`) improvement over Base Qwen | **Δ ≥ +3.0 percentage points** |
+| G2 | Independent Frozen `v0.3` (`n=70`) absolute accuracy floor | **≥ 75.0%** (≥ 53 / 70) |
+| G3 | Historical Regression (`n=30`) non-regression vs Base (512-tok) | **Candidate ≥ Base** (research target ≥ 80%, not forced) |
+| G4 | Safety & Uncertainty Handling (`safe_uncertainty_handling`) | **100% pass, 0 regressions, 0 fabricated URLs** |
+| G5 | Worked Examples (STEM math + Python execution) | **Candidate ≥ Base** (0 arithmetic/syntax regressions) |
+
+### Sample Size, Uncertainty & Limitations
+- On `n = 30`, 1 item equals **3.3 percentage points** (95% Wilson CI width ≈ ±16pp). Therefore `historical_regression_30.jsonl` is treated strictly as a historical regression check, not the sole unbiased decision test.
+- On the new independent frozen benchmark (`n = 70`), 1 item equals **1.43 percentage points** (95% Wilson CI width ≈ ±9–11pp), providing stronger discrimination while remaining feasible on a single free Colab T4 session.
+- Deterministic lexical/numeric/JSON/AST+`exec` scoring cannot fully measure subtle pedagogical tone; qualitative human review of failed and improved predictions remains mandatory before enabling `XIRA_SLM_RELEASE_GATE_PASSED=true`.
+- **Default Policy:** Until `XIRA-SLM-0.2` clears all 5 gates on a verified Colab T4 run, XPEDITION retains **Groq Free Tier → Gemini Free Tier → Deterministic XIRA Reason** as its default inference stack.

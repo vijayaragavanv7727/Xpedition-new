@@ -106,12 +106,12 @@ export class XiraCoreEngine {
     return {
       capability,
       complexityTier: 'lightweight',
-      preferredModelId: slmReady ? 'xira-slm-qwen25-1.5b-v0.1' : 'groq-fast-20b',
+      preferredModelId: slmReady ? 'xira-slm-qwen25-1.5b-v0.2-candidate' : 'groq-fast-20b',
       fallbackChain: slmReady ? ['groq-fast-20b', 'gemini-free-25-flash'] : ['groq-primary-120b', 'gemini-free-25-flash'],
       useCacheFirst: true,
       requiresDeterministicVerification: Boolean(options?.query && /[0-9].*[+\-*/^=]|derivative|solve/i.test(options.query)),
       reason: slmReady
-        ? 'Lightweight educational explanation routed to configured experimental XIRA SLM with Groq/Gemini fallback.'
+        ? 'Lightweight educational explanation routed to release-gated XIRA SLM with Groq/Gemini fallback.'
         : 'Lightweight educational explanation routed to fast free-tier Groq model with Gemini fallback.',
     };
   }
@@ -340,7 +340,7 @@ Rules:
     let providerUsed = 'groq';
     let modelUsed: string | undefined;
 
-    if (this.slmAdapter.isAvailable() && routing.preferredModelId === 'xira-slm-qwen25-1.5b-v0.1') {
+    if (this.slmAdapter.isAvailable() && routing.preferredModelId === 'xira-slm-qwen25-1.5b-v0.2-candidate') {
       const slmRes = await this.slmAdapter.invoke({
         model: this.slmAdapter.getModels()[0],
         systemPrompt,
@@ -440,6 +440,8 @@ Rules:
     sarvamTtsEnabled: boolean;
     health: ReturnType<AiOrchestrator['getHealth']>;
     slmAvailable: boolean;
+    slmReleaseGatePassed: boolean;
+    slmTelemetry: ReturnType<XiraSlmInferenceAdapter['getTelemetrySnapshot']>;
     knowledgeIndex: ReturnType<XiraKnowledgeEngine['getIndexStats']>;
   }> {
     const t0 = Date.now();
@@ -451,6 +453,8 @@ Rules:
         sarvamTtsEnabled: process.env.SARVAM_TTS_ENABLED === 'true',
         health: this.orchestrator.getHealth(),
         slmAvailable: this.slmAdapter.isAvailable(),
+        slmReleaseGatePassed: this.slmAdapter.isReleaseGatePassed(),
+        slmTelemetry: this.slmAdapter.getTelemetrySnapshot(),
         knowledgeIndex: this.knowledge.getIndexStats(),
       },
       meta: {
