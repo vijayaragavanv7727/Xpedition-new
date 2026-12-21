@@ -1,0 +1,17 @@
+XIRA-SLM-0.1 — LICENSE & ATTRIBUTION NOTICES
+==============================================
+
+1. Base Model Weights:
+   - Model: Qwen/Qwen2.5-1.5B-Instruct (Alibaba Qwen Team)
+   - License: Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+   - Notice: XIRA-SLM-0.1 is a LoRA/QLoRA educational fine-tune of Qwen2.5-1.5B-Instruct,
+     NOT a foundation model trained from scratch.
+
+2. Educational Training Dataset:
+   - Dataset: xira-edu-dataset-v0.2 (258 records: 192 train, 36 val, 30 frozen held-out test)
+   - License: CC0 1.0 Universal Public Domain Dedication
+   - Provenance: Original manually authored STEM examples + deterministically computed math
+     and AST-verified Python exercises. Zero synthetic LLM distillation outputs. Zero PII.
+
+3. XIRA Model Lab Training & Evaluation Scripts:
+   - Proprietary XPEDITION / XIRA AI Model Lab orchestration scripts.
