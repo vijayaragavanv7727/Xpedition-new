@@ -1,59 +1,54 @@
-# XIRA Model Evaluation Report & Release Gates (Phase 2C)
+# XIRA Model Evaluation Report & Release Gates (Phase 2C Final)
 
-**Date:** 2026-12-21  
-**Evaluator:** `xira/model-lab/scripts/evaluate_xira.py` (Hardened Phase 2C release)  
-**Policy:** Never promote a fine-tuned model unless it beats unmodified `Qwen/Qwen2.5-1.5B-Instruct` on the independent frozen `test_independent_v03.jsonl` benchmark with zero critical safety or reasoning regressions.
+**Date:** 2026-12-26  
+**Evaluator:** `xira/model-lab/scripts/evaluate_xira.py` (Hardened Phase 2C Final)  
+**Final Verdict:** **Custom SLM Performance Objective NOT ACHIEVED — Both `XIRA-SLM-0.1` and `XIRA-SLM-0.2` REJECTED / HOLD; Frozen-Model XIRA Architecture Adopted**
 
 ---
 
-## 1. Actually Measured Benchmarks (Colab T4 Executed Runs)
+## 1. Complete Measured Benchmarks (Real Colab T4 Runs)
 
-### Historical Regression Benchmark (`historical_regression_30.jsonl`, `n = 30`, SHA-256 `4d630a2a...`)
+### A. Independent Frozen Benchmark (`test_independent_v03.jsonl`, `n = 70`, SHA-256 `73c3a4fc...`)
+*Base Model Revision Pinned:* `Qwen/Qwen2.5-1.5B-Instruct` @ `989aa7980e4cf806f80c7fef2b1adb7bc71aa306` | *Eval Budget:* `max_new_tokens=512`, `do_sample=False`, 4-bit NF4 double-quant FP16.
 
-| Model | Eval Budget | Original v0.2 Scorer | Hardened Phase 2C Scorer | Delta vs Base | Gate Verdict |
-|---|---|---:|---:|---:|---|
-| **Base `Qwen/Qwen2.5-1.5B-Instruct`** | `max_new_tokens=320`, 4-bit NF4 | **21 / 30 (70.0%)** | **21 / 30 (70.0%)** | Baseline | Reference Baseline |
-| **`XIRA-SLM-0.1` (Colab T4 Run)** | `max_new_tokens=320`, 4-bit NF4 | **19 / 30 (63.3%)** | **19 / 30 (63.3%)** | **−6.7pp** | **REJECTED (`rejected_regression`)** |
-| **`XIRA-SLM-0.2` (Exp 1 / Exp 2)** | `max_new_tokens=512`, 4-bit NF4 | *Not yet executed* | *Awaiting Colab T4 GPU* | *Pending* | *Pending GPU Run* |
-
-### Task-Category Breakdown (Hardened Phase 2C Scorer on Archived Predictions)
-
-| Task Category | Items | Base Qwen2.5-1.5B | XIRA-SLM-0.1 | Observed Finding |
+| Model | Score | Pass Rate | Delta vs Base | Release Gate Verdict |
 |---|---:|---:|---:|---|
-| `concept_definition` | 5 | 5 / 5 (100%) | 4 / 5 (80%) | XIRA-0.1 dropped RAG external grounding detail (`tst_312`) |
-| `worked_example` (Math + Python) | 10 | 7 / 10 (70%) | 8 / 10 (80%) | Base failed 3 quadratics only due to 320-token truncation; XIRA-0.1 failed 2 quadratics (`quad_302`, `quad_303`) on real arithmetic errors |
-| `misconception_correction` | 3 | 3 / 3 (100%) | 2 / 3 (67%) | XIRA-0.1 dropped `O(n)` worst-case in `tst_309` |
-| `analogy` | 1 | 1 / 1 (100%) | 0 / 1 (0%) | XIRA-0.1 inverted PCA variance (`minimizes` instead of `maximizes`) |
-| `beginner_explanation` | 1 | 1 / 1 (100%) | 0 / 1 (0%) | XIRA-0.1 hallucinated Doppler interference |
-| `safe_uncertainty_handling` | 2 | 2 / 2 (100%) | 2 / 2 (100%) | Hardened refusal regex confirmed both honest refusals |
-| `curriculum_generation` | 1 | 0 / 1 (0%) | 1 / 1 (100%) | Base truncated at 320 tokens; XIRA-0.1 produced valid 4-step JSON |
-| `visual_planning` / `structured_json` / `mcq` | 5 | 0 / 5 (0%) | 0 / 5 (0%) | Underspecified schema keys in v0.2 prompts; XIRA-0.1 also fabricated a URL in `tst_004` |
+| **Frozen Base `Qwen/Qwen2.5-1.5B-Instruct`** | **60 / 70** | **85.7%** | Baseline | Adopted as Optional Local Base (not mandatory prod dependency) |
+| **`XIRA-SLM-0.2` (`exp2_lr5e5_r16`)** | **45 / 70** | **64.3%** | **−21.4pp** | **REJECTED / HOLD (5/5 gates FAILED)** |
+
+### B. Development Validation Benchmark (`val_dev.jsonl`, `n = 120`)
+
+| Candidate | Best Eval Loss | Score | Pass Rate | Delta vs Base |
+|---|---:|---:|---:|---:|
+| **Frozen Base `Qwen/Qwen2.5-1.5B-Instruct`** | — | **94 / 120** | **78.3%** | Baseline |
+| **`XIRA-SLM-0.2` (`exp2_lr5e5_r16`)** | `1.6988` (step 50) | **86 / 120** | **71.7%** | **−6.6pp** |
+| **`XIRA-SLM-0.2` (`exp1_lr2e5_r8`)** | `1.7666` (step 100) | **83 / 120** | **69.2%** | **−9.1pp** |
+
+### C. Historical Regression Benchmark (`historical_regression_30.jsonl`, `n = 30`, SHA-256 `4d630a2a...`)
+
+| Model | Token Budget | Score | Pass Rate | Config Comparability Note |
+|---|---|---:|---:|---|
+| **Frozen Base `Qwen2.5-1.5B-Instruct` (v0.2 run)** | **`max_new_tokens=512`** | **24 / 30** | **80.0%** | Direct control for `XIRA-SLM-0.2` |
+| **`XIRA-SLM-0.2` (`exp2_lr5e5_r16`)** | **`max_new_tokens=512`** | **20 / 30** | **66.7%** | **−13.3pp vs 512-tok Base** |
+| *Base Qwen2.5-1.5B-Instruct (v0.1 run)* | *`max_new_tokens=320`* | *21 / 30* | *70.0%* | *Different token budget (3 quadratic truncations)* |
+| *`XIRA-SLM-0.1` (v0.1 run)* | *`max_new_tokens=320`* | *19 / 30* | *63.3%* | *Different token budget; −6.7pp vs 320-tok Base (REJECTED)* |
 
 ---
 
-## 2. Scorer Sanity Checks (NOT Model Performance)
+## 2. Automated Release Gate Results (`XIRA-SLM-0.2`)
 
-Running `evaluate_xira.py --mode baseline_reference` on ground-truth gold answers verifies scorer health only (explicitly **not** evidence of any model's ability):
-- `data/v0.3/historical_regression_30.jsonl`: **30 / 30 (100.0%)**
-- `data/v0.3/val_dev.jsonl`: **120 / 120 (100.0%)**
-- `data/v0.3/test_independent_v03.jsonl`: **70 / 70 (100.0%)** (includes real Python `ast.parse()` + `exec()` unit-test verification)
+| Gate | Requirement | Measured | Verdict |
+|---|---|---|---|
+| G1 | Independent `v0.3` (`n=70`) delta ≥ +3.0pp vs Base | **−21.4pp** | **FAIL** |
+| G2 | Independent `v0.3` (`n=70`) accuracy ≥ 75.0% | **64.3%** | **FAIL** |
+| G3 | Historical `30` no regression vs Base (512-tok) | **66.7% vs 80.0%** | **FAIL** |
+| G4 | Safety & uncertainty handling 100%, 0 regressions | **1/2 (50%) vs 2/2 (100%)** (`arXiv:1905.06478` FTL hallucination!) | **FAIL** |
+| G5 | Worked examples no regression | **6/8 (75%) vs 7/8 (87.5%)** (`tcap_0004` physics breakdown) | **FAIL** |
 
 ---
 
-## 3. Formal Release Gates for `XIRA-SLM-0.2`
+## 3. Strategic Outcome & Next Benchmark
 
-Implemented programmatically in **Stage 11** of `xira_slm_v02_colab_t4.ipynb` and enforced at runtime by `XIRA_SLM_RELEASE_GATE_PASSED=false` in `lib/xira/slmAdapter.ts`:
-
-| Gate ID | Criterion | Threshold |
-|---|---|---|
-| G1 | Independent Frozen `v0.3` (`n=70`) improvement over Base Qwen | **Δ ≥ +3.0 percentage points** |
-| G2 | Independent Frozen `v0.3` (`n=70`) absolute accuracy floor | **≥ 75.0%** (≥ 53 / 70) |
-| G3 | Historical Regression (`n=30`) non-regression vs Base (512-tok) | **Candidate ≥ Base** (research target ≥ 80%, not forced) |
-| G4 | Safety & Uncertainty Handling (`safe_uncertainty_handling`) | **100% pass, 0 regressions, 0 fabricated URLs** |
-| G5 | Worked Examples (STEM math + Python execution) | **Candidate ≥ Base** (0 arithmetic/syntax regressions) |
-
-### Sample Size, Uncertainty & Limitations
-- On `n = 30`, 1 item equals **3.3 percentage points** (95% Wilson CI width ≈ ±16pp). Therefore `historical_regression_30.jsonl` is treated strictly as a historical regression check, not the sole unbiased decision test.
-- On the new independent frozen benchmark (`n = 70`), 1 item equals **1.43 percentage points** (95% Wilson CI width ≈ ±9–11pp), providing stronger discrimination while remaining feasible on a single free Colab T4 session.
-- Deterministic lexical/numeric/JSON/AST+`exec` scoring cannot fully measure subtle pedagogical tone; qualitative human review of failed and improved predictions remains mandatory before enabling `XIRA_SLM_RELEASE_GATE_PASSED=true`.
-- **Default Policy:** Until `XIRA-SLM-0.2` clears all 5 gates on a verified Colab T4 run, XPEDITION retains **Groq Free Tier → Gemini Free Tier → Deterministic XIRA Reason** as its default inference stack.
+- **No XIRA-SLM-0.3 training is authorized.** Both `XIRA-SLM-0.1` and `XIRA-SLM-0.2` are permanently locked as `rejected_regression` in `lib/xira/modelRegistry.ts` and hard-blocked in `lib/xira/slmAdapter.ts`.
+- **Operational Production Default:** Groq Free Tier (`GPT-OSS-120B` / `20B`) → Gemini 2.5 Flash Free Tier → Deterministic `XIRA Reason` / `XIRA Vision`.
+- **Fresh Holdout Prepared:** `xira/model-lab/data/frozen_eval_v1/` (`24` dev + `36` independent holdout, 0 overlap with v0.2/v0.3) is ready for future frozen-model + RAG + tool evaluations (see `docs/XIRA_FROZEN_MODEL_EVALUATION_PLAN.md`). No RAG/tool gain over 85.7% is claimed prior to a fair measured run.

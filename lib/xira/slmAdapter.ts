@@ -33,6 +33,18 @@ const MAX_OUTPUT_TOKENS = 2048;
 const HEALTH_CACHE_TTL_MS = 30_000;
 const UNSAFE_HTML_RE = /<\s*script\b|javascript\s*:|on(?:error|load)\s*=/i;
 
+export const XIRA_PINNED_BASE_MODEL = 'Qwen/Qwen2.5-1.5B-Instruct';
+export const XIRA_PINNED_BASE_REVISION = '989aa7980e4cf806f80c7fef2b1adb7bc71aa306';
+
+/** Rejected LoRA adapters that failed release gates and are permanently blocked. */
+const REJECTED_ADAPTER_PATTERN =
+  /(xira[-_]?edu[-_]?qwen2\.5[-_]?1\.5b[-_]?lora[-_]?v0\.[12]|xira[-_]?slm[-_]?0\.[12]|exp1[-_]?lr2e5|exp2[-_]?lr5e5|rejected)/i;
+
+export function isRejectedSlmAdapter(modelOrVersion: string | undefined): boolean {
+  if (!modelOrVersion) return false;
+  return REJECTED_ADAPTER_PATTERN.test(modelOrVersion.trim());
+}
+
 export interface SlmHealthStatus {
   healthy: boolean;
   checkedAt: number;
@@ -46,8 +58,10 @@ export interface SlmHealthStatus {
 export interface SlmPrivacyTelemetry {
   activeModel: string;
   baseModel: string;
+  baseModelRevision: string;
   adapterVersion: string;
   releaseGatePassed: boolean;
+  rejectedAdapterBlocked: boolean;
   totalRequests: number;
   successCount: number;
   fallbackTriggerCount: number;
@@ -94,6 +108,7 @@ export interface XiraSlmAdapterOptions {
   endpoint?: string;
   modelName?: string;
   baseModel?: string;
+  baseModelRevision?: string;
   adapterVersion?: string;
   enabled?: boolean;
   releaseGatePassed?: boolean;
@@ -119,14 +134,25 @@ export class XiraSlmInferenceAdapter implements OrchestratorProviderAdapter {
   constructor(private readonly options?: XiraSlmAdapterOptions) {}
 
   getBaseModel(): string {
-    return this.options?.baseModel || process.env.XIRA_SLM_BASE_MODEL || 'Qwen/Qwen2.5-1.5B-Instruct';
+    return this.options?.baseModel || process.env.XIRA_SLM_BASE_MODEL || XIRA_PINNED_BASE_MODEL;
+  }
+
+  getBaseModelRevision(): string {
+    return this.options?.baseModelRevision || process.env.XIRA_SLM_BASE_REVISION || XIRA_PINNED_BASE_REVISION;
   }
 
   getAdapterVersion(): string {
-    return this.options?.adapterVersion || process.env.XIRA_SLM_ADAPTER_VERSION || 'base-only';
+    return this.options?.adapterVersion || process.env.XIRA_SLM_ADAPTER_VERSION || 'frozen-base-no-lora';
+  }
+
+  hasRejectedAdapterConfigured(): boolean {
+    const model = this.options?.modelName || process.env.XIRA_SLM_MODEL;
+    const adapter = this.getAdapterVersion();
+    return isRejectedSlmAdapter(model) || isRejectedSlmAdapter(adapter);
   }
 
   isReleaseGatePassed(): boolean {
+    if (this.hasRejectedAdapterConfigured()) return false;
     if (typeof this.options?.releaseGatePassed === 'boolean') {
       return this.options.releaseGatePassed;
     }
@@ -136,6 +162,7 @@ export class XiraSlmInferenceAdapter implements OrchestratorProviderAdapter {
   private getEndpoint(): string | undefined {
     const enabled = this.options?.enabled ?? process.env.XIRA_SLM_ENABLED === 'true';
     if (!enabled) return undefined;
+    if (this.hasRejectedAdapterConfigured()) return undefined;
     if (!this.isReleaseGatePassed()) return undefined;
     const raw = this.options?.endpoint ?? process.env.XIRA_SLM_ENDPOINT;
     const check = validateSlmEndpointUrl(raw);
@@ -159,7 +186,7 @@ export class XiraSlmInferenceAdapter implements OrchestratorProviderAdapter {
     const configured =
       this.options?.modelName ||
       process.env.XIRA_SLM_MODEL ||
-      'xira-edu-qwen2.5-1.5b-lora-v0.2';
+      XIRA_PINNED_BASE_MODEL;
     return [configured];
   }
 
@@ -189,8 +216,10 @@ export class XiraSlmInferenceAdapter implements OrchestratorProviderAdapter {
     return {
       activeModel: this.getModels()[0],
       baseModel: this.getBaseModel(),
+      baseModelRevision: this.getBaseModelRevision(),
       adapterVersion: this.getAdapterVersion(),
       releaseGatePassed: this.isReleaseGatePassed(),
+      rejectedAdapterBlocked: this.hasRejectedAdapterConfigured(),
       totalRequests: this.totalRequests,
       successCount: this.successCount,
       fallbackTriggerCount: this.fallbackTriggerCount,
@@ -206,6 +235,19 @@ export class XiraSlmInferenceAdapter implements OrchestratorProviderAdapter {
     const now = Date.now();
     if (!options?.force && this.cachedHealth && now - this.cachedHealth.checkedAt < HEALTH_CACHE_TTL_MS) {
       return this.cachedHealth;
+    }
+
+    if (this.hasRejectedAdapterConfigured()) {
+      const status: SlmHealthStatus = {
+        healthy: false,
+        checkedAt: now,
+        latencyMs: 0,
+        endpointConfigured: Boolean((this.options?.endpoint ?? process.env.XIRA_SLM_ENDPOINT)?.trim()),
+        releaseGatePassed: false,
+        error: 'Configured XIRA LoRA adapter failed release gates and is permanently blocked.',
+      };
+      this.cachedHealth = status;
+      return status;
     }
 
     const endpoint = this.getEndpoint();
@@ -313,6 +355,16 @@ export class XiraSlmInferenceAdapter implements OrchestratorProviderAdapter {
   }> {
     const t0 = Date.now();
     this.totalRequests += 1;
+
+    if (this.hasRejectedAdapterConfigured() || isRejectedSlmAdapter(params.model)) {
+      this.fallbackTriggerCount += 1;
+      this.lastErrorCode = 'REJECTED_ADAPTER_BLOCKED';
+      return {
+        ok: false,
+        status: 503,
+        error: 'Requested XIRA LoRA adapter failed release gates and is permanently blocked; falling back to Groq/Gemini',
+      };
+    }
 
     const endpoint = this.getEndpoint();
     if (!endpoint) {

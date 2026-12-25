@@ -54,13 +54,21 @@ export interface XiraMeasuredBenchmark {
   sampleSize: number;
 }
 
+export type XiraArchitectureRole =
+  | 'production_default'
+  | 'frozen_base_optional'
+  | 'deterministic_core'
+  | 'archived_rejected';
+
 export interface XiraModelRecord {
   id: string;
   displayName: string;
   provider: 'groq' | 'gemini' | 'xira_slm' | 'deterministic';
   modelIdentifier: string;
   baseModel?: string;
+  modelRevision?: string;
   adapterVersion?: string;
+  architectureRole?: XiraArchitectureRole;
   origin: XiraModelOrigin;
   license: string;
   parameterCount?: string;

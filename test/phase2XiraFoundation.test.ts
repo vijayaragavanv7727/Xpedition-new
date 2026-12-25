@@ -73,9 +73,10 @@ async function run() {
     assert.strictEqual(XIRA_PRODUCT_INFO.releaseClassification, 'developer_preview');
     const models = listXiraModels();
     const slm = models.find((m) => m.provider === 'xira_slm');
-    assert.ok(slm, 'Experimental SLM record registered');
+    assert.ok(slm, 'Frozen base SLM record registered');
     assert.strictEqual(slm?.baseModel, 'Qwen/Qwen2.5-1.5B-Instruct');
-    assert.strictEqual(slm?.evaluationStatus, 'pipeline_ready_untrained', 'Honest untrained status reported');
+    assert.strictEqual(slm?.evaluationStatus, 'experimental_evaluated', 'Honest evaluated frozen base status reported');
+    assert.strictEqual(slm?.runtimeAvailable, false, 'Optional local SLM remains disabled by default');
     assert.ok(models.every((m) => m.isPaid === false), 'All default catalog models are zero-cost');
 
     const core = new XiraCoreEngine();

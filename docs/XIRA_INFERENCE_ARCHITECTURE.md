@@ -1,8 +1,8 @@
 # XIRA Inference Architecture & Local Quantization Analysis (Phase 2C.7)
 
-**Date:** 2026-12-21  
+**Date:** 2026-12-26  
 **Core Implementation:** `lib/xira/slmAdapter.ts`, `lib/xira/modelRegistry.ts`, `lib/xira/core.ts`  
-**Default Policy:** Feature-flagged OFF (`XIRA_SLM_ENABLED=false`, `XIRA_SLM_RELEASE_GATE_PASSED=false`); Groq Free Tier → Gemini Free Tier → Deterministic XIRA Reason remain active defaults.
+**Adopted Strategy:** **Frozen-Model XIRA Architecture** — operational defaults are Groq Free Tier → Gemini Free Tier → Deterministic XIRA Reason/Vision; unmodified `Qwen/Qwen2.5-1.5B-Instruct` pinned at revision `989aa7980e4cf806f80c7fef2b1adb7bc71aa306` is an optional local developer capability ONLY (`XIRA_SLM_ENABLED=false`, `XIRA_SLM_RELEASE_GATE_PASSED=false`). Rejected LoRA adapters (`XIRA-SLM-0.1`, `XIRA-SLM-0.2`) are permanently hard-blocked in code.
 
 ---
 
@@ -25,9 +25,10 @@ flowchart LR
 
 ## 2. Hardened `XiraSlmInferenceAdapter` Capabilities (`lib/xira/slmAdapter.ts`)
 
-1. **Dual Activation & Release-Gate Lock:**
+1. **Dual Activation, Release-Gate Lock & Rejected-Adapter Hard Block:**
    - Requires BOTH `XIRA_SLM_ENABLED=true` AND `XIRA_SLM_RELEASE_GATE_PASSED=true` plus a valid `XIRA_SLM_ENDPOINT`.
-   - `XIRA-SLM-0.1` is permanently classified as `rejected_regression` in `lib/xira/modelRegistry.ts` and can never report `runtimeAvailable: true`.
+   - Both `XIRA-SLM-0.1` (−6.7pp) and `XIRA-SLM-0.2` (−21.4pp) are permanently classified as `rejected_regression` in `lib/xira/modelRegistry.ts` AND hard-blocked by `isRejectedSlmAdapter()` in `lib/xira/slmAdapter.ts` (even if env flags are misconfigured).
+   - Unmodified frozen base `Qwen/Qwen2.5-1.5B-Instruct` is pinned to evaluated revision `989aa7980e4cf806f80c7fef2b1adb7bc71aa306` (`adapterVersion: 'frozen-base-no-lora'`).
 2. **Base Model & Adapter Version Tracking:**
    - Exposes `XIRA_SLM_BASE_MODEL` (`Qwen/Qwen2.5-1.5B-Instruct`), `XIRA_SLM_MODEL`, and `XIRA_SLM_ADAPTER_VERSION` (sent via `X-Xira-Adapter-Version` request header for observability).
 3. **Cached Health Probing (`checkHealth()`):**

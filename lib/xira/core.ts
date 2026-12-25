@@ -20,7 +20,12 @@ import { scrubPii, UNTRUSTED_INPUT_SECURITY_RULE, wrapUntrustedInput } from '../
 import { computeAdaptiveGuidance } from './adaptive';
 import { defaultXiraKnowledgeEngine, type KnowledgeRetrievalResult, type XiraKnowledgeEngine } from './knowledge/ragEngine';
 import { defaultXiraMemoryStore, type XiraMemoryStore } from './memory';
-import { listXiraModels, type XiraModelStatusView } from './modelRegistry';
+import {
+  listXiraModels,
+  XIRA_FROZEN_BASE_MODEL_ID,
+  XIRA_FROZEN_BASE_MODEL_REVISION,
+  type XiraModelStatusView,
+} from './modelRegistry';
 import { reasonAboutQuery, type DeterministicReasonResult } from './reason/mathEngine';
 import { XiraSlmInferenceAdapter } from './slmAdapter';
 import {
@@ -106,12 +111,12 @@ export class XiraCoreEngine {
     return {
       capability,
       complexityTier: 'lightweight',
-      preferredModelId: slmReady ? 'xira-slm-qwen25-1.5b-v0.2-candidate' : 'groq-fast-20b',
+      preferredModelId: slmReady ? 'xira-frozen-qwen25-1.5b-base' : 'groq-fast-20b',
       fallbackChain: slmReady ? ['groq-fast-20b', 'gemini-free-25-flash'] : ['groq-primary-120b', 'gemini-free-25-flash'],
       useCacheFirst: true,
       requiresDeterministicVerification: Boolean(options?.query && /[0-9].*[+\-*/^=]|derivative|solve/i.test(options.query)),
       reason: slmReady
-        ? 'Lightweight educational explanation routed to release-gated XIRA SLM with Groq/Gemini fallback.'
+        ? 'Lightweight educational explanation routed to pinned frozen base Qwen2.5-1.5B-Instruct (optional dev endpoint) with Groq/Gemini fallback.'
         : 'Lightweight educational explanation routed to fast free-tier Groq model with Gemini fallback.',
     };
   }
@@ -340,7 +345,7 @@ Rules:
     let providerUsed = 'groq';
     let modelUsed: string | undefined;
 
-    if (this.slmAdapter.isAvailable() && routing.preferredModelId === 'xira-slm-qwen25-1.5b-v0.2-candidate') {
+    if (this.slmAdapter.isAvailable() && routing.preferredModelId === 'xira-frozen-qwen25-1.5b-base') {
       const slmRes = await this.slmAdapter.invoke({
         model: this.slmAdapter.getModels()[0],
         systemPrompt,
@@ -442,6 +447,13 @@ Rules:
     slmAvailable: boolean;
     slmReleaseGatePassed: boolean;
     slmTelemetry: ReturnType<XiraSlmInferenceAdapter['getTelemetrySnapshot']>;
+    frozenModelPolicy: {
+      strategy: 'frozen_foundation_models_with_rag_and_tools';
+      defaultProductionProviders: string[];
+      pinnedBaseModel: string;
+      pinnedBaseRevision: string;
+      rejectedAdaptersBlocked: string[];
+    };
     knowledgeIndex: ReturnType<XiraKnowledgeEngine['getIndexStats']>;
   }> {
     const t0 = Date.now();
@@ -455,6 +467,13 @@ Rules:
         slmAvailable: this.slmAdapter.isAvailable(),
         slmReleaseGatePassed: this.slmAdapter.isReleaseGatePassed(),
         slmTelemetry: this.slmAdapter.getTelemetrySnapshot(),
+        frozenModelPolicy: {
+          strategy: 'frozen_foundation_models_with_rag_and_tools',
+          defaultProductionProviders: ['groq', 'gemini'],
+          pinnedBaseModel: XIRA_FROZEN_BASE_MODEL_ID,
+          pinnedBaseRevision: XIRA_FROZEN_BASE_MODEL_REVISION,
+          rejectedAdaptersBlocked: ['xira-slm-0.1', 'xira-slm-0.2'],
+        },
         knowledgeIndex: this.knowledge.getIndexStats(),
       },
       meta: {

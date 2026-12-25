@@ -1,77 +1,52 @@
-# XPEDITION — Phase 2C Completion Report
+# XPEDITION — Phase 2C Final Audit, Frozen-Model Architecture & Phase 2D Readiness Report
 
-**Date:** 2026-12-21  
+**Date:** 2026-12-26  
 **Workspace:** `C:\Users\VIJAYA RAGAVAN\Desktop\xpedition\XPEDITION\Production`  
-**Development Branch:** `phase-2c/xira-slm-optimization` (branched from `d573d2f`)  
-**Phase 2C Status:** **ALL LOCAL ENGINEERING, DATASET, PIPELINE, INFERENCE & VERIFICATION TASKS COMPLETE — AWAITING MANUAL GOOGLE COLAB FREE T4 GPU EXECUTION FOR `XIRA-SLM-0.2`**
+**Branch:** `phase-2c/xira-slm-optimization` (local only — unpushed, undeployed)
 
 ---
 
-## 1. Executive Summary
+## 1. Separate Completion Statuses (Honest Release Posture)
 
-Phase 2C audited the real Google Colab T4 artifacts of `XIRA-SLM-0.1`, confirmed that its **−6.7pp regression (`19/30 = 63.3%` vs Base `Qwen/Qwen2.5-1.5B-Instruct` `21/30 = 70.0%`)** is genuine, locked `XIRA-SLM-0.1` out of production routing (`rejected_regression`), and delivered the complete `XIRA-SLM-0.2` optimization pipeline:
-
-1. **Forensic Artifact Verification (2C.1):** Verified all 19 ZIP entries and 11/11 SHA-256 adapter checksums (`72,011,726 bytes`), created an immutable local archive (`xira/model-lab/archives/xira-slm-0.1-immutable/`), and protected Git + Vercel with `.gitignore` and `.vercelignore`.
-2. **Evidence-Backed Root Cause Analysis (2C.2):** Isolated genuine model regressions (aggressive `lr=1.5e-4`, full-sequence loss without assistant masking, small 192-row terse dataset causing ~8× brevity collapse, PCA variance inversion, Doppler hallucination, quadratic arithmetic errors, fabricated URL) from harness/evaluator bugs (`max_new_tokens=320` truncation, `"3" in "3.689"` math false positive, brittle refusal regex, underspecified JSON prompts).
-3. **`XIRA EDU v0.3` Dataset Engineering (2C.3):** Expanded dataset 4.5× to **1,164 validated records** across 12 subjects with strict 4-way concept-disjoint splits (`944` train / `120` dev val / `70` NEW frozen independent held-out / `30` exact untouched historical regression). Passed **14/14 automated quality gates** (`0` duplicates, `0` near-duplicates, `0` leakage, `0` PII, `736` deterministic STEM math checks, `14` Python AST+`exec` checks, `144` schema-verified JSON checks).
-4. **Optimized Training & Fail-Fast Colab T4 Package (2C.4–2C.5):** Added assistant-only completion loss masking (`-100` on prompt tokens) and early stopping to `train_lora.py`, hardened `evaluate_xira.py`, created 3 RCA-justified configs (`lr=2e-5/r=8`, `lr=5e-5/r=16`, `lr=1e-5/r=8`), generated the 12-stage fail-fast `xira_slm_v02_colab_t4.ipynb`, and packaged + isolated-smoke-tested `xira-slm-0.2-colab-bundle.zip` (`122.2 KB`, 17 sanitized files).
-5. **Hardened Inference Architecture & Feature-Flagged Integration (2C.7–2C.8):** Upgraded `lib/xira/slmAdapter.ts`, `lib/xira/modelRegistry.ts`, `lib/xira/core.ts`, `lib/xira/types.ts`, and `.env.example` with dual release-gate locking (`XIRA_SLM_ENABLED=false`, `XIRA_SLM_RELEASE_GATE_PASSED=false`), SSRF blocking, cached `/v1/models` + `/health` probing, sliding-window rate limiting, XSS + JSON schema validation, zero-PII aggregate telemetry, and automatic Groq → Gemini fallback.
-
----
-
-## 2. Verification & Regression Test Matrix (100% Real Local Executions)
-
-| Verification Gate | Executed Command / Target | Result | Distinction |
-|---|---|---|---|
-| TypeScript Type Check | `npm run typecheck` | **PASS (0 errors)** | Real local execution |
-| ESLint Check | `npm run lint` | **PASS (0 errors)** | Real local execution |
-| Next.js Production Build | `npm run build` | **PASS (55 pages, 24 API routes, 87.8 kB shared JS)** | Real local execution |
-| Phase 2C Optimization Suite | `test/phase2cSlmOptimization.test.ts` | **6 / 6 PASS** | Real + mocked fetch unit tests |
-| Phase 2 XIRA Foundation | `test/phase2XiraFoundation.test.ts` | **10 / 10 PASS** | Real + deterministic unit tests |
-| Phase 2 Completion Suite | `test/phase2CompletionVerification.test.ts` | **6 / 6 PASS** | Real + static checks |
-| Phase 1 Universal Engine | `test/phase1UniversalEngine.test.ts` | **9 / 9 PASS** | Real + mocked provider tests |
-| Phase 0 Security Stabilization | `test/phase0SecurityStabilization.test.ts` | **9 / 9 PASS** | Real security tests |
-| Concept Identity | `test/conceptIdentity.test.ts` | **23 / 23 PASS** | Real unit tests |
-| Phase 3 Security + Routing | `test/phase3Security.test.ts` | **30 / 30 PASS** | Real security tests |
-| Phase 4 Production Security | `test/phase4ProductionSecurity.test.ts` | **40 / 40 PASS** | Real security tests |
-| Neural Network Engine | `test/neuralNetwork.test.ts` | **11 / 11 PASS** | Real deterministic math tests |
-| Phase 5 Production Hardening | `test/runPhase5HardeningTest.js` | **90 / 90 PASS** | Real unit tests |
-| Security Remediation | `test/runSecurityRemediationTest.js` | **52 / 52 PASS** | Real security tests |
-| UX Correction & Visual | `test/runUXCorrectionAndVisualTest.js` | **10 / 10 PASS** | Real unit tests |
-| XIRA Workspace | `test/runXiraWorkspaceTest.js` | **16 / 16 PASS** | Real unit tests |
-| Core Intelligence & Feedback | `test/runTests.js` | **76 / 76 PASS** | Real unit tests |
-| **Total TS/JS Automated Suites** | **14 suites** | **388 / 388 PASS (0 failures)** | **All executed locally** |
-| Python v0.3 Dataset Validator | `validate_dataset.py --version v0.3` | **PASS (14/14 gates, 1,164 rows)** | Real local execution |
-| Isolated Bundle Smoke Test | `%TEMP%\xira_v02_bundle_smoke` | **PASS (`ISOLATED_BUNDLE_SMOKE_OK=TRUE`)** | Real isolated ZIP test |
-| `train_lora.py --dry-run` (Exp 1–3) | All 3 v0.2 YAML configs | **PASS (assistant-only masking verified)** | Dry-run (no local GPU) |
-| Colab T4 GPU Training (`XIRA-SLM-0.2`) | `xira_slm_v02_colab_t4.ipynb` | **PENDING USER EXECUTION** | Requires free Colab T4 GPU |
+| Dimension | Status | Evidence Summary |
+|---|---|---|
+| **Phase 2C Engineering & Research Audit** | **COMPLETE** | Verified v0.2 archive (457.68 MiB, 29/29 checksums), recovered full dev/ind/hist leaderboards, ran record-by-record regression investigation, repaired & CPU-tested Colab notebook, adopted frozen-model architecture with pinned revision, built fresh `frozen_eval_v1` holdout, verified 388/388 TS/JS + 4/4 Python tests + 55-page build + 0 UI/UX diffs |
+| **Custom SLM Performance Objective** | **NOT ACHIEVED** | Both `XIRA-SLM-0.1` (`19/30 = 63.3%`, −6.7pp at 320-tok) and `XIRA-SLM-0.2` (`45/70 = 64.3%` vs Base `60/70 = 85.7%`, −21.4pp; 5/5 gates FAILED) regressed and are permanently locked as `rejected_regression` |
+| **Production Readiness (Current Operational Default)** | **STABLE ON GROQ/GEMINI DEFAULT (PENDING OWNER LIVE MIGRATION/DEPLOY)** | Groq Free Tier → Gemini Free Tier → Deterministic XIRA Reason/Vision remain operational defaults; rejected SLMs are hard-blocked; live Supabase migrations & Vercel deployment remain gated on separate owner authorization |
+| **Phase 2D Readiness (Visual Intelligence)** | **READY FOR REVIEW & APPROVAL** | Existing visual engine audited (`SmartBoard.tsx`, `ProgrammaticVisualStage.tsx`, `visualPlanner.ts`, `visualOrchestrator.ts`) and detailed 4-milestone laptop-safe plan documented in `docs/PHASE_2D_VISION_PLAN.md`; implementation not started |
 
 ---
 
-## 3. Security, Privacy & Cost Audit
+## 2. Key Decisions Locked in Phase 2C Final Audit
 
-- **Additional Expenditure:** **₹0** (zero paid APIs, zero GPU purchases, `PAID_AI_ENABLED=false`, `SARVAM_TTS_ENABLED=false`).
-- **Secrets & Weights Hygiene:** Zero API keys, `.env` files, student PII, or model weights committed to Git or included in `xira-slm-0.2-colab-bundle.zip`. `.vercelignore` explicitly excludes `xira/model-lab/`, `*.zip`, `*.safetensors`, `*.gguf`, `*.pt`.
-- **Workspace Isolation Verified:** Documents duplicate workspace remains untouched at `2f81d4d` (clean status). No ASHOKA projects, live Supabase database, or Vercel deployment were modified.
-
----
-
-## 4. Remaining Blocker & Exact Manual Colab Actions
-
-**Single Genuine Blocker:** Local machine has 16 GB RAM and Intel integrated graphics (no CUDA GPU), and Google Colab requires interactive user sign-in.
-
-**Exact Artifact Paths for Colab Execution:**
-- **Colab Notebook:** `C:\Users\VIJAYA RAGAVAN\Desktop\xpedition\XPEDITION\Production\xira\model-lab\notebooks\xira_slm_v02_colab_t4.ipynb`
-- **Sanitized Bundle ZIP:** `C:\Users\VIJAYA RAGAVAN\Desktop\xpedition\XPEDITION\Production\xira\model-lab\bundles\xira-slm-0.2-colab-bundle.zip` (`122.2 KB`, SHA-256 `17771fee7ff0fe8de5a8480578c5810bb889f2438ec307ffcd36e955939092b4`)
-
-**Steps:**
-1. Upload `xira_slm_v02_colab_t4.ipynb` to Google Colab and choose **Runtime → Change runtime type → T4 GPU (Free)**.
-2. Run Stages 1–12 in order; upload `xira-slm-0.2-colab-bundle.zip` at Stage 3.
-3. Download `xira-slm-0.2-trained-artifacts-<run_tag>.zip` from Stage 12 into `xira/model-lab/` and share `evaluations/xira_slm_0.2_comparison_summary.json` to evaluate release-gate promotion.
+1. **No XIRA-SLM-0.3 Fine-Tuning:** Further small-corpus QLoRA fine-tuning is halted (`₹0` spend preserved).
+2. **Frozen-Model XIRA Architecture Adopted:**
+   - Operational default remains **Groq Free Tier → Gemini 2.5 Flash Free Tier** augmented by `XIRA Knowledge` (RAG), `XIRA Reason` (deterministic math/tools), `XIRA Vision` (12 programmatic SVG renderers + Wikimedia OER), `XIRA Memory`, `XIRA Adaptive`, and `XIRA Voice`.
+   - Unmodified **`Qwen/Qwen2.5-1.5B-Instruct`** is pinned at evaluated revision **`989aa7980e4cf806f80c7fef2b1adb7bc71aa306`** (`60/70 = 85.7%` on `test_independent_v03` under 512-token NF4 evaluation) strictly as an **optional local developer capability** — NOT a mandatory production dependency.
+   - Both `XIRA-SLM-0.1` and `XIRA-SLM-0.2` are permanently marked `rejected_regression` in `lib/xira/modelRegistry.ts` and hard-blocked via `isRejectedSlmAdapter()` in `lib/xira/slmAdapter.ts`.
+3. **Production Flags Maintained:** `PAID_AI_ENABLED=false`, `SARVAM_TTS_ENABLED=false`, `COMFYUI_ENABLED=false`, `XIRA_SLM_ENABLED=false`, `XIRA_SLM_RELEASE_GATE_PASSED=false`.
+4. **Fresh Holdout Created (`xira/model-lab/data/frozen_eval_v1/`):** `24` dev + `36` independent holdout records (`0` overlap with v0.2/v0.3) SHA-256 locked for fair future RAG/tool benchmarking without contaminating `test_independent_v03.jsonl`.
 
 ---
 
-## 5. Readiness for Phase 2D (XIRA Vision)
+## 3. Executed Verification Summary
 
-- **Technical plan prepared:** `docs/PHASE_2D_VISION_PLAN.md`.
-- **Recommendation:** Do **not** begin Phase 2D image-model training until the Phase 2C `XIRA-SLM-0.2` Colab T4 training run is completed and verified against the 5 release gates.
+- **Python CPU Unit Tests (`test_model_lab_cpu.py`):** **4 / 4 PASS**
+- **Dataset 14-Gate Validator (`v0.3`):** **PASS** (1,164 records, 0 errors, 0 leakage)
+- **Fresh Holdout Generator (`build_frozen_eval_v1.py`):** **PASS** (60 records, 0 leakage, Python `exec` + math + JSON verified)
+- **TypeScript (`npm run typecheck`) & ESLint (`npm run lint`):** **0 errors**
+- **All 14 TypeScript/JavaScript Automated Suites:** **388 / 388 PASS, 0 failures**
+- **Next.js Production Build (`npm run build`):** **PASS** (55 pages, 24 API routes, 87.8 kB shared JS)
+- **UI/UX Preservation Diff (`git diff --name-only d573d2f -- app/ components/ public/`):** **0 files changed (100% preserved)**
+- **Not Executed:** Live browser visual screenshot capture (no UI/UX files were modified; headless browser visual QA remains verified from `251819f` and scheduled for Milestone 2D.4), live PostgreSQL RLS migration execution (Docker/live Supabase untouched per constraint), and GPU training (prohibited by mission constraint).
+
+---
+
+## 4. Linked Phase 2C & Phase 2D Reference Documents
+
+- `docs/PHASE_2C_V02_REGRESSION_AUDIT.md` — Archive manifest, complete leaderboard, record-by-record regression matrices, confirmed vs unconfirmed root causes.
+- `docs/XIRA_FROZEN_MODEL_EVALUATION_PLAN.md` — 10-dimension frozen-model evaluation strategy & `frozen_eval_v1` provenance.
+- `docs/XIRA_MODEL_EVALUATION_REPORT.md` — Final measured benchmarks & 5-gate rejection record.
+- `docs/XIRA_INFERENCE_ARCHITECTURE.md` — Frozen-model architecture, pinned revision, rejected-adapter hard block & local quantization analysis.
+- `docs/XIRA_HOSTING_FEASIBILITY.md` — ₹0 hosting analysis (Groq/Gemini default vs local laptop vs HF Spaces vs Colab).
+- `docs/PHASE_2D_VISION_PLAN.md` — Audited 4-milestone Phase 2D Visual Intelligence implementation plan.

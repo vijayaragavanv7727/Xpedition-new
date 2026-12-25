@@ -42,11 +42,19 @@ async function run() {
   console.log('PHASE 2C — XIRA SLM OPTIMIZATION & INFERENCE GATE TESTS');
   console.log('==========================================================');
 
-  // 1. Model Registry honesty & v0.1 regression lock
-  await test('1. Model registry marks XIRA-SLM-0.1 rejected_regression (-6.7pp) and locks both SLMs behind release gate', () => {
+  // 1. Model Registry honesty: Frozen base pinned + v0.1 & v0.2 both permanently rejected_regression
+  await test('1. Model registry pins frozen Qwen base revision (85.7%) and permanently blocks rejected v0.1 & v0.2 adapters', () => {
     const models = listXiraModels();
+    const frozenBase = models.find((m) => m.id === 'xira-frozen-qwen25-1.5b-base');
     const v01 = models.find((m) => m.id === 'xira-slm-qwen25-1.5b-v0.1');
-    const v02 = models.find((m) => m.id === 'xira-slm-qwen25-1.5b-v0.2-candidate');
+    const v02 = models.find((m) => m.id === 'xira-slm-qwen25-1.5b-v0.2');
+
+    assert.ok(frozenBase, 'Frozen base model record exists');
+    assert.strictEqual(frozenBase?.modelRevision, '989aa7980e4cf806f80c7fef2b1adb7bc71aa306');
+    assert.strictEqual(frozenBase?.adapterVersion, 'frozen-base-no-lora');
+    assert.strictEqual(frozenBase?.evaluationStatus, 'experimental_evaluated');
+    assert.strictEqual(frozenBase?.measuredBenchmark?.basePct, 85.7);
+    assert.strictEqual(frozenBase?.runtimeAvailable, false, 'Optional local frozen base stays off by default');
 
     assert.ok(v01, 'v0.1 archived record exists');
     assert.strictEqual(v01?.evaluationStatus, 'rejected_regression');
@@ -54,10 +62,12 @@ async function run() {
     assert.strictEqual(v01?.runtimeAvailable, false, 'Regressed v0.1 must NEVER be runtimeAvailable');
     assert.strictEqual(v01?.measuredBenchmark?.deltaPct, -6.7);
 
-    assert.ok(v02, 'v0.2 candidate record exists');
-    assert.strictEqual(v02?.evaluationStatus, 'pipeline_ready_untrained');
+    assert.ok(v02, 'v0.2 archived record exists');
+    assert.strictEqual(v02?.evaluationStatus, 'rejected_regression');
     assert.strictEqual(v02?.releaseGatePassed, false);
-    assert.strictEqual(v02?.runtimeAvailable, false, 'Untrained v0.2 blocked until release gate passes');
+    assert.strictEqual(v02?.runtimeAvailable, false, 'Regressed v0.2 must NEVER be runtimeAvailable');
+    assert.strictEqual(v02?.measuredBenchmark?.candidatePct, 64.3);
+    assert.strictEqual(v02?.measuredBenchmark?.deltaPct, -21.4);
   });
 
   // 2. XIRA EDU v0.3 14-gate validator + frozen benchmark SHA-256 locks
@@ -134,7 +144,7 @@ async function run() {
     const codeCells = nb.cells.filter((c: any) => c.cell_type === 'code');
     assert.ok(codeCells.length >= 12, 'v0.2 notebook has >= 12 executable stages');
 
-    // Verify train_lora.py --dry-run passes for primary v0.2 config
+    // Verify train_lora.py --dry-run and CPU unit test suite pass cleanly
     const dryOut = execFileSync(
       'python',
       [
@@ -146,10 +156,35 @@ async function run() {
       { encoding: 'utf8' }
     );
     assert.ok(dryOut.includes('DRY-RUN PASSED') && dryOut.includes('assistant_completion_only'));
+
+    const cpuUnitOut = execFileSync('python', [path.join(root, 'xira/model-lab/scripts/test_model_lab_cpu.py')], {
+      encoding: 'utf8',
+    });
+    assert.ok(cpuUnitOut.includes('MODEL LAB CPU UNIT TESTS: 4 passed, 0 failed'));
   });
 
-  // 5. Phase 2C.7 Hardened SLM Inference Adapter (gate, health, rate limit, XSS/JSON validation, zero-PII telemetry)
-  await test('5. SLM adapter enforces release gate, SSRF guard, health check, rate limit, XSS/JSON checks & zero-PII telemetry', async () => {
+  // 5. Phase 2C.7 Hardened SLM Inference Adapter (gate, rejected adapter hard-block, health, rate limit, XSS/JSON validation, zero-PII telemetry)
+  await test('5. SLM adapter enforces release gate, hard-blocks rejected v0.1/v0.2 adapters, SSRF guard, health check, rate limit, XSS/JSON checks & zero-PII telemetry', async () => {
+    // Hard-block rejected LoRA adapter EVEN IF enabled + releaseGatePassed=true!
+    const rejectedAttempt = new XiraSlmInferenceAdapter({
+      enabled: true,
+      releaseGatePassed: true,
+      endpoint: 'http://127.0.0.1:8080',
+      modelName: 'xira-edu-qwen2.5-1.5b-lora-v0.2',
+    });
+    assert.strictEqual(rejectedAttempt.isAvailable(), false, 'Rejected v0.2 adapter must NEVER be available');
+    const rejRes = await rejectedAttempt.invoke({
+      model: 'xira-edu-qwen2.5-1.5b-lora-v0.2',
+      systemPrompt: 'Tutor',
+      userPrompt: 'Explain entropy',
+      json: false,
+      temperature: 0.2,
+      maxTokens: 256,
+      timeoutMs: 5000,
+    });
+    assert.strictEqual(rejRes.ok, false);
+    assert.strictEqual(rejectedAttempt.getTelemetrySnapshot().lastErrorCode, 'REJECTED_ADAPTER_BLOCKED');
+
     // Release gate blocked even when enabled + valid endpoint
     const gatedOut = new XiraSlmInferenceAdapter({
       enabled: true,
@@ -158,7 +193,7 @@ async function run() {
     });
     assert.strictEqual(gatedOut.isAvailable(), false);
     const blockedRes = await gatedOut.invoke({
-      model: 'xira-edu-qwen2.5-1.5b-lora-v0.2',
+      model: 'Qwen/Qwen2.5-1.5B-Instruct',
       systemPrompt: 'Tutor',
       userPrompt: 'Explain entropy',
       json: false,
@@ -210,7 +245,8 @@ async function run() {
       enabled: true,
       releaseGatePassed: true,
       endpoint: 'http://127.0.0.1:8080',
-      adapterVersion: '0.2.0-verified',
+      modelName: 'Qwen/Qwen2.5-1.5B-Instruct',
+      adapterVersion: 'frozen-base-no-lora',
       maxRequestsPerMinute: 3,
       fetchImpl: mockFetch,
     });
@@ -221,7 +257,7 @@ async function run() {
 
     // Call 1: valid JSON succeeds
     const r1 = await slm.invoke({
-      model: 'xira-slm-0.2',
+      model: 'Qwen/Qwen2.5-1.5B-Instruct',
       systemPrompt: 'Return JSON',
       userPrompt: 'secret-learner-prompt-should-never-appear-in-telemetry',
       json: true,
@@ -233,7 +269,7 @@ async function run() {
 
     // Call 2: malformed JSON rejected
     const r2 = await slm.invoke({
-      model: 'xira-slm-0.2',
+      model: 'Qwen/Qwen2.5-1.5B-Instruct',
       systemPrompt: 'Return JSON',
       userPrompt: 'Make JSON',
       json: true,
@@ -246,7 +282,7 @@ async function run() {
 
     // Call 3: XSS script rejected
     const r3 = await slm.invoke({
-      model: 'xira-slm-0.2',
+      model: 'Qwen/Qwen2.5-1.5B-Instruct',
       systemPrompt: 'Tutor',
       userPrompt: 'Explain HTML',
       json: false,
@@ -259,7 +295,7 @@ async function run() {
 
     // Call 4: exceeds maxRequestsPerMinute (3) -> 429 rate limit
     const r4 = await slm.invoke({
-      model: 'xira-slm-0.2',
+      model: 'Qwen/Qwen2.5-1.5B-Instruct',
       systemPrompt: 'Tutor',
       userPrompt: 'Rate limited',
       json: false,
@@ -315,6 +351,8 @@ async function run() {
 
     const status = core.getStatus();
     assert.strictEqual(status.data?.slmTelemetry.fallbackTriggerCount, 1);
+    assert.strictEqual(status.data?.frozenModelPolicy.pinnedBaseRevision, '989aa7980e4cf806f80c7fef2b1adb7bc71aa306');
+    assert.deepStrictEqual(status.data?.frozenModelPolicy.defaultProductionProviders, ['groq', 'gemini']);
   });
 
   console.log('==========================================================');
