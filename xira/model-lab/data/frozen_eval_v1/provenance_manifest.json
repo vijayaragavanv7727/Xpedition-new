@@ -1,0 +1,23 @@
+{
+  "suite_version": "frozen_eval_v1",
+  "purpose": "Fresh concept-disjoint evaluation suite for Frozen-Model XIRA Architecture (Foundation Model + XIRA Knowledge RAG + XIRA Reason/Tools). Preserves test_independent_v03.jsonl (70) untouched as historical release benchmark.",
+  "counts": {
+    "dev_frozen_v1": 24,
+    "holdout_independent_v1": 36,
+    "total": 60
+  },
+  "leakage_audit": {
+    "overlap_with_v02_and_v03_topics": 0,
+    "overlap_with_v02_and_v03_prompts": 0,
+    "overlap_between_dev_and_holdout_topics": 0,
+    "all_python_exec_verified": true,
+    "all_math_verified": true,
+    "all_json_verified": true
+  },
+  "sha256_locks": {
+    "dev_frozen_v1.jsonl": "1ec17b8c13f56e878abca233615383308f7f5d93adaf1c8dd335cb40d1c31b3d",
+    "holdout_independent_v1.jsonl": "69fc38ed989f62b01c3f0834cd31a8bdc0316246a776e13d5613bfeb34977642"
+  },
+  "license": "CC0-1.0 / XPEDITION-Original",
+  "baseline_note": "No RAG or tool-augmented score is claimed until measured via a controlled side-by-side evaluation run."
+}

@@ -105,16 +105,21 @@ def score_prediction(record: Dict[str, Any], prediction: str) -> Dict[str, Any]:
             try:
                 ast.parse(code)
                 checks["python_syntax_valid"] = True
-                if vmeta.get("test_expr"):
-                    ns: Dict[str, Any] = {"__builtins__": __builtins__}
-                    exec(compile(code, "<eval_py>", "exec"), ns, ns)
-                    checks["python_exec_valid"] = bool(eval(vmeta["test_expr"], ns, ns) is True)
             except Exception:
                 checks["python_syntax_valid"] = False
                 if vmeta.get("test_expr"):
                     checks["python_exec_valid"] = False
+            if checks["python_syntax_valid"] and vmeta.get("test_expr"):
+                try:
+                    ns: Dict[str, Any] = {"__builtins__": __builtins__}
+                    exec(compile(code, "<eval_py>", "exec"), ns, ns)
+                    checks["python_exec_valid"] = bool(eval(vmeta["test_expr"], ns, ns) is True)
+                except Exception:
+                    checks["python_exec_valid"] = False
         else:
             checks["python_syntax_valid"] = False
+            if vmeta.get("test_expr"):
+                checks["python_exec_valid"] = False
     elif isinstance(vmeta, dict) and vmeta.get("kind") == "quadratic":
         roots = vmeta["expected_roots"]
         checks["math_accuracy"] = all(has_standalone_number(pred, r) for r in roots)

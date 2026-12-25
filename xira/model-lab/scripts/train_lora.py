@@ -69,18 +69,24 @@ def resolve_project_root() -> Path:
     return here.parents[3]
 
 
+def format_user_prompt(row: Dict[str, Any]) -> str:
+    """Canonical user prompt formatter shared identically by training and evaluation."""
+    ctx = str(row.get("input_context") or "").strip()
+    subj = str(row.get("subject") or "General").strip()
+    topic = str(row.get("topic") or "Concept").strip()
+    diff = str(row.get("difficulty") or "intermediate").strip()
+    instr = str(row["instruction"]).strip()
+    if ctx:
+        return f"[{subj} | {topic} | {diff}]\nContext: {ctx}\nTask: {instr}"
+    return f"[{subj} | {topic} | {diff}]\nTask: {instr}"
+
+
 def format_chat_example(row: Dict[str, Any]) -> Dict[str, Any]:
+    sys_prompt = str(row.get("system_prompt") or SYSTEM_PROMPT).strip()
     return {
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {
-                "role": "user",
-                "content": (
-                    f"[{row['subject']} | {row['topic']} | {row['difficulty']}]\n"
-                    f"Context: {row['input_context']}\n"
-                    f"Task: {row['instruction']}"
-                ),
-            },
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": format_user_prompt(row)},
             {"role": "assistant", "content": row["expected_response"]},
         ]
     }
@@ -388,12 +394,25 @@ def main() -> int:
         if "eval_loss" in h
     ]
 
+    best_eval_val = (
+        round(float(trainer.state.best_metric), 4)
+        if getattr(trainer.state, "best_metric", None) is not None
+        else None
+    )
+    final_eval_val = (
+        round(float(eval_metrics.get("eval_loss", 0.0)), 4)
+        if "eval_loss" in eval_metrics
+        else None
+    )
+    canonical_eval_loss = best_eval_val if best_eval_val is not None else final_eval_val
+
     metrics = {
         "experiment_name": cfg.get("experiment_name"),
         "mode": "smoke" if args.smoke else "controlled_experiment",
         "base_model": base_model,
         "base_model_revision": getattr(model.config, "_commit_hash", None),
         "base_model_license": cfg.get("base_model_license", "Apache-2.0"),
+        "prompt_format": "canonical_xira_chat_v2",
         "dataset_version": ds_cfg.get("version", "0.3.0"),
         "train_count": len(train_rows),
         "val_count": len(val_rows),
@@ -401,7 +420,8 @@ def main() -> int:
         "quantization_mode": quant_mode,
         "loss_masking": "assistant_completion_only",
         "best_model_checkpoint": getattr(trainer.state, "best_model_checkpoint", None),
-        "best_eval_loss": round(float(trainer.state.best_metric), 4) if getattr(trainer.state, "best_metric", None) is not None else None,
+        "eval_loss": canonical_eval_loss,
+        "best_eval_loss": best_eval_val,
         "software_versions": {
             "python": hw["python"],
             "torch": hw["torch_version"],
@@ -428,7 +448,7 @@ def main() -> int:
         "peak_vram_mb": peak_vram_mb,
         "global_step": int(getattr(train_output, "global_step", 0)),
         "train_loss": round(float(getattr(train_output, "training_loss", 0.0)), 4),
-        "final_eval_loss": round(float(eval_metrics.get("eval_loss", 0.0)), 4) if "eval_loss" in eval_metrics else None,
+        "final_eval_loss": final_eval_val,
         "eval_loss_history": eval_history,
         "saved_dir": str(out_dir),
     }
