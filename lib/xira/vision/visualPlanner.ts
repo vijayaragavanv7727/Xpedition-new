@@ -147,17 +147,6 @@ function inferBestProgrammaticKind(input: PlanStepVisualInput): {
     };
   }
 
-  // Layered architectures (OS, TCP/IP, OSI, DBMS, OOP abstraction)
-  if (/\b(architecture|osi|tcp\/ip|operating system|kernel|database|dbms|schema|abstraction|stack layer|cloud)\b/.test(text)) {
-    return {
-      kind: 'layered_architecture',
-      modality: 'programmatic_diagram',
-      allowReferencePhoto: false,
-      requiresDeterministicMath: false,
-      interaction: 'Inspect each architectural layer and its responsibilities.',
-    };
-  }
-
   // Hierarchies / taxonomies / OOP inheritance / ER breakdown
   if (/\b(inheritance|object-oriented|oop|taxonomy|hierarchy|class diagram|entity|normalization|1nf|2nf|3nf)\b/.test(text)) {
     return {
@@ -259,6 +248,18 @@ function extractLabelsFromSpec(spec?: ProgrammaticVisualSpec): string[] {
       return (spec.data as LabeledComponentSpecData).parts.map((p) => p.name);
     case 'step_transformation':
       return (spec.data as StepTransformationSpecData).stages.map((s) => s.label);
+    case 'interactive_chart':
+      return spec.educationalLabels && spec.educationalLabels.length >= 2
+        ? spec.educationalLabels
+        : ['X Axis', 'Y Axis', spec.title];
+    case 'scientific_simulation':
+      return spec.educationalLabels && spec.educationalLabels.length >= 2
+        ? spec.educationalLabels
+        : [spec.title, 'Interactive Parameters'];
+    case 'procedural_3d':
+      return spec.educationalLabels && spec.educationalLabels.length >= 2
+        ? spec.educationalLabels
+        : [spec.title, '3D Educational Model'];
     default:
       return [];
   }

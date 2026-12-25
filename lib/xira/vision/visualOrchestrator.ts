@@ -14,6 +14,7 @@ import crypto from 'crypto';
 import type { ProgrammaticVisualSpec } from '../../visualEngine/types';
 import { buildSafeFallbackVisualSpec, validateVisualSpec } from '../../visualEngine/visualSpecValidator';
 import { planStepVisual, validateVisualQuality, type PlanStepVisualInput } from './visualPlanner';
+import { synthesizeVisualSpecV2 } from './visualSpecSynthesizer';
 import { searchWikimediaEducationalImage } from './wikimediaProvider';
 import { defaultOptionalImageAdapter, type OptionalImageGenerationAdapter } from './imageGenAdapter';
 import type { VisualAssetCacheRecord, VisualPlan, VisualQualityReport, WikimediaImageAsset } from './types';
@@ -121,12 +122,15 @@ export class XiraVisualOrchestrator {
       }
     }
 
-    // 3. Visual Plan + Programmatic Visual Validation (with safe fallback)
+    // 3. Visual Plan + Phase 2D Concept-Aware Synthesis / Programmatic Validation
     const plan = planStepVisual(input);
     const specCheck = validateVisualSpec(input.existingVisualSpec);
+    const synthesized = !specCheck.valid ? synthesizeVisualSpecV2(input) : null;
     const visualSpec: ProgrammaticVisualSpec =
       specCheck.valid && specCheck.sanitized
         ? specCheck.sanitized
+        : synthesized?.matched
+        ? synthesized.spec
         : buildSafeFallbackVisualSpec({
             title: input.stepTitle,
             conceptName: input.conceptName,
@@ -138,7 +142,7 @@ export class XiraVisualOrchestrator {
 
     // 4. Optional Licensed Wikimedia Commons Reference Image (only when educationally beneficial)
     let referenceImage: WikimediaImageAsset | undefined;
-    if (plan.allowReferencePhoto && input.allowWikimediaRetrieval !== false) {
+    if ((plan.allowReferencePhoto || synthesized?.allowReferencePhoto) && input.allowWikimediaRetrieval !== false) {
       const found = await this.wikimediaFn(`${input.conceptName} ${input.stepTitle}`, { allowNetwork: true });
       if (found) {
         referenceImage = found;

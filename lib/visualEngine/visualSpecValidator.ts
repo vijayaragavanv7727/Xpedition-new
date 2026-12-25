@@ -12,17 +12,30 @@ import type {
   DecisionTreeSpecData,
   FlowchartSpecData,
   HierarchySpecData,
+  InteractiveChartSpecData,
+  InteractiveChartType,
   LabeledComponentSpecData,
   LayeredArchitectureSpecData,
+  MathFunctionFamily,
   MathGraphSpecData,
   NetworkDiagramSpecData,
+  Procedural3DScenePreset,
+  Procedural3DSpecData,
   ProcessDiagramSpecData,
   ProgrammaticVisualKind,
   ProgrammaticVisualSpec,
+  ScientificSimulationPreset,
+  ScientificSimulationSpecData,
   StepTransformationSpecData,
   TimelineSpecData,
+  VisualAnimationStage,
+  VisualInteractionControl,
+  VisualNumericParameter,
+  VisualOverlayPin,
+  VisualSourceAttribution,
 } from './types';
 
+/** Phase 1 core 12 SVG visual kinds (preserved for strict backward compatibility). */
 export const SUPPORTED_VISUAL_KINDS: ReadonlySet<ProgrammaticVisualKind> = new Set([
   'flowchart',
   'process_diagram',
@@ -38,7 +51,71 @@ export const SUPPORTED_VISUAL_KINDS: ReadonlySet<ProgrammaticVisualKind> = new S
   'step_transformation',
 ]);
 
-const UNSAFE_MARKUP_RE = /<\s*script\b|javascript:|on[a-z]+\s*=|<\s*iframe\b|<\s*object\b|<\s*embed\b/i;
+/** Phase 2D complete 15 visual kinds (12 core SVG + interactive_chart + scientific_simulation + procedural_3d). */
+export const SUPPORTED_VISUAL_KINDS_V2: ReadonlySet<ProgrammaticVisualKind> = new Set([
+  ...SUPPORTED_VISUAL_KINDS,
+  'interactive_chart',
+  'scientific_simulation',
+  'procedural_3d',
+]);
+
+export const ALLOWED_MATH_FAMILIES: ReadonlySet<MathFunctionFamily> = new Set([
+  'linear',
+  'quadratic',
+  'polynomial',
+  'trigonometric',
+  'exponential',
+  'logarithmic',
+  'derivative',
+  'gradient_descent',
+  'activation',
+]);
+
+export const ALLOWED_CHART_TYPES: ReadonlySet<InteractiveChartType> = new Set([
+  'bar',
+  'line',
+  'scatter_regression',
+  'probability_normal',
+  'probability_binomial',
+  'probability_poisson',
+  'confusion_matrix',
+]);
+
+export const ALLOWED_SIMULATION_PRESETS: ReadonlySet<ScientificSimulationPreset> = new Set([
+  'cs_sorting',
+  'cs_binary_search',
+  'cs_stack_queue',
+  'cs_graph_traversal',
+  'cs_neural_forward',
+  'cs_gradient_descent',
+  'physics_projectile',
+  'physics_newtons_laws',
+  'physics_kinematics',
+  'physics_wave_interference',
+  'physics_pendulum',
+  'physics_circuit_ohm',
+  'chem_atomic_bohr',
+  'chem_molecular_bonding',
+  'bio_cell_structure',
+  'bio_dna_replication',
+  'bio_photosynthesis',
+  'eng_gear_torque',
+  'eng_electrical_power',
+]);
+
+export const ALLOWED_3D_SCENE_PRESETS: ReadonlySet<Procedural3DScenePreset> = new Set([
+  'water_molecule',
+  'co2_molecule',
+  'methane_molecule',
+  'atom_bohr_3d',
+  'dna_double_helix',
+  'solar_system_orbits',
+  'gear_mechanism',
+  'plant_cell_3d',
+]);
+
+const UNSAFE_MARKUP_RE =
+  /<\s*script\b|javascript:|on[a-z]+\s*=|<\s*iframe\b|<\s*object\b|<\s*embed\b|\beval\s*\(|\bnew\s+Function\b|gl_FragColor|void\s+main\s*\(/i;
 
 function hasUnsafeString(value: unknown, depth = 0): boolean {
   if (depth > 8 || value == null) return false;
@@ -64,18 +141,140 @@ function cleanStr(val: unknown, maxLen: number, fallback = ''): string {
   return (s || fallback).slice(0, maxLen);
 }
 
+function isSafeExternalHttpsUrl(raw: unknown): boolean {
+  if (typeof raw !== 'string' || !raw.trim()) return false;
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== 'https:') return false;
+    const h = u.hostname.toLowerCase();
+    if (h === 'localhost' || h === '127.0.0.1' || h.startsWith('10.') || h.startsWith('192.168.') || h.startsWith('169.254.')) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeV2Envelope(obj: Record<string, unknown>, errors: string[], depth: number): Partial<ProgrammaticVisualSpec> {
+  const extra: Partial<ProgrammaticVisualSpec> = {};
+  if (obj.specVersion === '2.0' || obj.specVersion === '1.0') {
+    extra.specVersion = obj.specVersion;
+  }
+  if (obj.conceptIdentity && typeof obj.conceptIdentity === 'object') {
+    const ci = obj.conceptIdentity as Record<string, unknown>;
+    extra.conceptIdentity = {
+      conceptSlug: cleanStr(ci.conceptSlug, 80, 'concept'),
+      conceptName: cleanStr(ci.conceptName, 100, 'Concept'),
+      subject: cleanStr(ci.subject, 64, 'General'),
+      ...(ci.learningObjective ? { learningObjective: cleanStr(ci.learningObjective, 200) } : {}),
+    };
+  }
+  if (obj.sceneDescription) extra.sceneDescription = cleanStr(obj.sceneDescription, 280);
+  if (Array.isArray(obj.educationalLabels)) {
+    extra.educationalLabels = obj.educationalLabels.slice(0, 16).map((l) => cleanStr(l, 64)).filter(Boolean);
+  }
+  if (obj.numericParameters && typeof obj.numericParameters === 'object') {
+    const cleanParams: Record<string, VisualNumericParameter> = {};
+    const entries = Object.entries(obj.numericParameters as Record<string, any>).slice(0, 6);
+    for (const [k, p] of entries) {
+      const key = cleanStr(k, 24);
+      const min = Number(p?.min);
+      const max = Number(p?.max);
+      const step = Number(p?.step);
+      const val = Number(p?.value);
+      if (!key || !Number.isFinite(min) || !Number.isFinite(max) || !Number.isFinite(step) || !Number.isFinite(val)) {
+        errors.push(`Numeric parameter "${k}" has non-finite bounds.`);
+        continue;
+      }
+      if (min >= max || step <= 0 || Math.abs(min) > 1e5 || Math.abs(max) > 1e5) {
+        errors.push(`Numeric parameter "${k}" bounds out of safe range.`);
+        continue;
+      }
+      cleanParams[key] = {
+        label: cleanStr(p?.label, 48, key),
+        min,
+        max,
+        step,
+        value: Math.max(min, Math.min(max, val)),
+        ...(p?.unit ? { unit: cleanStr(p.unit, 16) } : {}),
+      };
+    }
+    if (Object.keys(cleanParams).length > 0) extra.numericParameters = cleanParams;
+  }
+  if (Array.isArray(obj.animationStages)) {
+    extra.animationStages = (obj.animationStages as any[]).slice(0, 12).map((st, idx): VisualAnimationStage => ({
+      id: cleanStr(st?.id, 32, `stage_${idx + 1}`),
+      label: cleanStr(st?.label, 64, `Stage ${idx + 1}`),
+      ...(st?.highlightTarget ? { highlightTarget: cleanStr(st.highlightTarget, 48) } : {}),
+      ...(st?.narrationCue ? { narrationCue: cleanStr(st.narrationCue, 180) } : {}),
+      ...(Number.isFinite(Number(st?.durationMs))
+        ? { durationMs: Math.max(600, Math.min(10000, Number(st.durationMs))) }
+        : {}),
+    }));
+  }
+  if (Array.isArray(obj.interactionControls)) {
+    extra.interactionControls = (obj.interactionControls as any[]).slice(0, 8).map((c, idx): VisualInteractionControl => ({
+      id: cleanStr(c?.id, 32, `ctrl_${idx + 1}`),
+      kind: ['slider', 'toggle', 'step', 'preset'].includes(c?.kind) ? c.kind : 'slider',
+      label: cleanStr(c?.label, 48, `Control ${idx + 1}`),
+      ...(c?.paramKey ? { paramKey: cleanStr(c.paramKey, 24) } : {}),
+    }));
+  }
+  if (Array.isArray(obj.narrationSync)) {
+    extra.narrationSync = (obj.narrationSync as any[]).slice(0, 12).map((n, idx) => ({
+      cueIndex: Math.max(0, Math.min(20, Number(n?.cueIndex) || idx)),
+      targetId: cleanStr(n?.targetId, 48, `stage_${idx + 1}`),
+      spokenFocus: cleanStr(n?.spokenFocus, 180),
+    }));
+  }
+  if (Array.isArray(obj.overlayPins)) {
+    extra.overlayPins = (obj.overlayPins as any[]).slice(0, 8).map((p, idx): VisualOverlayPin => ({
+      id: cleanStr(p?.id, 24, `pin_${idx + 1}`),
+      label: cleanStr(p?.label, 42, `Label ${idx + 1}`),
+      detail: cleanStr(p?.detail, 140),
+      xPercent: Math.max(8, Math.min(92, Number(p?.xPercent) || 20 + ((idx * 17) % 65))),
+      yPercent: Math.max(10, Math.min(90, Number(p?.yPercent) || 22 + ((idx * 19) % 60))),
+    }));
+  }
+  if (obj.sourceAttribution && typeof obj.sourceAttribution === 'object') {
+    const sa = obj.sourceAttribution as Record<string, unknown>;
+    const cleanAttr: VisualSourceAttribution = {
+      provider: cleanStr(sa.provider, 48, 'XIRA Vision'),
+      title: cleanStr(sa.title, 120, 'Educational Visual'),
+      license: cleanStr(sa.license, 64, 'CC0 / XPEDITION'),
+      ...(sa.author ? { author: cleanStr(sa.author, 80) } : {}),
+      ...(isSafeExternalHttpsUrl(sa.licenseUrl) ? { licenseUrl: String(sa.licenseUrl).trim() } : {}),
+      ...(isSafeExternalHttpsUrl(sa.sourceUrl) ? { sourceUrl: String(sa.sourceUrl).trim() } : {}),
+      ...(sa.disclaimer ? { disclaimer: cleanStr(sa.disclaimer, 180) } : {}),
+    };
+    extra.sourceAttribution = cleanAttr;
+  }
+  if (depth === 0 && obj.fallbackSpec && typeof obj.fallbackSpec === 'object') {
+    const fb = validateVisualSpecInternal(obj.fallbackSpec, 1);
+    if (fb.valid && fb.sanitized) {
+      extra.fallbackSpec = fb.sanitized;
+    }
+  }
+  return extra;
+}
+
 export function validateVisualSpec(raw: unknown): VisualValidationResult {
+  return validateVisualSpecInternal(raw, 0);
+}
+
+function validateVisualSpecInternal(raw: unknown, depth: number): VisualValidationResult {
   const errors: string[] = [];
   if (!raw || typeof raw !== 'object') {
     return { valid: false, errors: ['Visual spec must be a non-null object.'] };
   }
   if (hasUnsafeString(raw)) {
-    return { valid: false, errors: ['Visual spec contains unsafe HTML/JS/script content.'] };
+    return { valid: false, errors: ['Visual spec contains unsafe HTML/JS/script/shader content.'] };
   }
 
   const obj = raw as Record<string, unknown>;
   const kind = String(obj.kind || '') as ProgrammaticVisualKind;
-  if (!SUPPORTED_VISUAL_KINDS.has(kind)) {
+  if (!SUPPORTED_VISUAL_KINDS_V2.has(kind)) {
     errors.push(`Unsupported visual kind "${kind}".`);
     return { valid: false, errors };
   }
@@ -92,6 +291,15 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
     return { valid: false, errors };
   }
   const d = data as Record<string, any>;
+  const v2Extra = sanitizeV2Envelope(obj, errors, depth);
+  const wrap = (cleanData: any, providerId: ProgrammaticVisualSpec['providerId'] = 'programmatic_svg'): VisualValidationResult =>
+    errors.length === 0
+      ? {
+          valid: true,
+          errors: [],
+          sanitized: { ...v2Extra, kind, title, caption, altText, explanation, data: cleanData, providerId },
+        }
+      : { valid: false, errors };
 
   switch (kind) {
     case 'flowchart': {
@@ -120,7 +328,7 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
             label: e.label ? cleanStr(e.label, 36) : undefined,
           })),
         };
-        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+        return wrap(cleanData, 'programmatic_svg');
       }
       break;
     }
@@ -138,7 +346,7 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
             formula: s?.formula ? cleanStr(s.formula, 80) : undefined,
           })),
         };
-        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+        return wrap(cleanData, 'programmatic_svg');
       }
       break;
     }
@@ -156,7 +364,7 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
             parentId: n?.parentId ? cleanStr(n.parentId, 32) : null,
           })),
         };
-        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+        return wrap(cleanData, 'programmatic_svg');
       }
       break;
     }
@@ -172,7 +380,7 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
             detail: cleanStr(ev?.detail, 140, ''),
           })),
         };
-        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+        return wrap(cleanData, 'programmatic_svg');
       }
       break;
     }
@@ -190,7 +398,7 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
             right: cleanStr(r?.right, 110, '—'),
           })),
         };
-        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+        return wrap(cleanData, 'programmatic_svg');
       }
       break;
     }
@@ -231,10 +439,174 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
                 .slice(0, 5)
                 .map((a: any) => ({ x: Number(a.x), y: Number(a.y), label: cleanStr(a.label, 36) }))
             : [],
+          ...(ALLOWED_MATH_FAMILIES.has(d.functionFamily) ? { functionFamily: d.functionFamily } : {}),
+          ...(typeof d.expression === 'string' && d.expression.trim().length <= 80
+            ? { expression: cleanStr(d.expression, 80) }
+            : {}),
+          ...(d.params && typeof d.params === 'object'
+            ? {
+                params: Object.fromEntries(
+                  Object.entries(d.params)
+                    .slice(0, 6)
+                    .filter(([, val]) => Number.isFinite(Number(val)) && Math.abs(Number(val)) <= 1e4)
+                    .map(([k, val]) => [cleanStr(k, 24), Number(val)])
+                ),
+              }
+            : {}),
+          ...(typeof d.showDerivative === 'boolean' ? { showDerivative: d.showDerivative } : {}),
+          ...(typeof d.showGradientSteps === 'boolean' ? { showGradientSteps: d.showGradientSteps } : {}),
         };
-        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+        return wrap(cleanData, 'programmatic_svg');
       }
       break;
+    }
+
+    case 'interactive_chart': {
+      const chartType = String(d.chartType || '') as InteractiveChartType;
+      if (!ALLOWED_CHART_TYPES.has(chartType)) {
+        errors.push(`Unsupported interactive chartType "${chartType}".`);
+        break;
+      }
+      if (chartType === 'bar' || chartType === 'line') {
+        const cats = Array.isArray(d.categories) ? d.categories.slice(0, 12).map((c: any) => cleanStr(c, 28)) : [];
+        const vals = Array.isArray(d.values) ? d.values.slice(0, 12).map(Number) : [];
+        if (cats.length < 2 || vals.length !== cats.length || vals.some((n: number) => !Number.isFinite(n))) {
+          errors.push('Bar/line chart requires matching 2..12 categories and finite numeric values.');
+          break;
+        }
+        const cleanData: InteractiveChartSpecData = {
+          chartType,
+          xLabel: cleanStr(d.xLabel, 36, 'Category'),
+          yLabel: cleanStr(d.yLabel, 36, 'Value'),
+          categories: cats,
+          values: vals,
+          ...(d.unit ? { unit: cleanStr(d.unit, 16) } : {}),
+        };
+        return wrap(cleanData, 'programmatic_svg');
+      }
+      if (chartType === 'scatter_regression') {
+        const pts = (Array.isArray(d.points) ? d.points : [])
+          .slice(0, 40)
+          .map((p: any) => ({ x: Number(p?.x), y: Number(p?.y), ...(p?.label ? { label: cleanStr(p.label, 24) } : {}) }))
+          .filter((p: { x: number; y: number }) => Number.isFinite(p.x) && Number.isFinite(p.y));
+        if (pts.length < 3) {
+          errors.push('Scatter regression chart requires at least 3 finite (x, y) points.');
+          break;
+        }
+        return wrap(
+          {
+            chartType,
+            xLabel: cleanStr(d.xLabel, 36, 'x'),
+            yLabel: cleanStr(d.yLabel, 36, 'y'),
+            points: pts,
+          } satisfies InteractiveChartSpecData,
+          'programmatic_svg'
+        );
+      }
+      if (chartType === 'confusion_matrix') {
+        const cm = d.confusionMatrix || {};
+        const nums = [cm.tp, cm.fp, cm.fn, cm.tn].map(Number);
+        if (nums.some((n) => !Number.isFinite(n) || n < 0 || n > 1e6)) {
+          errors.push('Confusion matrix requires non-negative finite tp, fp, fn, tn counts.');
+          break;
+        }
+        return wrap(
+          {
+            chartType,
+            xLabel: cleanStr(d.xLabel, 36, 'Predicted'),
+            yLabel: cleanStr(d.yLabel, 36, 'Actual'),
+            confusionMatrix: {
+              tp: Math.round(nums[0]),
+              fp: Math.round(nums[1]),
+              fn: Math.round(nums[2]),
+              tn: Math.round(nums[3]),
+              positiveLabel: cleanStr(cm.positiveLabel, 24, 'Positive'),
+              negativeLabel: cleanStr(cm.negativeLabel, 24, 'Negative'),
+            },
+          } satisfies InteractiveChartSpecData,
+          'programmatic_svg'
+        );
+      }
+      // Probability distribution
+      const dp: Record<string, number> = {};
+      if (d.distributionParams && typeof d.distributionParams === 'object') {
+        for (const [k, val] of Object.entries(d.distributionParams).slice(0, 4)) {
+          const num = Number(val);
+          if (Number.isFinite(num) && Math.abs(num) <= 100) dp[cleanStr(k, 20)] = num;
+        }
+      }
+      return wrap(
+        {
+          chartType,
+          xLabel: cleanStr(d.xLabel, 36, 'Outcome'),
+          yLabel: cleanStr(d.yLabel, 36, 'Probability'),
+          distributionParams: dp,
+        } satisfies InteractiveChartSpecData,
+        'programmatic_svg'
+      );
+    }
+
+    case 'scientific_simulation': {
+      const preset = String(d.preset || '') as ScientificSimulationPreset;
+      if (!ALLOWED_SIMULATION_PRESETS.has(preset)) {
+        errors.push(`Unsupported scientific simulation preset "${preset}".`);
+        break;
+      }
+      const allowedDomains = ['computer_science', 'physics', 'chemistry', 'biology', 'engineering', 'artificial_intelligence'];
+      const domain = allowedDomains.includes(d.domain) ? d.domain : 'physics';
+      const initParams: Record<string, number> = {};
+      if (d.initialParams && typeof d.initialParams === 'object') {
+        for (const [k, val] of Object.entries(d.initialParams).slice(0, 6)) {
+          const num = Number(val);
+          if (!Number.isFinite(num) || Math.abs(num) > 1e5) {
+            errors.push(`Simulation parameter "${k}" is out of safe numeric bounds.`);
+          } else {
+            initParams[cleanStr(k, 24)] = num;
+          }
+        }
+      }
+      const cleanData: ScientificSimulationSpecData = {
+        preset,
+        domain,
+        summary: cleanStr(d.summary, 200, caption),
+        simplificationNote: cleanStr(d.simplificationNote, 200, 'Idealized educational model for conceptual clarity.'),
+        initialParams: initParams,
+        ...(d.units && typeof d.units === 'object'
+          ? {
+              units: Object.fromEntries(
+                Object.entries(d.units)
+                  .slice(0, 6)
+                  .map(([k, u]) => [cleanStr(k, 24), cleanStr(u, 16)])
+              ),
+            }
+          : {}),
+      };
+      return wrap(cleanData, 'interactive_simulation');
+    }
+
+    case 'procedural_3d': {
+      const scenePreset = String(d.scenePreset || '') as Procedural3DScenePreset;
+      if (!ALLOWED_3D_SCENE_PRESETS.has(scenePreset)) {
+        errors.push(`Unsupported procedural 3D scenePreset "${scenePreset}".`);
+        break;
+      }
+      const allowedDomains = ['chemistry', 'biology', 'physics', 'engineering', 'astronomy'];
+      const domain = allowedDomains.includes(d.domain) ? d.domain : 'chemistry';
+      const hotspots = (Array.isArray(d.hotspots) ? d.hotspots : [])
+        .slice(0, 8)
+        .map((h: any, idx: number) => ({
+          id: cleanStr(h?.id, 24, `hs_${idx + 1}`),
+          label: cleanStr(h?.label, 42, `Feature ${idx + 1}`),
+          detail: cleanStr(h?.detail, 140),
+        }));
+      const cleanData: Procedural3DSpecData = {
+        scenePreset,
+        domain,
+        geometrySummary: cleanStr(d.geometrySummary, 200, caption),
+        simplificationNote: cleanStr(d.simplificationNote, 200, 'Low-poly schematic educational 3D model.'),
+        hotspots: hotspots.length >= 1 ? hotspots : [{ id: 'hs_1', label: title, detail: caption }],
+      };
+      return wrap(cleanData, 'procedural_3d');
     }
 
     case 'network_diagram': {
@@ -262,7 +634,7 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
                 label: e?.label ? cleanStr(e.label, 24) : undefined,
               })),
             };
-        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+        return wrap(cleanData, 'programmatic_svg');
       }
       break;
     }
@@ -280,7 +652,7 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
             isLeaf: Boolean(n?.isLeaf),
           })),
         };
-        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+        return wrap(cleanData, 'programmatic_svg');
       }
       break;
     }
@@ -302,7 +674,7 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
           })),
           operationNote: d.operationNote ? cleanStr(d.operationNote, 120) : undefined,
         };
-        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+        return wrap(cleanData, 'programmatic_svg');
       }
       break;
     }
@@ -319,7 +691,7 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
             components: Array.isArray(l?.components) ? l.components.slice(0, 5).map((c: any) => cleanStr(c, 32)) : [],
           })),
         };
-        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+        return wrap(cleanData, 'programmatic_svg');
       }
       break;
     }
@@ -341,7 +713,7 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
             yPercent: Math.max(15, Math.min(85, Number(p?.yPercent) || 22 + ((idx * 21) % 60))),
           })),
         };
-        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+        return wrap(cleanData, 'programmatic_svg');
       }
       break;
     }
@@ -358,7 +730,7 @@ export function validateVisualSpec(raw: unknown): VisualValidationResult {
             after: cleanStr(s?.after, 64, 'Output'),
           })),
         };
-        return { valid: true, errors: [], sanitized: { kind, title, caption, altText, explanation, data: cleanData, providerId: 'programmatic_svg' } };
+        return wrap(cleanData, 'programmatic_svg');
       }
       break;
     }

@@ -1,9 +1,9 @@
 /**
- * XPEDITION Phase 1 — Programmatic Educational Visual Engine Types
+ * XPEDITION Phase 1 + Phase 2D — Dynamic Educational Visual Engine Types (VisualSpecV2)
  *
- * Structured, validated visual specifications rendered through safe React/SVG/KaTeX
- * components (zero arbitrary AI-generated HTML/JS execution) plus an extensible
- * VisualProviderInterface prepared for Phase 2 media/reference providers.
+ * Strongly typed, backward-compatible visual specifications rendered strictly through
+ * predefined safe React/SVG/Canvas/Three.js components (zero arbitrary AI-generated
+ * HTML, JavaScript, or shader execution).
  */
 
 export type ProgrammaticVisualKind =
@@ -18,7 +18,10 @@ export type ProgrammaticVisualKind =
   | 'data_structure'
   | 'layered_architecture'
   | 'labeled_component'
-  | 'step_transformation';
+  | 'step_transformation'
+  | 'interactive_chart'
+  | 'scientific_simulation'
+  | 'procedural_3d';
 
 export interface VisualNode {
   id: string;
@@ -86,6 +89,17 @@ export interface ComparisonSpecData {
   rows: ComparisonRow[];
 }
 
+export type MathFunctionFamily =
+  | 'linear'
+  | 'quadratic'
+  | 'polynomial'
+  | 'trigonometric'
+  | 'exponential'
+  | 'logarithmic'
+  | 'derivative'
+  | 'gradient_descent'
+  | 'activation';
+
 export interface MathGraphSeries {
   label: string;
   points: Array<{ x: number; y: number }>;
@@ -100,6 +114,96 @@ export interface MathGraphSpecData {
   yRange: [number, number];
   series: MathGraphSeries[];
   annotations?: Array<{ x: number; y: number; label: string }>;
+  /** Phase 2D deterministic interactive plotting extensions (100% optional for v1 compat). */
+  functionFamily?: MathFunctionFamily;
+  expression?: string;
+  params?: Record<string, number>;
+  showDerivative?: boolean;
+  showGradientSteps?: boolean;
+}
+
+export type InteractiveChartType =
+  | 'bar'
+  | 'line'
+  | 'scatter_regression'
+  | 'probability_normal'
+  | 'probability_binomial'
+  | 'probability_poisson'
+  | 'confusion_matrix';
+
+export interface InteractiveChartSpecData {
+  chartType: InteractiveChartType;
+  xLabel: string;
+  yLabel: string;
+  categories?: string[];
+  values?: number[];
+  points?: Array<{ x: number; y: number; label?: string }>;
+  /** Distribution parameters (e.g., mean, stdDev, n, p, lambda) */
+  distributionParams?: Record<string, number>;
+  /** Confusion matrix [TP, FP, FN, TN] */
+  confusionMatrix?: {
+    tp: number;
+    fp: number;
+    fn: number;
+    tn: number;
+    positiveLabel?: string;
+    negativeLabel?: string;
+  };
+  unit?: string;
+}
+
+export type ScientificSimulationPreset =
+  // Computer Science & AI
+  | 'cs_sorting'
+  | 'cs_binary_search'
+  | 'cs_stack_queue'
+  | 'cs_graph_traversal'
+  | 'cs_neural_forward'
+  | 'cs_gradient_descent'
+  // Physics
+  | 'physics_projectile'
+  | 'physics_newtons_laws'
+  | 'physics_kinematics'
+  | 'physics_wave_interference'
+  | 'physics_pendulum'
+  | 'physics_circuit_ohm'
+  // Chemistry
+  | 'chem_atomic_bohr'
+  | 'chem_molecular_bonding'
+  // Biology
+  | 'bio_cell_structure'
+  | 'bio_dna_replication'
+  | 'bio_photosynthesis'
+  // Engineering
+  | 'eng_gear_torque'
+  | 'eng_electrical_power';
+
+export interface ScientificSimulationSpecData {
+  preset: ScientificSimulationPreset;
+  domain: 'computer_science' | 'physics' | 'chemistry' | 'biology' | 'engineering' | 'artificial_intelligence';
+  summary: string;
+  simplificationNote: string;
+  initialParams: Record<string, number>;
+  units?: Record<string, string>;
+}
+
+export type Procedural3DScenePreset =
+  | 'water_molecule'
+  | 'co2_molecule'
+  | 'methane_molecule'
+  | 'atom_bohr_3d'
+  | 'dna_double_helix'
+  | 'solar_system_orbits'
+  | 'gear_mechanism'
+  | 'plant_cell_3d';
+
+export interface Procedural3DSpecData {
+  scenePreset: Procedural3DScenePreset;
+  domain: 'chemistry' | 'biology' | 'physics' | 'engineering' | 'astronomy';
+  geometrySummary: string;
+  simplificationNote: string;
+  hotspots: Array<{ id: string; label: string; detail: string }>;
+  initialParams?: Record<string, number>;
 }
 
 export interface NetworkLayer {
@@ -178,26 +282,100 @@ export type ProgrammaticVisualData =
   | DataStructureSpecData
   | LayeredArchitectureSpecData
   | LabeledComponentSpecData
-  | StepTransformationSpecData;
+  | StepTransformationSpecData
+  | InteractiveChartSpecData
+  | ScientificSimulationSpecData
+  | Procedural3DSpecData;
 
+export interface VisualNumericParameter {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  unit?: string;
+}
+
+export interface VisualAnimationStage {
+  id: string;
+  label: string;
+  highlightTarget?: string;
+  narrationCue?: string;
+  durationMs?: number;
+}
+
+export interface VisualInteractionControl {
+  id: string;
+  kind: 'slider' | 'toggle' | 'step' | 'preset';
+  label: string;
+  paramKey?: string;
+}
+
+export interface VisualOverlayPin {
+  id: string;
+  label: string;
+  detail: string;
+  xPercent: number;
+  yPercent: number;
+}
+
+export interface VisualSourceAttribution {
+  provider: string;
+  title: string;
+  author?: string;
+  license: string;
+  licenseUrl?: string;
+  sourceUrl?: string;
+  disclaimer?: string;
+}
+
+/**
+ * Backward-compatible VisualSpecV2 contract.
+ * Every v1 ProgrammaticVisualSpec remains 100% valid; Phase 2D adds optional
+ * concept metadata, numeric slider definitions, animation stages, narration sync,
+ * Wikimedia overlay pins, source attribution, and deterministic fallback spec.
+ */
 export interface ProgrammaticVisualSpec {
+  specVersion?: '1.0' | '2.0';
   kind: ProgrammaticVisualKind;
   title: string;
   caption: string;
   altText: string;
   explanation: string;
   data: ProgrammaticVisualData;
-  providerId?: 'programmatic_svg' | 'wikimedia_commons' | 'comfyui_optional';
+  providerId?:
+    | 'programmatic_svg'
+    | 'interactive_simulation'
+    | 'procedural_3d'
+    | 'wikimedia_commons'
+    | 'comfyui_optional';
+  conceptIdentity?: {
+    conceptSlug: string;
+    conceptName: string;
+    subject: string;
+    learningObjective?: string;
+  };
+  sceneDescription?: string;
+  educationalLabels?: string[];
+  numericParameters?: Record<string, VisualNumericParameter>;
+  animationStages?: VisualAnimationStage[];
+  interactionControls?: VisualInteractionControl[];
+  narrationSync?: Array<{ cueIndex: number; targetId: string; spokenFocus: string }>;
+  overlayPins?: VisualOverlayPin[];
+  sourceAttribution?: VisualSourceAttribution;
+  fallbackSpec?: ProgrammaticVisualSpec;
 }
 
+export type VisualSpecV2 = ProgrammaticVisualSpec & {
+  specVersion: '2.0';
+};
+
 /**
- * Extensible Visual Provider Interface (Phase 2 ready).
- * Phase 1 registers only the zero-cost programmatic provider; Phase 2 can
- * plug in Wikimedia Commons OER media or optional local ComfyUI cleanly.
+ * Extensible Visual Provider Interface.
  */
 export interface VisualProviderCapability {
   id: string;
-  tier: 'programmatic' | 'reference_media' | 'optional_local_gen';
+  tier: 'programmatic' | 'simulation' | 'procedural_3d' | 'reference_media' | 'optional_local_gen';
   costModel: 'free_local_client' | 'free_open_api' | 'local_hardware';
   supportsKind(kind: ProgrammaticVisualKind): boolean;
   isAvailable(): boolean;
