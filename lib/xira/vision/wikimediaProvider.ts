@@ -34,6 +34,19 @@ const REJECTED_LICENSE_PATTERNS = [
   /all\s+rights\s+reserved/i,
 ];
 
+const REJECTED_CONTENT_PATTERNS = [
+  /shutterstock|getty\s*images|dreamstime|istockphoto|alamy|watermark/i,
+  /video\s*game\s*screenshot|fan\s*art|clash\s+of\s+clans|minecraft\s+screenshot/i,
+];
+
+const WIKIMEDIA_CACHE = new Map<string, { asset: WikimediaImageAsset | null; expiresAt: number }>();
+const WIKIMEDIA_CACHE_TTL_MS = 10 * 60 * 1000;
+const WIKIMEDIA_CACHE_MAX = 100;
+
+export function clearWikimediaCache(): void {
+  WIKIMEDIA_CACHE.clear();
+}
+
 export function isAllowedWikimediaUrl(rawUrl: string, kind: 'api' | 'media'): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -102,6 +115,7 @@ export function validateWikimediaCandidate(rawPage: any, queryTokens: string[]):
   const title = stripHtmlTags(String(rawPage.title || '').replace(/^File:/i, '')).slice(0, 140);
   const description = stripHtmlTags(ext.ImageDescription?.value || '').toLowerCase();
   const haystack = `${title.toLowerCase()} ${description}`;
+  if (REJECTED_CONTENT_PATTERNS.some((re) => re.test(haystack))) return null;
 
   // Require real topical relevance so unrelated stock photos are never attached
   const matchedTokens = queryTokens.filter((t) => t.length >= 3 && haystack.includes(t));
@@ -131,11 +145,19 @@ export function validateWikimediaCandidate(rawPage: any, queryTokens: string[]):
 
 export async function searchWikimediaEducationalImage(
   query: string,
-  options?: { allowNetwork?: boolean; fetchImpl?: typeof fetch; timeoutMs?: number }
+  options?: { allowNetwork?: boolean; fetchImpl?: typeof fetch; timeoutMs?: number; bypassCache?: boolean }
 ): Promise<WikimediaImageAsset | null> {
   if (options?.allowNetwork === false) return null;
   const cleanQuery = query.replace(/[^a-zA-Z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (cleanQuery.length < 3) return null;
+
+  const cacheKey = cleanQuery.toLowerCase();
+  if (!options?.bypassCache && !options?.fetchImpl) {
+    const cached = WIKIMEDIA_CACHE.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      return cached.asset;
+    }
+  }
 
   const queryTokens = cleanQuery
     .toLowerCase()
@@ -180,7 +202,15 @@ export async function searchWikimediaEducationalImage(
       if (validated) candidates.push(validated);
     }
     candidates.sort((a, b) => b.relevanceScore - a.relevanceScore);
-    return candidates[0] || null;
+    const chosen = candidates[0] || null;
+    if (!options?.fetchImpl) {
+      WIKIMEDIA_CACHE.set(cacheKey, { asset: chosen, expiresAt: Date.now() + WIKIMEDIA_CACHE_TTL_MS });
+      if (WIKIMEDIA_CACHE.size > WIKIMEDIA_CACHE_MAX) {
+        const oldest = WIKIMEDIA_CACHE.keys().next().value;
+        if (oldest) WIKIMEDIA_CACHE.delete(oldest);
+      }
+    }
+    return chosen;
   } catch {
     return null;
   } finally {

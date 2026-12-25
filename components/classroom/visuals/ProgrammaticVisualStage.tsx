@@ -16,17 +16,23 @@ import type {
   DecisionTreeSpecData,
   FlowchartSpecData,
   HierarchySpecData,
+  InteractiveChartSpecData,
   LabeledComponentSpecData,
   LayeredArchitectureSpecData,
   MathGraphSpecData,
   NetworkDiagramSpecData,
+  Procedural3DSpecData,
   ProcessDiagramSpecData,
   ProgrammaticVisualSpec,
+  ScientificSimulationSpecData,
   StepTransformationSpecData,
   TimelineSpecData,
 } from '@/lib/visualEngine/types';
 import { buildSafeFallbackVisualSpec, validateVisualSpec } from '@/lib/visualEngine/visualSpecValidator';
 import { KaTeXRenderer } from '@/components/learning-objects/KaTeXRenderer';
+import { InteractiveChartView, InteractiveMathGraphView } from './InteractiveMathChartView';
+import { ScientificSimulationView } from './ScientificSimulationView';
+import { Procedural3DStage } from './Procedural3DStage';
 
 const ACCENT_HEX: Record<string, { stroke: string; fill: string; text: string }> = {
   cyan: { stroke: '#38BDF8', fill: 'rgba(56,189,248,0.14)', text: '#BAE6FD' },
@@ -50,6 +56,9 @@ const KIND_LABELS: Record<string, string> = {
   layered_architecture: 'Layered Architecture',
   labeled_component: 'Component Diagram',
   step_transformation: 'Step Transformation',
+  interactive_chart: 'Interactive Chart',
+  scientific_simulation: 'Interactive Simulation',
+  procedural_3d: 'Procedural 3D Model',
 };
 
 function FlowchartView({ data }: { data: FlowchartSpecData }) {
@@ -624,10 +633,15 @@ export interface ProgrammaticVisualStageProps {
   conceptName?: string;
   className?: string;
   referenceImage?: WikimediaImageAsset;
+  /** Optional Buddy narration cue index to synchronize highlighted SVG stages. */
+  activeNarrationCueIndex?: number;
   onFocusLabelChange?: (label: string) => void;
 }
 
 function extractSpotlightLabels(spec: ProgrammaticVisualSpec): string[] {
+  if (spec.animationStages && spec.animationStages.length > 0) {
+    return spec.animationStages.map((s) => s.label);
+  }
   switch (spec.kind) {
     case 'flowchart':
       return (spec.data as FlowchartSpecData).nodes.map((n) => n.label);
@@ -655,6 +669,10 @@ function extractSpotlightLabels(spec: ProgrammaticVisualSpec): string[] {
       return (spec.data as LabeledComponentSpecData).parts.map((p) => `${p.name} — ${p.role}`);
     case 'step_transformation':
       return (spec.data as StepTransformationSpecData).stages.map((s) => `${s.label}: ${s.operation}`);
+    case 'interactive_chart':
+    case 'scientific_simulation':
+    case 'procedural_3d':
+      return spec.educationalLabels || [];
     default:
       return [];
   }
@@ -665,11 +683,16 @@ export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = (
   conceptName = 'Concept',
   className = '',
   referenceImage,
+  activeNarrationCueIndex,
   onFocusLabelChange,
 }) => {
   const safeSpec = useMemo(() => {
     const check = validateVisualSpec(spec);
     if (check.valid && check.sanitized) return check.sanitized;
+    if (spec?.fallbackSpec) {
+      const fbCheck = validateVisualSpec(spec.fallbackSpec);
+      if (fbCheck.valid && fbCheck.sanitized) return fbCheck.sanitized;
+    }
     return buildSafeFallbackVisualSpec({
       title: spec?.title || conceptName,
       conceptName,
@@ -683,12 +706,22 @@ export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = (
   const [isPlaying, setIsPlaying] = useState(false);
   const [viewMode, setViewMode] = useState<'diagram' | 'reference'>('diagram');
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [refImgFailed, setRefImgFailed] = useState(false);
+  const [activePinId, setActivePinId] = useState<string | null>(null);
 
   useEffect(() => {
     setSpotlightIndex(0);
     setViewMode('diagram');
     setIsPlaying(false);
-  }, [safeSpec.title, safeSpec.kind]);
+    setRefImgFailed(false);
+    setActivePinId(safeSpec.overlayPins?.[0]?.id ?? null);
+  }, [safeSpec.title, safeSpec.kind, safeSpec.overlayPins]);
+
+  useEffect(() => {
+    if (typeof activeNarrationCueIndex === 'number' && spotlightItems.length > 0) {
+      setSpotlightIndex(Math.max(0, Math.min(activeNarrationCueIndex, spotlightItems.length - 1)));
+    }
+  }, [activeNarrationCueIndex, spotlightItems.length]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -758,17 +791,56 @@ export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = (
         </div>
       </div>
 
-      {viewMode === 'reference' && referenceImage ? (
-        <div className="space-y-2.5">
-          <div className="overflow-hidden rounded-xl border border-white/10 bg-black/40">
+      {viewMode === 'reference' && referenceImage && !refImgFailed ? (
+        <div className="space-y-2.5" data-testid="wikimedia-reference-view">
+          <div className="relative overflow-hidden rounded-xl border border-white/10 bg-black/40">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={referenceImage.thumbUrl}
               alt={safeSpec.altText || referenceImage.title}
               className="mx-auto max-h-[250px] w-auto object-contain"
               loading="lazy"
+              onError={() => {
+                setRefImgFailed(true);
+                setViewMode('diagram');
+              }}
             />
+            {safeSpec.overlayPins && safeSpec.overlayPins.length > 0 && (
+              <div className="pointer-events-none absolute inset-0" aria-label="Educational callout pins">
+                {safeSpec.overlayPins.map((pin, idx) => {
+                  const isActive = pin.id === activePinId;
+                  return (
+                    <button
+                      key={pin.id}
+                      type="button"
+                      onClick={() => setActivePinId(pin.id)}
+                      style={{ left: `${pin.xPercent}%`, top: `${pin.yPercent}%` }}
+                      className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-bold shadow-lg cursor-pointer ${
+                        isActive
+                          ? 'border-cyan-300 bg-cyan-500 text-[#020617]'
+                          : 'border-cyan-300/60 bg-[#020714]/85 text-cyan-100'
+                      }`}
+                    >
+                      <span>{idx + 1}</span>
+                      <span className="max-w-[90px] truncate">{pin.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
+          {safeSpec.overlayPins && activePinId && (
+            <div className="rounded-lg border border-cyan-400/25 bg-[#07122B] px-3 py-1.5 text-[10.5px] text-slate-200">
+              {(() => {
+                const p = safeSpec.overlayPins.find((x) => x.id === activePinId);
+                return p ? (
+                  <>
+                    <strong className="text-cyan-200">{p.label}:</strong> {p.detail}
+                  </>
+                ) : null;
+              })()}
+            </div>
+          )}
           <div className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-[10px] leading-relaxed text-slate-300">
             <div className="font-semibold text-cyan-200">{referenceImage.attributionText}</div>
             <div className="mt-0.5 flex flex-wrap items-center gap-3 text-[9.5px] text-slate-400">
@@ -799,7 +871,32 @@ export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = (
           {safeSpec.kind === 'hierarchy' && <HierarchyView data={safeSpec.data as HierarchySpecData} />}
           {safeSpec.kind === 'timeline' && <TimelineView data={safeSpec.data as TimelineSpecData} />}
           {safeSpec.kind === 'comparison' && <ComparisonView data={safeSpec.data as ComparisonSpecData} />}
-          {safeSpec.kind === 'math_graph' && <MathGraphView data={safeSpec.data as MathGraphSpecData} />}
+          {safeSpec.kind === 'math_graph' && (
+            <InteractiveMathGraphView
+              data={safeSpec.data as MathGraphSpecData}
+              numericParameters={safeSpec.numericParameters}
+              activeHighlightLabel={activeSpotlight}
+            />
+          )}
+          {safeSpec.kind === 'interactive_chart' && (
+            <InteractiveChartView
+              data={safeSpec.data as InteractiveChartSpecData}
+              numericParameters={safeSpec.numericParameters}
+            />
+          )}
+          {safeSpec.kind === 'scientific_simulation' && (
+            <ScientificSimulationView
+              data={safeSpec.data as ScientificSimulationSpecData}
+              numericParameters={safeSpec.numericParameters}
+              reducedMotion={reducedMotion}
+            />
+          )}
+          {safeSpec.kind === 'procedural_3d' && (
+            <Procedural3DStage
+              data={safeSpec.data as Procedural3DSpecData}
+              reducedMotion={reducedMotion}
+            />
+          )}
           {safeSpec.kind === 'network_diagram' && <NetworkDiagramView data={safeSpec.data as NetworkDiagramSpecData} />}
           {safeSpec.kind === 'decision_tree' && <DecisionTreeView data={safeSpec.data as DecisionTreeSpecData} />}
           {safeSpec.kind === 'data_structure' && <DataStructureView data={safeSpec.data as DataStructureSpecData} />}

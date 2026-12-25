@@ -17,6 +17,7 @@ import { resolveClassLesson } from '../concepts/lessonResolver';
 import { defaultAiOrchestrator, type AiOrchestrator } from '../ai/orchestrator';
 import { UNTRUSTED_INPUT_SECURITY_RULE, wrapUntrustedInput } from '../security/piiScrubber';
 import type { ProgrammaticVisualKind } from '../visualEngine/types';
+import { synthesizeVisualSpecV2 } from '../xira/vision/visualSpecSynthesizer';
 import {
   understandConceptQuery,
   type AcademicDifficulty,
@@ -448,10 +449,43 @@ export class UniversalLessonPipeline {
         };
       }
 
+      // Phase 2D deterministic visual enrichment (zero extra AI calls; never blocks lesson load)
+      const enrichedSteps = validation.lesson.steps.map((st) => {
+        try {
+          const synth = synthesizeVisualSpecV2({
+            conceptSlug: validation.lesson!.conceptSlug,
+            conceptName: validation.lesson!.conceptName,
+            subject: validation.lesson!.subject,
+            stepId: st.id,
+            stepNumber: st.stepNumber,
+            stepTitle: st.title,
+            learningObjective: st.learningObjective,
+            conciseTheory: st.conciseTheory,
+            keyIdea: st.keyIdea,
+          });
+          if (
+            synth.matched &&
+            (synth.tier === 'deterministic_math_chart' ||
+              synth.tier === 'interactive_simulation' ||
+              synth.tier === 'procedural_3d')
+          ) {
+            return { ...st, visualSpec: synth.spec };
+          }
+          return st;
+        } catch {
+          return st;
+        }
+      });
+
+      const enrichedLesson: UniversalLessonV1 = {
+        ...validation.lesson,
+        steps: enrichedSteps,
+      };
+
       // Stage 4: Durable Persistence into Shared Cache
       const versionId = await this.repository.saveGeneratedLesson({
         cacheKey,
-        lesson: validation.lesson,
+        lesson: enrichedLesson,
         aliases: [understanding.rawQuery, understanding.canonicalName, blueprint.canonicalName],
         language,
         complexityScore: understanding.complexityScore,
@@ -464,9 +498,9 @@ export class UniversalLessonPipeline {
       });
 
       const finalLesson: UniversalLessonV1 = {
-        ...validation.lesson,
+        ...enrichedLesson,
         generationMeta: {
-          ...validation.lesson.generationMeta,
+          ...enrichedLesson.generationMeta,
           lessonVersionId: versionId,
           cached: false,
         },
