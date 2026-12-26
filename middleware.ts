@@ -2,6 +2,18 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { currentAuthMode } from '@/lib/auth/authMode';
 import { isProtectedPath } from '@/lib/auth/routeProtection';
+import { sanitizeNextPath } from '@/lib/auth/redirectSafety';
+
+/**
+ * Copies all mutated cookies from the Supabase middleware response onto a
+ * redirect response while preserving full cookie attributes (httpOnly, secure,
+ * sameSite, path, maxAge, expires).
+ */
+function copyCookiesWithOptions(source: NextResponse, target: NextResponse): void {
+  source.cookies.getAll().forEach((cookie) => {
+    target.cookies.set(cookie);
+  });
+}
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -95,8 +107,23 @@ export async function middleware(request: NextRequest) {
   //    Home; everyone else lands directly on the current sign-in / sign-up screen.
   if (pathname === '/') {
     const redirectResp = NextResponse.redirect(new URL(user ? '/home' : '/login', request.url));
-    response.cookies.getAll().forEach((c) => redirectResp.cookies.set(c.name, c.value));
+    copyCookiesWithOptions(response, redirectResp);
     return redirectResp;
+  }
+
+  // 7b. Returning authenticated user visiting /login: automatically restore
+  //     session destination unless explicitly switching accounts, handling an
+  //     error, or completing a password-recovery link.
+  if (pathname === '/login' && user) {
+    const switchAccount = request.nextUrl.searchParams.get('switch') === '1';
+    const hasError = Boolean(request.nextUrl.searchParams.get('error'));
+    const isRecovery = request.nextUrl.searchParams.get('mode') === 'recovery';
+    if (!switchAccount && !hasError && !isRecovery) {
+      const safeNext = sanitizeNextPath(request.nextUrl.searchParams.get('next'), '/home');
+      const redirectResp = NextResponse.redirect(new URL(safeNext, request.url));
+      copyCookiesWithOptions(response, redirectResp);
+      return redirectResp;
+    }
   }
 
   // 8. Protected route check
@@ -104,10 +131,15 @@ export async function middleware(request: NextRequest) {
 
   if (isProtectedRoute && !user) {
     const url = request.nextUrl.clone();
+    const safeNext = sanitizeNextPath(
+      `${pathname}${request.nextUrl.search}`,
+      '/home'
+    );
     url.pathname = '/login';
-    url.searchParams.set('next', pathname);
+    url.search = '';
+    url.searchParams.set('next', safeNext);
     const redirectResp = NextResponse.redirect(url);
-    response.cookies.getAll().forEach((c) => redirectResp.cookies.set(c.name, c.value));
+    copyCookiesWithOptions(response, redirectResp);
     return redirectResp;
   }
 

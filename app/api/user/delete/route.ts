@@ -2,12 +2,17 @@ import '@/lib/supabase/serverDb';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { requireServerAuth } from '@/lib/auth/serverAuth';
+import { currentAuthMode } from '@/lib/auth/authMode';
+import { isSessionFreshForSensitiveAction } from '@/lib/auth/sessionManager';
 import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
 import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
 import { defaultSupabasePersistence } from '@/lib/persistence';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/** Maximum session age (15 minutes) allowed for permanent account-data deletion. */
+const DELETE_REAUTH_MAX_AGE_SECONDS = 900;
 
 /**
  * POST /api/user/delete
@@ -16,6 +21,7 @@ export const dynamic = 'force-dynamic';
  * Security Requirements:
  * - Authenticated session is authoritative.
  * - Arbitrary userId in payload is ignored (no IDOR).
+ * - Recent authentication (<= 15 min) required in Supabase mode (reauthentication guard).
  * - Explicit confirmation required: { confirm: 'DELETE_MY_ACCOUNT_AND_DATA' }.
  * - Signs out active session.
  */
@@ -32,6 +38,23 @@ export async function POST(request: Request) {
     }
 
     const userId = user.id;
+
+    // 2. Require recent authentication in cloud Supabase mode before destructive deletion
+    if (currentAuthMode() === 'supabase') {
+      const fresh = isSessionFreshForSensitiveAction(
+        user.last_sign_in_at,
+        DELETE_REAUTH_MAX_AGE_SECONDS
+      );
+      if (!fresh) {
+        return NextResponse.json(
+          {
+            error: 'Recent sign-in required before deleting your account data. Please sign in again and retry.',
+            code: 'REAUTH_REQUIRED',
+          },
+          { status: 403 }
+        );
+      }
+    }
 
     // 3. Verify explicit user confirmation with bounded payload size
     const parsedBody = await readJsonBodyWithLimit(request, 4 * 1024);

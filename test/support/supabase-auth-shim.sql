@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS auth.users (
   id UUID PRIMARY KEY,
   email TEXT,
   raw_user_meta_data JSONB DEFAULT '{}'::JSONB,
+  raw_app_meta_data JSONB DEFAULT '{}'::JSONB,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

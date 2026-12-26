@@ -56,7 +56,7 @@ export default function PrivacyPolicyPage() {
             </p>
             <ul className="list-disc list-inside space-y-2 pl-2 text-xs text-slate-300">
               <li>
-                <strong className="text-white">Account Information:</strong> If you sign up, we store your email address, display name, and chosen educational goals via secure Supabase authentication.
+                <strong className="text-white">Account Information (XPEDITION ID):</strong> When you sign in with email or Google OAuth, we receive only minimum identity fields (<code className="text-cyan-300">openid</code>, <code className="text-cyan-300">email</code>, <code className="text-cyan-300">profile</code> — email address, display name, and profile avatar URL) via Supabase Authentication. We never request access to your Gmail, Google Drive, Contacts, or Calendar. Your canonical XPEDITION ID unifies your learning record across XPEDITION web, XIRA AI, XPEDITION World, and future authorized mobile/desktop editions.
               </li>
               <li>
                 <strong className="text-white">Learning Evidence & Attempts:</strong> Question responses, trial correctness, problem-solving latency, and self-reported confidence ratings.

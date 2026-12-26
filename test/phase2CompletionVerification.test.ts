@@ -50,7 +50,12 @@ async function run() {
   // 1. Phase 2A Auth & OAuth Security Audit
   await test('1. Auth callback blocks open redirects; signout clears sb-* cookies; middleware fails closed', () => {
     const callbackSrc = fs.readFileSync(path.join(root, 'app/auth/callback/route.ts'), 'utf8');
-    assert.ok(callbackSrc.includes("rawNext.startsWith('/') && !rawNext.startsWith('//')"), 'Callback validates safe relative next path');
+    const redirectSafetySrc = fs.readFileSync(path.join(root, 'lib/auth/redirectSafety.ts'), 'utf8');
+    assert.ok(
+      callbackSrc.includes('sanitizeNextPath(') &&
+        redirectSafetySrc.includes("!trimmed.startsWith('/') || trimmed.startsWith('//')"),
+      'Callback validates safe relative next path via sanitizeNextPath'
+    );
     assert.ok(callbackSrc.includes('exchangeCodeForSession(code)'), 'Callback exchanges OAuth PKCE code');
 
     const signoutSrc = fs.readFileSync(path.join(root, 'app/auth/signout/route.ts'), 'utf8');

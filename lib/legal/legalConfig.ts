@@ -8,7 +8,9 @@
 export interface LegalConfig {
   productName: string;
   legalEntityPlaceholder: string;
+  legalEntityVerified: boolean;
   supportEmail: string;
+  supportEmailVerified: boolean;
   policyVersion: string;
   effectiveDate: string;
   lastUpdated: string;
@@ -24,11 +26,14 @@ export interface LegalConfig {
 
 export const LEGAL_CONFIG: LegalConfig = {
   productName: 'Xpedition',
-  legalEntityPlaceholder: 'Xpedition Learning Systems',
+  // Owner action required before public production release: replace placeholder with verified operator entity & support inbox.
+  legalEntityPlaceholder: 'Xpedition Learning Systems (Owner Legal Entity Pending Verification)',
+  legalEntityVerified: false,
   supportEmail: 'support@xpeditionedu.com',
-  policyVersion: '1.0.0',
-  effectiveDate: 'September 2026',
-  lastUpdated: 'September 17, 2026',
+  supportEmailVerified: false,
+  policyVersion: '1.1.0',
+  effectiveDate: 'December 2026',
+  lastUpdated: 'December 27, 2026',
   trustRoutes: {
     privacy: '/privacy',
     terms: '/terms',

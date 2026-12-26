@@ -7,15 +7,26 @@ import { currentAuthMode } from '@/lib/auth/authMode';
 import { getStoreData, saveStoreData, setActiveStoreUser, clearStoreData } from '@/lib/store';
 import { persistenceManager } from '@/lib/persistence';
 import { getNextStep } from '@/lib/onboarding';
+import { resolveBrowserAuthOrigin, sanitizeNextPath } from '@/lib/auth/redirectSafety';
+import { attemptGoogleGisIdToken, getConfiguredGoogleClientId } from '@/lib/auth/googleIdentity';
+import { retryTransientAuthCall } from '@/lib/auth/sessionManager';
+import { extractUserDisplayName } from '@/lib/auth/xpeditionIdentity';
 import { Eye, EyeOff, Mail, AlertCircle, ArrowRight, LogOut, CheckCircle2 } from 'lucide-react';
 
 interface AuthCardProps {
-  initialMode?: 'signin' | 'signup';
+  initialMode?: 'signin' | 'signup' | 'recovery';
   initialError?: string | null;
+  nextPath?: string | null;
 }
 
-export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', initialError = null }) => {
+export const AuthCard: React.FC<AuthCardProps> = ({
+  initialMode = 'signin',
+  initialError = null,
+  nextPath = null,
+}) => {
+  const safeNext = nextPath ? sanitizeNextPath(nextPath, '/home') : null;
   const [isSignUp, setIsSignUp] = useState<boolean>(initialMode === 'signup');
+  const [isRecoveryMode, setIsRecoveryMode] = useState<boolean>(initialMode === 'recovery');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
@@ -23,6 +34,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState<boolean>(false);
   const [isAppleLoading, setIsAppleLoading] = useState<boolean>(false);
+  const [isResettingPassword, setIsResettingPassword] = useState<boolean>(false);
   const [submitSuccess, setSubmitSuccess] = useState<boolean>(false);
   const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
   const [resetSent, setResetSent] = useState<boolean>(false);
@@ -35,22 +47,31 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
   const emailInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
-  // Check if returning user is already authenticated without forced redirect
+  // Check if returning user is already authenticated using verified getUser()
   useEffect(() => {
+    if (isRecoveryMode) return;
+    let active = true;
     const checkExistingSession = async () => {
       if (!isSupabaseConfigured || !supabase) return;
       try {
-        const { data } = await supabase.auth.getSession();
-        if (data?.session?.user) {
-          const userId = data.session.user.id;
-          setActiveStoreUser(userId);
-          persistenceManager.setActiveUserId(userId);
-          const store = await persistenceManager.loadUserStore(userId);
-          saveStoreData(store, userId);
-          const next = getNextStep(store);
-          const targetUrl = next === 'goal' ? '/onboarding' : next === 'calibrate' ? '/calibrate' : '/home';
+        const { data, error } = await supabase.auth.getUser();
+        if (!active || error || !data?.user) return;
+        const userId = data.user.id;
+        setActiveStoreUser(userId);
+        persistenceManager.setActiveUserId(userId);
+        const store = await persistenceManager.loadUserStore(userId);
+        saveStoreData(store, userId);
+        const onboardingStep = getNextStep(store);
+        const defaultTarget =
+          onboardingStep === 'goal'
+            ? '/onboarding'
+            : onboardingStep === 'calibrate'
+              ? '/calibrate'
+              : '/home';
+        const targetUrl = safeNext && safeNext !== '/home' ? safeNext : defaultTarget;
+        if (active) {
           setExistingSession({
-            email: data.session.user.email || 'Authenticated User',
+            email: data.user.email || 'Authenticated User',
             targetUrl,
           });
         }
@@ -60,7 +81,10 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
     };
 
     checkExistingSession();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [isRecoveryMode, safeNext]);
 
   const handleSignOutExisting = async () => {
     if (isSupabaseConfigured && supabase) {
@@ -116,38 +140,39 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
     }, 120);
   };
 
-  // Map raw Supabase auth error codes to concise, human readable messages
+  // Map raw Supabase auth error codes to concise, anti-enumeration messages
   const mapSupabaseError = (error: any): string => {
     if (!error) return 'An unexpected authentication error occurred.';
-
-    console.error('Supabase Auth Error Details:', {
-      message: error.message,
-      status: error.status,
-      code: error.code,
-      name: error.name,
-      error,
-    });
 
     const code = error.code || '';
     const msg = (error.message || '').toLowerCase();
 
-    if (code === 'invalid_credentials' || msg.includes('invalid login credentials') || msg.includes('invalid email or password')) {
+    if (
+      code === 'invalid_credentials' ||
+      code === 'user_not_found' ||
+      msg.includes('invalid login credentials') ||
+      msg.includes('invalid email or password') ||
+      msg.includes('user not found')
+    ) {
       return 'Invalid email or password.';
     }
     if (code === 'email_not_confirmed' || msg.includes('email not confirmed')) {
       return 'Please check your inbox to confirm your email before signing in.';
     }
     if (code === 'user_already_exists' || msg.includes('user already registered') || msg.includes('already registered')) {
-      return 'An account with this email already exists. Please sign in.';
-    }
-    if (code === 'user_not_found' || msg.includes('user not found')) {
-      return 'No account with that email. Please sign up below.';
+      return 'Unable to complete registration with those details. Please sign in or reset your password.';
     }
     if (code === 'anonymous_provider_disabled' || msg.includes('anonymous sign-ins are disabled')) {
       return 'Anonymous sign-in is disabled.';
     }
-    if (code === 'over_email_send_rate_limit' || msg.includes('rate limit exceeded')) {
-      return 'Too many attempts. Please try again shortly.';
+    if (
+      code === 'over_email_send_rate_limit' ||
+      code === 'over_request_rate_limit' ||
+      error.status === 429 ||
+      msg.includes('rate limit') ||
+      msg.includes('too many requests')
+    ) {
+      return 'Too many attempts. Please wait a moment before trying again.';
     }
     if (msg.includes('provider is not enabled') || msg.includes('unsupported provider')) {
       return 'This sign-in provider is not yet configured on this deployment. Please use email.';
@@ -161,7 +186,50 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
       return 'Unable to connect to the authentication service. Please check your connection.';
     }
 
-    return error.message || 'Authentication failed. Please try again.';
+    return 'Authentication failed. Please try again.';
+  };
+
+  const resolveRedirectCallbackUrl = (destination = safeNext || '/home'): string => {
+    const windowOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+    const origin = resolveBrowserAuthOrigin(windowOrigin, process.env.NEXT_PUBLIC_APP_URL);
+    return `${origin}/auth/callback?next=${encodeURIComponent(sanitizeNextPath(destination, '/home'))}`;
+  };
+
+  const syncSignedInUser = async (user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> }) => {
+    let store = getStoreData();
+    const userId = user.id;
+    setActiveStoreUser(userId);
+    persistenceManager.setActiveUserId(userId);
+
+    const [loadedStore] = await Promise.all([
+      persistenceManager.loadUserStore(userId),
+      (async () => {
+        if (!supabase) return null;
+        try {
+          await supabase.from('profiles').upsert({
+            id: user.id,
+            email: user.email,
+            display_name: extractUserDisplayName(user),
+            updated_at: new Date().toISOString(),
+          });
+        } catch (profileErr) {
+          console.warn('Profile upsert warning (non-blocking):', profileErr);
+        }
+        return null;
+      })(),
+    ]);
+
+    if (loadedStore) store = loadedStore;
+    saveStoreData(store, userId);
+
+    const onboardingStep = getNextStep(store);
+    const defaultTarget =
+      onboardingStep === 'goal'
+        ? '/onboarding'
+        : onboardingStep === 'calibrate'
+          ? '/calibrate'
+          : '/home';
+    return safeNext && safeNext !== '/home' ? safeNext : defaultTarget;
   };
 
   const handleGoogleSignIn = async () => {
@@ -173,11 +241,38 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
     try {
       setIsGoogleLoading(true);
       setFormError(null);
-      const origin = typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_APP_URL || window.location.origin) : '';
+
+      // Option B (Primary when configured): Google Identity Services (GIS) ID-token flow
+      // Shows XPEDITION branding directly on the origin at ₹0, with SHA-256 nonce verification.
+      const googleClientId = getConfiguredGoogleClientId();
+      if (googleClientId) {
+        const gisResult = await attemptGoogleGisIdToken(googleClientId);
+        if (gisResult.status === 'token' && gisResult.idToken && gisResult.rawNonce) {
+          const { data, error } = await retryTransientAuthCall(() =>
+            supabase!.auth.signInWithIdToken({
+              provider: 'google',
+              token: gisResult.idToken!,
+              nonce: gisResult.rawNonce!,
+            })
+          );
+          if (!error && data?.user) {
+            const targetUrl = await syncSignedInUser(data.user);
+            setSubmitSuccess(true);
+            window.location.href = targetUrl;
+            return;
+          }
+          // If ID-token exchange fails due to misconfiguration, fall back to OAuth PKCE below
+          console.warn('[AuthCard] GIS ID-token exchange fallback:', error?.message);
+        }
+      }
+
+      // Option A (Automatic fallback): Standard Supabase OAuth PKCE redirect flow
+      // Minimal identity scopes (`openid email profile`) and no forced `prompt: 'consent'`.
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${origin}/auth/callback?next=/home`,
+          redirectTo: resolveRedirectCallbackUrl(),
+          scopes: 'openid email profile',
         },
       });
 
@@ -193,6 +288,39 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
     }
   };
 
+  const handleForgotPassword = async () => {
+    setFormError(null);
+    setResetSent(false);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setFormError('Enter your email address above first to receive reset instructions.');
+      emailInputRef.current?.focus();
+      return;
+    }
+    if (!isSupabaseConfigured || !supabase || !urlValidation.isValid) {
+      setFormError('Password reset requires an active cloud authentication configuration.');
+      return;
+    }
+    try {
+      setIsResettingPassword(true);
+      const windowOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+      const origin = resolveBrowserAuthOrigin(windowOrigin, process.env.NEXT_PUBLIC_APP_URL);
+      const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
+        redirectTo: `${origin}/auth/callback?type=recovery`,
+      });
+      if (error && (error.status === 429 || (error.message || '').toLowerCase().includes('rate limit'))) {
+        setFormError(mapSupabaseError(error));
+        return;
+      }
+      // Anti-enumeration: show neutral confirmation regardless of whether the email exists
+      setResetSent(true);
+    } catch (err: any) {
+      setFormError(mapSupabaseError(err));
+    } finally {
+      setIsResettingPassword(false);
+    }
+  };
+
   const handleAppleSignIn = async () => {
     if (!isSupabaseConfigured || !supabase || !urlValidation.isValid) {
       setFormError('Apple Sign In requires cloud deployment credentials. Please sign in with email.');
@@ -202,11 +330,10 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
     try {
       setIsAppleLoading(true);
       setFormError(null);
-      const origin = typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_APP_URL || window.location.origin) : '';
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'apple',
         options: {
-          redirectTo: `${origin}/auth/callback?next=/home`,
+          redirectTo: resolveRedirectCallbackUrl(),
         },
       });
 
@@ -233,6 +360,35 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
 
     const trimmedEmail = email.trim();
     const trimmedPassword = password.trim();
+
+    // Password recovery update flow (arriving via /auth/callback?type=recovery)
+    if (isRecoveryMode) {
+      if (trimmedPassword.length < 6) {
+        setFormError('New password must be at least 6 characters.');
+        passwordInputRef.current?.focus();
+        return;
+      }
+      if (!isSupabaseConfigured || !supabase) {
+        setFormError('Sign-in is unavailable: the authentication service is not configured.');
+        return;
+      }
+      setIsSubmitting(true);
+      try {
+        const { error } = await supabase.auth.updateUser({ password: trimmedPassword });
+        if (error) {
+          setFormError(mapSupabaseError(error));
+          return;
+        }
+        setSubmitSuccess(true);
+        setIsRecoveryMode(false);
+        window.location.href = safeNext || '/home';
+      } catch (err: any) {
+        setFormError(mapSupabaseError(err));
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
 
     // 1. Empty field checks
     if (!trimmedEmail) {
@@ -285,8 +441,8 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
       setIsSubmitting(false);
       setSubmitSuccess(true);
       const next = getNextStep(store);
-      const targetUrl = next === 'goal' ? '/onboarding' : next === 'calibrate' ? '/calibrate' : '/home';
-      window.location.href = targetUrl;
+      const defaultTarget = next === 'goal' ? '/onboarding' : next === 'calibrate' ? '/calibrate' : '/home';
+      window.location.href = safeNext && safeNext !== '/home' ? safeNext : defaultTarget;
       return;
     }
 
@@ -295,14 +451,15 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
     // =========================================================================
     try {
       if (isSignUp) {
-        const origin = typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_APP_URL || window.location.origin) : '';
-        const { data, error } = await supabase.auth.signUp({
-          email: trimmedEmail,
-          password: trimmedPassword,
-          options: {
-            emailRedirectTo: `${origin}/auth/callback?next=/home`,
-          },
-        });
+        const { data, error } = await retryTransientAuthCall(() =>
+          supabase!.auth.signUp({
+            email: trimmedEmail,
+            password: trimmedPassword,
+            options: {
+              emailRedirectTo: resolveRedirectCallbackUrl(),
+            },
+          })
+        );
 
         if (error) {
           setFormError(mapSupabaseError(error));
@@ -319,43 +476,20 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
           return;
         }
 
-        let store = getStoreData();
+        let targetUrl = safeNext || '/home';
         if (data?.user) {
-          const user = data.user;
-          const userId = user.id;
-          setActiveStoreUser(userId);
-          persistenceManager.setActiveUserId(userId);
-
-          const [loadedStore] = await Promise.all([
-            persistenceManager.loadUserStore(userId),
-            (async () => {
-              try {
-                await supabase.from('profiles').upsert({
-                  id: user.id,
-                  email: user.email,
-                  updated_at: new Date().toISOString(),
-                });
-              } catch (profileErr) {
-                console.warn('Profile upsert warning (non-blocking):', profileErr);
-              }
-              return null;
-            })(),
-          ]);
-
-          if (loadedStore) store = loadedStore;
-          saveStoreData(store, userId);
+          targetUrl = await syncSignedInUser(data.user);
         }
-
-        const next = getNextStep(store);
-        const targetUrl = next === 'goal' ? '/onboarding' : next === 'calibrate' ? '/calibrate' : '/home';
 
         setSubmitSuccess(true);
         window.location.href = targetUrl;
       } else {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: trimmedEmail,
-          password: trimmedPassword,
-        });
+        const { data, error } = await retryTransientAuthCall(() =>
+          supabase!.auth.signInWithPassword({
+            email: trimmedEmail,
+            password: trimmedPassword,
+          })
+        );
 
         if (error) {
           setFormError(mapSupabaseError(error));
@@ -364,35 +498,10 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
           return;
         }
 
-        let store = getStoreData();
+        let targetUrl = safeNext || '/home';
         if (data?.user) {
-          const user = data.user;
-          const userId = user.id;
-          setActiveStoreUser(userId);
-          persistenceManager.setActiveUserId(userId);
-
-          const [loadedStore] = await Promise.all([
-            persistenceManager.loadUserStore(userId),
-            (async () => {
-              try {
-                await supabase.from('profiles').upsert({
-                  id: user.id,
-                  email: user.email,
-                  updated_at: new Date().toISOString(),
-                });
-              } catch (profileErr) {
-                console.warn('Profile upsert warning (non-blocking):', profileErr);
-              }
-              return null;
-            })(),
-          ]);
-
-          if (loadedStore) store = loadedStore;
-          saveStoreData(store, userId);
+          targetUrl = await syncSignedInUser(data.user);
         }
-
-        const next = getNextStep(store);
-        const targetUrl = next === 'goal' ? '/onboarding' : next === 'calibrate' ? '/calibrate' : '/home';
 
         setSubmitSuccess(true);
         window.location.href = targetUrl;
@@ -410,10 +519,14 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
       {/* Title & Subtitle */}
       <div className="mb-2.5 sm:mb-6 text-left">
         <h2 className="text-[20px] sm:text-[26px] font-bold text-slate-900 tracking-tight leading-tight">
-          {isSignUp ? 'Create Account' : 'Welcome Back'}
+          {isRecoveryMode ? 'Reset Password' : isSignUp ? 'Create Account' : 'Welcome Back'}
         </h2>
         <p className="text-[11px] sm:text-[13px] text-slate-500 mt-0.5 sm:mt-1 leading-normal font-normal">
-          {isSignUp ? 'Sign up to begin your learning journey' : 'Sign in to continue your journey'}
+          {isRecoveryMode
+            ? 'Choose a new password for your XPEDITION ID'
+            : isSignUp
+              ? 'Sign up to begin your learning journey'
+              : 'Sign in to continue your journey'}
         </p>
       </div>
 
@@ -510,39 +623,53 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
             )}
 
             {/* Field 1: Email or username */}
-            <div className="space-y-1 sm:space-y-1.5 text-left">
-              <label htmlFor="auth-email" className="block font-sans font-semibold text-[12px] sm:text-[13px] text-slate-700">
-                Email or username
-              </label>
-              <input
-                id="auth-email"
-                ref={emailInputRef}
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                value={email}
-                disabled={isSubmitting}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (formError) setFormError(null);
-                }}
-                aria-describedby={formError ? 'auth-error-alert' : undefined}
-                className="w-full h-10 sm:h-12 px-3 sm:px-3.5 rounded-[10px] bg-white border border-slate-200 text-[13px] sm:text-[14px] font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#184E38] focus:ring-1 focus:ring-[#184E38] disabled:bg-slate-50 disabled:text-slate-500 transition-all"
-                placeholder="you@domain.com"
-              />
-            </div>
+            {!isRecoveryMode && (
+              <div className="space-y-1 sm:space-y-1.5 text-left">
+                <label htmlFor="auth-email" className="block font-sans font-semibold text-[12px] sm:text-[13px] text-slate-700">
+                  Email or username
+                </label>
+                <input
+                  id="auth-email"
+                  ref={emailInputRef}
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  value={email}
+                  disabled={isSubmitting}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  aria-describedby={formError ? 'auth-error-alert' : undefined}
+                  className="w-full h-10 sm:h-12 px-3 sm:px-3.5 rounded-[10px] bg-white border border-slate-200 text-[13px] sm:text-[14px] font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#184E38] focus:ring-1 focus:ring-[#184E38] disabled:bg-slate-50 disabled:text-slate-500 transition-all"
+                  placeholder="you@domain.com"
+                />
+              </div>
+            )}
 
             {/* Field 2: Password */}
             <div className="space-y-1 sm:space-y-1.5 text-left">
-              <label htmlFor="auth-password" className="block font-sans font-semibold text-[12px] sm:text-[13px] text-slate-700">
-                Password
-              </label>
+              <div className="flex items-center justify-between">
+                <label htmlFor="auth-password" className="block font-sans font-semibold text-[12px] sm:text-[13px] text-slate-700">
+                  {isRecoveryMode ? 'New password' : 'Password'}
+                </label>
+                {!isSignUp && !isRecoveryMode && (
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    disabled={isResettingPassword || isSubmitting}
+                    className="font-sans text-[11px] sm:text-[12px] font-medium text-[#184E38] hover:text-[#133E2D] hover:underline underline-offset-2 transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    {isResettingPassword ? 'Sending...' : 'Forgot password?'}
+                  </button>
+                )}
+              </div>
               <div className="relative flex items-center">
                 <input
                   id="auth-password"
                   ref={passwordInputRef}
                   type={showPassword ? 'text' : 'password'}
-                  autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                  autoComplete={isSignUp || isRecoveryMode ? 'new-password' : 'current-password'}
                   value={password}
                   disabled={isSubmitting}
                   onChange={(e) => {
@@ -551,7 +678,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
                   }}
                   aria-describedby={formError ? 'auth-error-alert' : undefined}
                   className="w-full h-10 sm:h-12 pl-3 sm:pl-3.5 pr-10 rounded-[10px] bg-white border border-slate-200 text-[13px] sm:text-[14px] font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#184E38] focus:ring-1 focus:ring-[#184E38] disabled:bg-slate-50 disabled:text-slate-500 transition-all"
-                  placeholder="Enter your password"
+                  placeholder={isRecoveryMode ? 'Enter a new password' : 'Enter your password'}
                 />
                 <button
                   type="button"
@@ -575,10 +702,10 @@ export const AuthCard: React.FC<AuthCardProps> = ({ initialMode = 'signin', init
               {isSubmitting ? (
                 <span className="inline-flex items-center gap-2 font-mono text-xs text-white">
                   <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>{isSignUp ? 'Creating account...' : 'Signing in...'}</span>
+                  <span>{isRecoveryMode ? 'Updating password...' : isSignUp ? 'Creating account...' : 'Signing in...'}</span>
                 </span>
               ) : (
-                <span>{isSignUp ? 'Sign Up' : 'Sign In'}</span>
+                <span>{isRecoveryMode ? 'Update Password' : isSignUp ? 'Sign Up' : 'Sign In'}</span>
               )}
             </button>
 

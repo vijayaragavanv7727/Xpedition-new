@@ -6,18 +6,29 @@ import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { AuthCard } from '@/components/AuthCard';
 import { XpeditionLogo } from '@/components/XpeditionLogo';
+import { sanitizeNextPath } from '@/lib/auth/redirectSafety';
 import { GraduationCap, Target, Trophy, Sparkles } from 'lucide-react';
 
 function LoginContent() {
   const searchParams = useSearchParams();
-  const mode = searchParams.get('mode') === 'signup' ? 'signup' : 'signin';
+  const rawMode = searchParams.get('mode');
+  const mode =
+    rawMode === 'signup'
+      ? 'signup'
+      : rawMode === 'recovery'
+        ? 'recovery'
+        : 'signin';
+  const rawNext = searchParams.get('next');
+  const nextPath = rawNext ? sanitizeNextPath(rawNext, '/home') : null;
   const rawError = searchParams.get('error');
   const error =
     rawError === 'auth_unavailable'
       ? 'Sign-in is unavailable: the authentication service is not configured.'
-      : rawError;
+      : rawError === 'missing_oauth_code'
+        ? 'Sign-in could not be completed. Please try again.'
+        : rawError;
 
-  return <AuthCard initialMode={mode} initialError={error} />;
+  return <AuthCard initialMode={mode} initialError={error} nextPath={nextPath} />;
 }
 
 export default function LoginPage() {

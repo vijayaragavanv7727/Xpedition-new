@@ -220,10 +220,34 @@ export class SupabasePersistenceAdapter implements PersistenceAdapter {
 
     if (this.isLive()) {
       try {
-        // Delete user's xira memories, attempts, and profile records from Supabase tables
-        await this.db!.from('xira_memories').delete().eq('user_id', userId);
-        await this.db!.from('attempts').delete().eq('user_id', userId);
-        await this.db!.from('profiles').delete().eq('id', userId);
+        // Prefer atomic server-side RPC (Migration 008) scoped strictly to auth.uid()
+        const { error: rpcErr } = await this.db!.rpc('xp_delete_user_data_v1');
+        if (rpcErr) {
+          // Graceful fallback when running against pre-Migration-008 schemas
+          const userTables = [
+            'learner_recommendations',
+            'learner_misconceptions',
+            'learner_revision_schedules',
+            'learner_concept_mastery',
+            'learner_evidence_events',
+            'learner_lesson_progress',
+            'xira_generative_image_jobs',
+            'xira_private_image_uploads',
+            'classroom_sessions',
+            'xira_memories',
+            'attempts',
+            'quest_attempts',
+            'mastery',
+            'goals',
+            'learner_profile',
+            'world_state',
+            'game_state',
+          ];
+          for (const table of userTables) {
+            await this.db!.from(table).delete().eq('user_id', userId);
+          }
+          await this.db!.from('profiles').delete().eq('id', userId);
+        }
       } catch (err) {
         console.warn('[SupabasePersistence] Cloud data deletion warning:', err);
       }
