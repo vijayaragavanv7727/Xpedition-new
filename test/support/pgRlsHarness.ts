@@ -9,7 +9,7 @@
  * real database engine. It is not hosted Supabase (no GoTrue / PostgREST).
  */
 
-import { execFileSync, spawnSync } from 'child_process';
+import { execFileSync, spawn, spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -126,6 +126,7 @@ export function createDatabase(server: { host: string; port: string }, name: str
     'supabase/migrations/20261220_001_phase0_rls_hardening.sql',
     'supabase/migrations/20261220_002_phase1_universal_lessons.sql',
     'supabase/migrations/20261220_003_phase2_xira_foundation.sql',
+    'supabase/migrations/20261226_004_phase3_adaptive_mastery.sql',
   ]) {
     if (fs.existsSync(path.join(ROOT, mig))) {
       files.push(mig);
@@ -156,4 +157,53 @@ export function runAs(target: PgTarget, actor: Actor, sql: string): SqlResult {
     prelude = `SET LOCAL ROLE anon;\nSELECT set_config('request.jwt.claims', '{"role":"anon"}', true) \\g ${nullSink}\n`;
   }
   return psql(target, `BEGIN;\n${prelude}${sql}\nCOMMIT;`);
+}
+
+/** Executes a SQL file (relative to workspace root) as superuser on the target DB. */
+export function applySqlFile(target: PgTarget, relPath: string): SqlResult {
+  const fullPath = path.join(ROOT, relPath);
+  return psql(target, fs.readFileSync(fullPath, 'utf8'));
+}
+
+/** Async psql execution for testing true parallel concurrent PostgreSQL transactions. */
+export function runAsAsync(target: PgTarget, actor: Actor, sql: string): Promise<SqlResult> {
+  const nullSink = IS_WIN ? 'NUL' : '/dev/null';
+  let prelude = '';
+  if (actor.kind === 'user') {
+    const claims = JSON.stringify({ sub: actor.id, role: 'authenticated' }).replace(/'/g, "''");
+    prelude = `SET LOCAL ROLE authenticated;\nSELECT set_config('request.jwt.claims', '${claims}', true) \\g ${nullSink}\n`;
+  } else if (actor.kind === 'anon') {
+    prelude = `SET LOCAL ROLE anon;\nSELECT set_config('request.jwt.claims', '{"role":"anon"}', true) \\g ${nullSink}\n`;
+  }
+  const input = `\\set VERBOSITY verbose\nBEGIN;\n${prelude}${sql}\nCOMMIT;`;
+  return new Promise((resolve) => {
+    const child = spawn(
+      `psql${EXE}`,
+      [
+        '-h', target.host,
+        '-p', target.port,
+        '-U', 'postgres',
+        '-d', target.db,
+        '-X', '-q', '-At',
+        '-v', 'ON_ERROR_STOP=1',
+        '-v', 'VERBOSITY=verbose',
+      ],
+      { stdio: ['pipe', 'pipe', 'pipe'] }
+    );
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => { stdout += String(d); });
+    child.stderr.on('data', (d) => { stderr += String(d); });
+    child.on('close', (code) => {
+      const rows = stdout.split(/\r?\n/).filter((l) => l.length > 0);
+      if (code === 0) {
+        resolve({ ok: true, rows });
+      } else {
+        const m = stderr.match(/ERROR:\s+([0-9A-Z]{5}):/);
+        resolve({ ok: false, rows, error: stderr.trim().split(/\r?\n/)[0], sqlstate: m?.[1] });
+      }
+    });
+    child.stdin.write(input);
+    child.stdin.end();
+  });
 }

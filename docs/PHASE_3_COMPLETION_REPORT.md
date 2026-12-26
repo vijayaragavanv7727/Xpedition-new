@@ -108,12 +108,37 @@ Phase 3 then delivered a complete, server-authoritative, privacy-preserving **Ad
 | ESLint | `npm run lint` | **PASS (0 errors)** |
 | Next.js Production Build | `npm run build` | **PASS (55 pages, 24 API routes, First Load JS shared `87.8 kB` — +0.0 kB delta)** |
 | Playwright Browser QA | `npx tsx test/phase2dDynamicBrowserQa.ts` | **12 / 12 PASSED (0 page errors, 0 overflow-X, desktop `1920×1080` + mobile `390×844`)** |
+| Phase 3 Real PostgreSQL 16 Suite | `test/phase3AdaptiveRls.pg.test.ts` (isolated Docker `postgres:16-alpine` / PG 16.16, migrations `001`–`004`, rollback + reapply) | **18 / 18 PASSED (0 failed)** |
+| Existing Real PostgreSQL 16 RLS Regression Suite | `test/phase4Rls.pg.test.ts` (migrations `001`–`004` loaded) | **33 / 33 PASSED (0 failed)** |
 | Phase 3 UI/UX Diff Audit | `git diff --name-only 7045dd0..HEAD` | **0 UI/component/page files touched** |
 
-### 4.3 Local PostgreSQL / Docker Status (Honest Blocker Disclosure)
-- Docker CLI `29.10.1` is installed, but the Docker Desktop Linux engine daemon (`dockerDesktopLinuxEngine`) was **not running** during this session (`docker info` returned client-only output without a server connection).
-- Live PostgreSQL container execution of Migration `004` was therefore **not run** and is explicitly NOT claimed as executed. Instead, Migration `004` and its rollback script passed comprehensive static SQL/RLS/trigger/RPC structural checks in Scenario `S31`.
-- **Owner Action When Ready:** Start Docker Desktop to execute isolated PostgreSQL 16 verification of migrations `001`–`004` before approving any production Supabase migration (with a verified fresh backup).
+### 4.3 Real Isolated PostgreSQL 16 Verification Results (51 / 51 Passed)
+
+Executed against an isolated ephemeral Docker container (`postgres:16-alpine`, `PostgreSQL 16.16 on x86_64-pc-linux-musl`) using the Supabase-compatible auth shim (`test/support/supabase-auth-shim.sql`, reproducing worst-case Supabase default `GRANT ALL` privileges so RLS and explicit `REVOKE` are the sole barriers).
+
+- **Migration Order Verified:** Applied cleanly in exact order:
+  1. `supabase/migrations/20261220_001_phase0_rls_hardening.sql`
+  2. `supabase/migrations/20261220_002_phase1_universal_lessons.sql`
+  3. `supabase/migrations/20261220_003_phase2_xira_foundation.sql`
+  4. `supabase/migrations/20261226_004_phase3_adaptive_mastery.sql`
+- **Existing PostgreSQL Regression Suite (`test/phase4Rls.pg.test.ts`):** **33 / 33 PASSED** (`R0`–`R8`, including `R0.1` every public table has RLS enabled and `R0.2` zero `USING(true)`/`WITH CHECK(true)` learner policies across all Phase 0–3 tables).
+- **Phase 3 PostgreSQL Verification Suite (`test/phase3AdaptiveRls.pg.test.ts`):** **18 / 18 PASSED**:
+  - `P3.1.1–P3.1.4`: All 6 Phase 3 tables exist with RLS enabled, all 6 indexes exist, CHECK constraints reject out-of-bounds `p_mastery`, `stability_days`, `difficulty_factor`, invalid enums, and malformed `concept_slug` (`23514`), and `xp_record_engagement_evidence_v1` is `SECURITY DEFINER` with pinned `search_path = public, pg_temp` and `authenticated=true, anon=false` execute grants.
+  - `P3.2.1`: `trg_prevent_prerequisite_cycle` permits valid DAG chains and rejects self-loops, 2-node cycles, and 4-node transitive cycles (`23514`).
+  - `P3.3.1–P3.3.2`: Authenticated two-user isolation (`User A` vs `User B` vs `anon`) verified across all 6 tables; `anon` sees 0 rows on all 6 tables; `User B` cannot delete `User A`'s recommendations.
+  - `P3.4.1–P3.4.3`: Authenticated learners cannot directly `INSERT`/`UPDATE`/`DELETE` `learner_concept_mastery`, `learner_revision_schedules`, `learner_misconceptions`, `learner_evidence_events`, or `concept_prerequisites`; `xp_record_engagement_evidence_v1` rejects `anon`, forged assessment types (`question_correct`, `question_incorrect`, `assessment_completed`, `concept_revised`, `misconception_identified`, `mastery_reassessed`), and invalid slugs; valid engagement remains capped at `0.15000` / `emerging`.
+  - `P3.5.1–P3.5.3`: Sequential duplicate `idempotency_key` deduplicates cleanly; **8 parallel concurrent identical `idempotency_key` connections** return the exact same UUID with exactly 1 row and `weak_engagement_count = 1` (zero `23505` races); **6 parallel concurrent distinct `idempotency_key` connections** persist all 6 events with exact `weak_engagement_count = 6` (zero lost updates).
+  - `P3.6.1–P3.6.3`: Failed multi-statement transaction rolls back atomically with zero partial evidence rows; `service_role` commits server-graded evidence + mastery + revision atomically; `DELETE FROM auth.users` cascades cleanly across all 5 Phase 3 learner tables.
+  - `P3.7.1–P3.7.2`: `supabase/rollback_phase3_adaptive.sql` removes all 6 Phase 3 tables, trigger, and RPC while preserving Phase 0–2 tables and rows (`concepts`, `xira_visual_assets`, `profiles`); reapplying Migration `004` (including idempotent repeat execution) succeeds with zero errors and restores all RLS policies, cycle trigger, and RPC behavior.
+
+#### Genuine Defects Discovered & Resolved During Live PostgreSQL 16 Testing
+1. **Default `anon` Execute Privilege on Phase 3 Functions (`P3.1.3`):** Under Supabase default schema privileges (`GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role`), `REVOKE ALL ... FROM PUBLIC` alone did not strip `anon`'s explicit execute grant. **Fix:** Added `REVOKE ALL ON FUNCTION public.xp_record_engagement_evidence_v1(...) FROM PUBLIC, anon; GRANT EXECUTE ... TO authenticated, service_role;`, `REVOKE ALL ON FUNCTION public.xp_prevent_prerequisite_cycle() FROM PUBLIC, anon, authenticated;`, and tightened both functions to `SET search_path = public, pg_temp`.
+2. **Concurrent Identical `idempotency_key` Race (`P3.5.2`, `SQLSTATE 23505`):** The initial `SELECT`-then-`INSERT` inside `xp_record_engagement_evidence_v1` raised `23505` when 8 parallel PostgreSQL connections submitted the same `(user_id, idempotency_key)` simultaneously. **Fix:** Replaced check-then-insert with atomic `INSERT ... ON CONFLICT (user_id, idempotency_key) DO NOTHING RETURNING id` inside a bounded 2-iteration resolve loop so losing concurrent callers wait cleanly and return the committed event UUID without crashing or double-incrementing counters.
+
+#### Remaining Honest Limitations
+- This gate verified real **PostgreSQL 16.16** with the Supabase-compatible auth shim (`anon`, `authenticated`, `service_role`, `auth.uid()`), which does **not** include live hosted GoTrue, PostgREST HTTP gateway, or Supabase Storage.
+- Live production Supabase (`trkiwjifuaaeitvyxwpb`) was **not** modified and still requires an explicit owner-approved backup + migration window.
+- Adaptive mastery runtime APIs (`lib/adaptive/learningEvidence.ts`) still use the in-memory store for local/test execution until hosted Supabase service-role persistence wiring is authorized in a subsequent phase.
 
 ---
 
@@ -126,12 +151,12 @@ Phase 3 then delivered a complete, server-authoritative, privacy-preserving **Ad
 | `phase-3/adaptive-learning` | `2b581ab` | Milestones 3.3–3.4 — Acyclic concept knowledge graph & server-graded adaptive assessment bank |
 | `phase-3/adaptive-learning` | `69414e9` | Milestones 3.5–3.7 — Misconception tracker, FSRS-inspired scheduler & recommendation ranker |
 | `phase-3/adaptive-learning` | `4d5e504` | Milestone 3.8 — XIRA Adaptive API, anti-tamper progress guard & additive SQL migration `004` |
-| `phase-3/adaptive-learning` | *(final commit)* | 32-scenario synthetic learner evaluation suite & Phase 3 Completion Report |
+| `phase-3/adaptive-learning` | `587ef87` | 32-scenario synthetic learner evaluation suite & initial Phase 3 Completion Report |
+| `phase-3/adaptive-learning` | *(PG gate commit)* | Real PostgreSQL 16.16 verification gate (51/51 checks), Migration `004` concurrency & `anon` grant fixes, rollback/reapply verification |
 
 ---
 
 ## 6. Next Steps Requiring Explicit Owner Approval
 
-1. **Isolated PostgreSQL Migration Verification:** Start Docker Desktop locally and run migrations `001`–`004` against an isolated PostgreSQL 16 container to execute live RLS cross-user and cycle-trigger checks.
-2. **Production Supabase Migration (`trkiwjifuaaeitvyxwpb`):** Take a verified fresh backup, review migrations `001`–`004`, and explicitly authorize execution before modifying live production tables.
-3. **GitHub Push & Vercel Deployment:** Review `phase-2d/visual-intelligence` and `phase-3/adaptive-learning` locally before authorizing any push to `vijayaragavanv7727/Xpedition-new` or deployment to `https://xpedition-new.vercel.app`.
+1. **Production Supabase Migration (`trkiwjifuaaeitvyxwpb`):** Take a verified fresh backup, review migrations `001`–`004` (now verified on real PostgreSQL 16.16 with rollback/reapply), and explicitly authorize execution before modifying live production tables.
+2. **GitHub Push & Vercel Deployment:** Review `phase-2d/visual-intelligence` (`7045dd0`) and `phase-3/adaptive-learning` locally before authorizing any push to `vijayaragavanv7727/Xpedition-new` or deployment to `https://xpedition-new.vercel.app`.

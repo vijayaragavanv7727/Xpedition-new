@@ -24,7 +24,7 @@ CREATE OR REPLACE FUNCTION public.xp_prevent_prerequisite_cycle()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_has_cycle BOOLEAN;
@@ -46,6 +46,8 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.xp_prevent_prerequisite_cycle() FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS trg_prevent_prerequisite_cycle ON public.concept_prerequisites;
 CREATE TRIGGER trg_prevent_prerequisite_cycle
@@ -257,11 +259,12 @@ CREATE OR REPLACE FUNCTION public.xp_record_engagement_evidence_v1(
 ) RETURNS UUID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_uid UUID := auth.uid();
   v_event_id UUID;
+  v_hints SMALLINT := GREATEST(0, LEAST(10, COALESCE(p_hints_used, 0)));
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
@@ -275,40 +278,51 @@ BEGIN
     RAISE EXCEPTION 'Invalid concept_slug' USING ERRCODE = '22023';
   END IF;
 
-  SELECT id INTO v_event_id
-  FROM public.learner_evidence_events
-  WHERE user_id = v_uid AND idempotency_key = p_idempotency_key;
+  -- Concurrency-safe atomic insert: under parallel identical idempotency_key submissions,
+  -- PostgreSQL blocks conflicting transactions until the winner commits/rolls back, then
+  -- DO NOTHING prevents 23505 errors and avoids double-incrementing weak_engagement_count.
+  FOR attempt IN 1..2 LOOP
+    INSERT INTO public.learner_evidence_events (
+      user_id, concept_slug, event_type, evidence_strength, idempotency_key,
+      provenance, hints_used, server_graded, metadata
+    )
+    VALUES (
+      v_uid, p_concept_slug, p_event_type, 'weak_engagement', p_idempotency_key,
+      'classroom', v_hints, FALSE, COALESCE(p_metadata, '{}'::jsonb)
+    )
+    ON CONFLICT (user_id, idempotency_key) DO NOTHING
+    RETURNING id INTO v_event_id;
 
-  IF v_event_id IS NOT NULL THEN
-    RETURN v_event_id;
-  END IF;
+    IF v_event_id IS NOT NULL THEN
+      -- New event inserted: atomically upsert mastery row capped at weak-engagement emerging level
+      INSERT INTO public.learner_concept_mastery (
+        user_id, concept_slug, p_mastery, state, weak_engagement_count, hint_count, last_activity_at, updated_at
+      )
+      VALUES (
+        v_uid, p_concept_slug, 0.15000, 'emerging', 1, v_hints, NOW(), NOW()
+      )
+      ON CONFLICT (user_id, concept_slug) DO UPDATE SET
+        weak_engagement_count = public.learner_concept_mastery.weak_engagement_count + 1,
+        hint_count = public.learner_concept_mastery.hint_count + v_hints,
+        last_activity_at = NOW(),
+        updated_at = NOW();
 
-  INSERT INTO public.learner_evidence_events (
-    user_id, concept_slug, event_type, evidence_strength, idempotency_key,
-    provenance, hints_used, server_graded, metadata
-  )
-  VALUES (
-    v_uid, p_concept_slug, p_event_type, 'weak_engagement', p_idempotency_key,
-    'classroom', GREATEST(0, LEAST(10, COALESCE(p_hints_used, 0))), FALSE, COALESCE(p_metadata, '{}'::jsonb)
-  )
-  RETURNING id INTO v_event_id;
+      RETURN v_event_id;
+    END IF;
 
-  -- Upsert mastery row strictly capped at weak-engagement emerging level (never inflates verified mastery!)
-  INSERT INTO public.learner_concept_mastery (
-    user_id, concept_slug, p_mastery, state, weak_engagement_count, hint_count, last_activity_at, updated_at
-  )
-  VALUES (
-    v_uid, p_concept_slug, 0.15000, 'emerging', 1, GREATEST(0, COALESCE(p_hints_used, 0)), NOW(), NOW()
-  )
-  ON CONFLICT (user_id, concept_slug) DO UPDATE SET
-    weak_engagement_count = public.learner_concept_mastery.weak_engagement_count + 1,
-    hint_count = public.learner_concept_mastery.hint_count + GREATEST(0, COALESCE(p_hints_used, 0)),
-    last_activity_at = NOW(),
-    updated_at = NOW();
+    -- Conflict occurred: fetch the committed winner's UUID without re-incrementing counters
+    SELECT id INTO v_event_id
+    FROM public.learner_evidence_events
+    WHERE user_id = v_uid AND idempotency_key = p_idempotency_key;
 
-  RETURN v_event_id;
+    IF v_event_id IS NOT NULL THEN
+      RETURN v_event_id;
+    END IF;
+  END LOOP;
+
+  RAISE EXCEPTION 'Unable to resolve idempotent engagement event' USING ERRCODE = '40001';
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.xp_record_engagement_evidence_v1(TEXT, TEXT, TEXT, SMALLINT, JSONB) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.xp_record_engagement_evidence_v1(TEXT, TEXT, TEXT, SMALLINT, JSONB) TO authenticated;
+REVOKE ALL ON FUNCTION public.xp_record_engagement_evidence_v1(TEXT, TEXT, TEXT, SMALLINT, JSONB) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.xp_record_engagement_evidence_v1(TEXT, TEXT, TEXT, SMALLINT, JSONB) TO authenticated, service_role;
