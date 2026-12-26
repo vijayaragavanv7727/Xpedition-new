@@ -239,6 +239,52 @@ function CelebrationParticles3D({
   return <points ref={ref} position={origin} geometry={geom} material={mat} />;
 }
 
+/** Lightweight fluttering golden & royal-blue meadow butterflies (Stage 4A.13.8) */
+function MeadowButterflies3D({ count, reducedMotion }: { count: number; reducedMotion: boolean }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const geom = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    const verts = new Float32Array([
+      0, 0, 0.08, -0.14, 0.06, 0, 0, 0, -0.08,
+      0, 0, 0.08, 0, 0, -0.08, 0.14, 0.06, 0,
+    ]);
+    g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    g.computeVertexNormals();
+    return g;
+  }, []);
+  const mat = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: '#fde047', side: THREE.DoubleSide }),
+    []
+  );
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  useEffect(() => () => {
+    geom.dispose();
+    mat.dispose();
+  }, [geom, mat]);
+
+  useFrame((state) => {
+    if (!ref.current) return;
+    const t = reducedMotion ? 0 : state.clock.elapsedTime;
+    for (let i = 0; i < count; i++) {
+      const a = t * (0.45 + (i % 3) * 0.12) + i * 1.9;
+      const r = 4.5 + (i % 6) * 2.1;
+      const x = Math.cos(a) * r - 1.5;
+      const z = Math.sin(a * 1.3) * r + 2.5;
+      const y = sampleTerrainHeight(x, z) + 0.9 + Math.sin(t * 3.5 + i) * 0.4;
+      const flap = Math.sin(t * 14.0 + i * 2.3) * 0.65;
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, -a, flap);
+      dummy.scale.setScalar(1.0);
+      dummy.updateMatrix();
+      ref.current.setMatrixAt(i, dummy.matrix);
+    }
+    ref.current.instanceMatrix.needsUpdate = true;
+  });
+
+  return <instancedMesh ref={ref} args={[geom, mat, count]} frustumCulled={false} />;
+}
+
 export function LivingWorldAnimations3D({
   preset,
   reducedMotion,
@@ -246,11 +292,13 @@ export function LivingWorldAnimations3D({
   playerLevel,
 }: LivingWorldAnimations3DProps) {
   const birdCount = preset.id === 'low' ? 6 : preset.id === 'medium' ? 10 : preset.id === 'high' ? 14 : 18;
+  const butterflyCount = preset.id === 'low' ? 0 : preset.id === 'medium' ? 8 : 14;
   const vaultUnlocked = playerLevel >= 95;
 
   return (
     <group name="LivingWorldAnimations3D">
       <ForestBirds3D count={birdCount} reducedMotion={reducedMotion} />
+      {butterflyCount > 0 && <MeadowButterflies3D count={butterflyCount} reducedMotion={reducedMotion} />}
       {preset.id !== 'low' && <WoodlandDeer3D reducedMotion={reducedMotion} />}
       <FlutteringBanners3D reducedMotion={reducedMotion} />
       <CelebrationParticles3D

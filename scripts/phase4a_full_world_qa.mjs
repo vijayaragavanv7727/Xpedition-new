@@ -14,7 +14,7 @@ import path from 'path';
 
 const PORT = 3145;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
-const OUT_ROOT = path.resolve('test/artifacts/phase4a_complete');
+const OUT_ROOT = path.resolve(process.env.XP_QA_OUT || 'test/artifacts/phase4a_complete');
 const OUT_DIR = path.join(OUT_ROOT, 'screenshots');
 fs.mkdirSync(OUT_DIR, { recursive: true });
 

@@ -13,7 +13,15 @@ import {
 } from './terrain';
 import { getUnlockedBuildingsForLevel } from './buildings';
 
-export type VillagerRole = 'scholar' | 'artisan' | 'farmer' | 'builder' | 'citizen';
+export type VillagerRole =
+  | 'scholar'
+  | 'teacher'
+  | 'artisan'
+  | 'farmer'
+  | 'builder'
+  | 'researcher'
+  | 'merchant'
+  | 'citizen';
 
 export type VillagerActivity =
   | 'walking'
@@ -149,19 +157,53 @@ export const VILLAGER_AGENTS: readonly VillagerAgentSpec[] = [
   },
   {
     id: 'villager-cedric',
-    name: 'Cedric the Archivist',
-    role: 'scholar',
-    tunicColor: '#394694',
-    cloakColor: '#7c5d19',
-    primaryActivity: 'carrying',
-    minPlayerLevel: 20,
-    speed: 1.35,
+    name: 'Professor Alden',
+    role: 'teacher',
+    tunicColor: '#2d3a8c',
+    cloakColor: '#8f691b',
+    primaryActivity: 'reading',
+    minPlayerLevel: 15,
+    speed: 1.24,
     carriesProp: 'scroll',
     waypoints: [
       [-6.5, -13.2],
       [-4.2, -11.4],
       [-1.5, -12.6],
       [-5.8, -14.8],
+    ],
+  },
+  {
+    id: 'villager-lyra',
+    name: 'Dr. Lyra the Researcher',
+    role: 'researcher',
+    tunicColor: '#1a6696',
+    cloakColor: '#1e3a5f',
+    primaryActivity: 'carrying',
+    minPlayerLevel: 40,
+    speed: 1.32,
+    carriesProp: 'scroll',
+    waypoints: [
+      [19.5, 2.6],
+      [21.2, -1.8],
+      [22.4, 2.2],
+      [19.8, 5.4],
+    ],
+  },
+  {
+    id: 'villager-toby',
+    name: 'Toby the Merchant',
+    role: 'merchant',
+    tunicColor: '#7a283b',
+    cloakColor: '#8c6820',
+    primaryActivity: 'gathering',
+    minPlayerLevel: 40,
+    speed: 1.26,
+    carriesProp: 'crate',
+    waypoints: [
+      [27.5, 9.2],
+      [29.2, 8.6],
+      [28.4, 6.4],
+      [29.0, 10.6],
     ],
   },
 ];

@@ -340,9 +340,9 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
            vec3 cGrass = sampleAntiTileRot(uGrassDiff, wp * 0.24);
            cGrass = pow(max(cGrass, vec3(0.001)), vec3(1.32)) * mix(vec3(0.34, 0.66, 0.23), vec3(0.48, 0.76, 0.28), macroVar);
 
-           // Crisp weathered dark-slate medieval cobblestones (Reference 3)
+           // Crisp weathered medieval cobblestones with higher visual readability from aerial & ground views
            vec3 cCobble = sampleAntiTileRot(uCobbleDiff, wp * 0.56);
-           cCobble = pow(max(cCobble, vec3(0.001)), vec3(1.22)) * vec3(0.68, 0.67, 0.64);
+           cCobble = pow(max(cCobble, vec3(0.001)), vec3(1.12)) * vec3(0.82, 0.80, 0.76);
 
            // Rich damp woodland humus & pebble soil
            vec3 cSoil = sampleAntiTileRot(uSoilDiff, wp * 0.28);
@@ -564,6 +564,51 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
+  // 360-degree Distant Alpine Mountain Silhouette Ring (Stage 4A.13.9 horizon depth!)
+  const mountainRingGeom = useMemo(() => {
+    const segs = 48;
+    const innerR = WORLD_HALF + 1.5;
+    const outerR = WORLD_HALF + 46;
+    const positions: number[] = [];
+    const indices: number[] = [];
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const peakH =
+        14 +
+        Math.sin(a * 5.0 + 0.7) * 7.5 +
+        Math.cos(a * 9.0 - 1.2) * 4.2 +
+        Math.sin(a * 13.0) * 2.5;
+      // Inner valley skirt
+      positions.push(Math.cos(a) * innerR, 4.5, Math.sin(a) * innerR);
+      // Outer alpine ridge peak
+      positions.push(Math.cos(a) * outerR, peakH, Math.sin(a) * outerR);
+    }
+    for (let i = 0; i < segs; i++) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, b, c, b, d, c);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    return g;
+  }, []);
+
+  const mountainRingMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#3f5a52',
+        roughness: 0.96,
+        metalness: 0.0,
+        envMapIntensity: 0.25,
+        side: THREE.DoubleSide,
+      }),
+    []
+  );
+
   useEffect(() => {
     return () => {
       terrainGeometry.dispose();
@@ -576,6 +621,8 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
       billboardGeom.dispose();
       mistMat.dispose();
       smokeMat.dispose();
+      mountainRingGeom.dispose();
+      mountainRingMat.dispose();
     };
   }, [
     terrainGeometry,
@@ -588,6 +635,8 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
     billboardGeom,
     mistMat,
     smokeMat,
+    mountainRingGeom,
+    mountainRingMat,
   ]);
 
   useFrame((state, delta) => {
@@ -646,6 +695,9 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
     <group name="TerrainAndWater3D">
       {/* Multi-Layer CC0 PBR Splatting Sculpted Valley Terrain */}
       <mesh geometry={terrainGeometry} material={terrainMaterial} receiveShadow />
+
+      {/* 360-degree Distant Alpine Mountain Silhouette Ring */}
+      <mesh geometry={mountainRingGeom} material={mountainRingMat} />
 
       {/* Reflective Depth-Based Flowing River */}
       <mesh geometry={riverGeometry} material={riverMaterial} />

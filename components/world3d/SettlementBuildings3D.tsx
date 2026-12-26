@@ -10,6 +10,11 @@ import {
   type BuildingTier,
   type KingdomBuildingDefinition,
 } from '@/lib/world3d/buildings';
+import {
+  resolveSharedMaterial,
+  useSharedKingdomMaterials,
+  type SharedKingdomMaterialPalette,
+} from '@/lib/world3d/sharedMaterials';
 import type { GraphicsPresetConfig } from '@/lib/world3d/types';
 
 export interface SettlementBuildings3DProps {
@@ -23,33 +28,47 @@ export interface SettlementBuildings3DProps {
   reducedMotion?: boolean;
 }
 
-/** Lazy-loaded 3D modular Blender architectural tier-upgrade attachment kit */
+/** Rebinds all GLB meshes onto the shared Stylized-PBR material registry & frees duplicate embedded maps */
+function bindSceneToSharedMaterials(
+  scene: THREE.Object3D,
+  palette: SharedKingdomMaterialPalette,
+  castShadow: boolean
+): THREE.Object3D {
+  const clone = scene.clone(true);
+  clone.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      const mesh = child as THREE.Mesh;
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      const origMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+      const shared = resolveSharedMaterial(origMat, palette);
+      if (shared) {
+        mesh.material = shared;
+      }
+    }
+  });
+  return clone;
+}
+
 function TierUpgradeKitMesh({
   kitPath,
   kitScale,
   shadowsEnabled,
+  palette,
 }: {
   kitPath: string;
   kitScale: number;
   shadowsEnabled: boolean;
+  palette: SharedKingdomMaterialPalette;
 }) {
   const gltf = useGLTF(kitPath);
-  const cloned = useMemo(() => {
-    const c = gltf.scene.clone(true);
-    c.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        const m = child as THREE.Mesh;
-        m.castShadow = shadowsEnabled;
-        m.receiveShadow = true;
-      }
-    });
-    return c;
-  }, [gltf.scene, shadowsEnabled]);
-
+  const cloned = useMemo(
+    () => bindSceneToSharedMaterials(gltf.scene, palette, shadowsEnabled),
+    [gltf.scene, palette, shadowsEnabled]
+  );
   return <primitive object={cloned} scale={[kitScale, 1, kitScale]} />;
 }
 
-/** Rising golden construction/upgrade ring effect (Stage 4A.5/4A.4) */
 function UpgradeConstructionBeacon({ radius, reducedMotion }: { radius: number; reducedMotion: boolean }) {
   const ringRef = useRef<THREE.Mesh>(null);
   useFrame((state) => {
@@ -61,7 +80,7 @@ function UpgradeConstructionBeacon({ radius, reducedMotion }: { radius: number; 
   return (
     <mesh ref={ringRef} position={[0, 1.5, 0]} rotation={[-Math.PI / 2, 0, 0]}>
       <ringGeometry args={[radius * 0.72, radius * 0.88, 36]} />
-      <meshBasicMaterial color="#fbbf24" transparent opacity={0.8} side={THREE.DoubleSide} />
+      <meshBasicMaterial color="#fbbf24" transparent opacity={0.85} side={THREE.DoubleSide} />
     </mesh>
   );
 }
@@ -73,9 +92,10 @@ function BuildingInstance3D({
   isUpgrading,
   onSelect,
   shadowsEnabled,
-  nightGlowFactor,
   reducedMotion,
   contactShadowTex,
+  palette,
+  isLowQuality,
 }: {
   def: KingdomBuildingDefinition;
   tier: BuildingTier;
@@ -83,50 +103,24 @@ function BuildingInstance3D({
   isUpgrading: boolean;
   onSelect: (def: KingdomBuildingDefinition) => void;
   shadowsEnabled: boolean;
-  nightGlowFactor: number;
   reducedMotion: boolean;
   contactShadowTex: THREE.Texture;
+  palette: SharedKingdomMaterialPalette;
+  isLowQuality: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
   const gltf = useGLTF(def.runtimePath);
-  const glassMaterialsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+  const worldPos = useMemo(() => getBuildingWorldPosition(def), [def]);
 
-  const clonedScene = useMemo(() => {
-    const clone = gltf.scene.clone(true);
-    const glassMats: THREE.MeshStandardMaterial[] = [];
-    clone.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        const mesh = child as THREE.Mesh;
-        mesh.castShadow = shadowsEnabled;
-        mesh.receiveShadow = true;
-        const mat = mesh.material as THREE.MeshStandardMaterial;
-        if (mat && mat.isMeshStandardMaterial) {
-          const matClone = mat.clone();
-          if (matClone.name.includes('Glass')) {
-            matClone.envMapIntensity = 0.95;
-            glassMats.push(matClone);
-          } else if (matClone.name.includes('Gold') || matClone.name.includes('Crystal')) {
-            matClone.envMapIntensity = 0.95;
-          } else if (matClone.name.includes('Roof')) {
-            matClone.envMapIntensity = 0.45;
-          } else {
-            matClone.envMapIntensity = 0.36;
-          }
-          mesh.material = matClone;
-        }
-      }
-    });
-    glassMaterialsRef.current = glassMats;
-    return clone;
-  }, [gltf.scene, shadowsEnabled]);
+  // Camera-distance shadow optimization: outer chapter landmarks (>22m from plaza) use
+  // grounded contact shadows on LOW/MEDIUM to keep Level 75–100 draw calls & shadow passes fast!
+  const radialFromPlaza = Math.hypot(def.anchor[0], def.anchor[1]);
+  const shouldCastRealShadow = shadowsEnabled && (radialFromPlaza < 24 || !isLowQuality);
 
-  // Smoothly illuminate building windows at evening/night while keeping dark leaded glass in daylight
-  useEffect(() => {
-    for (const gm of glassMaterialsRef.current) {
-      gm.emissive.setRGB(1.0, 0.76, 0.32);
-      gm.emissiveIntensity = 0.06 + nightGlowFactor * 2.1;
-    }
-  }, [nightGlowFactor]);
+  const clonedScene = useMemo(
+    () => bindSceneToSharedMaterials(gltf.scene, palette, shouldCastRealShadow),
+    [gltf.scene, palette, shouldCastRealShadow]
+  );
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -139,7 +133,6 @@ function BuildingInstance3D({
     };
   }, [hovered]);
 
-  const worldPos = useMemo(() => getBuildingWorldPosition(def), [def]);
   const tierSpec = useMemo(
     () => def.tiers.find((t) => t.tier === tier) ?? def.tiers[0],
     [def.tiers, tier]
@@ -165,15 +158,16 @@ function BuildingInstance3D({
     >
       <primitive object={clonedScene} />
 
-      {/* Genuine 3D Modular Tier-Upgrade Architectural Extensions (Tier 2 / 3 / 4) */}
-      {tierSpec && tierSpec.attachedKitPaths.length > 0 && (
+      {/* Genuine 3D Modular Tier-Upgrade Architectural Extensions */}
+      {tierSpec && tierSpec.attachedKitPaths.length > 0 && (!isLowQuality || radialFromPlaza < 26) && (
         <Suspense fallback={null}>
           {tierSpec.attachedKitPaths.map((kitPath) => (
             <TierUpgradeKitMesh
               key={kitPath}
               kitPath={kitPath}
               kitScale={tierSpec.kitScale}
-              shadowsEnabled={shadowsEnabled}
+              shadowsEnabled={shouldCastRealShadow}
+              palette={palette}
             />
           ))}
         </Suspense>
@@ -187,7 +181,7 @@ function BuildingInstance3D({
             map={contactShadowTex}
             color="#0b140d"
             transparent
-            opacity={0.46}
+            opacity={0.48}
             depthWrite={false}
             polygonOffset
             polygonOffsetFactor={-1}
@@ -195,12 +189,10 @@ function BuildingInstance3D({
         </mesh>
       )}
 
-      {/* Active Construction / Upgrade Effect Beacon */}
       {isUpgrading && (
         <UpgradeConstructionBeacon radius={def.footprintRadius} reducedMotion={reducedMotion} />
       )}
 
-      {/* Subtle Golden Ground Selection / Hover Ring */}
       {(isSelected || hovered) && (
         <mesh position={[0, 0.14, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[def.footprintRadius - 0.28, def.footprintRadius, 40]} />
@@ -227,6 +219,7 @@ export function SettlementBuildings3D({
   reducedMotion = false,
 }: SettlementBuildings3DProps) {
   const contactShadowTex = useTexture('/world3d/textures/fx_soft_mist.webp');
+  const sharedPalette = useSharedKingdomMaterials(nightGlowFactor);
   const unlocked = useMemo(() => getUnlockedBuildingsForLevel(playerLevel), [playerLevel]);
 
   return (
@@ -240,14 +233,14 @@ export function SettlementBuildings3D({
             isUpgrading={upgradingBuildingId === def.id}
             onSelect={onSelect}
             shadowsEnabled={preset.shadowsEnabled}
-            nightGlowFactor={nightGlowFactor}
             reducedMotion={reducedMotion}
             contactShadowTex={contactShadowTex}
+            palette={sharedPalette}
+            isLowQuality={preset.id === 'low'}
           />
         </Suspense>
       ))}
 
-      {/* Warm Courtyard & Forge Accent Lights (intensifies naturally at evening/night!) */}
       {preset.id !== 'low' && (
         <>
           <pointLight
