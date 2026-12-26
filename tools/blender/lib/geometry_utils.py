@@ -429,6 +429,144 @@ def _sha256_file(filepath: str) -> str:
     return h.hexdigest()
 
 
+def add_curved_branch(
+    collection,
+    name: str,
+    points,
+    radii,
+    segments: int = 10,
+    material=None,
+) -> bpy.types.Object:
+    """
+    Creates a smooth-shaded organic tapered tree trunk or branch extruded along
+    a 3D polyline with cylindrical UVs for seamless bark PBR mapping.
+    """
+    mesh = bpy.data.meshes.new(name)
+    obj = bpy.data.objects.new(name, mesh)
+    collection.objects.link(obj)
+
+    bm = bmesh.new()
+    rings = []
+    cum_len = 0.0
+    v_coords = []
+
+    for idx, (pt, rad) in enumerate(zip(points, radii)):
+        p = Vector(pt)
+        if idx > 0:
+            cum_len += (p - Vector(points[idx - 1])).length
+        v_coords.append(cum_len * 0.45)
+
+        if idx == 0:
+            tangent = (Vector(points[1]) - p).normalized()
+        elif idx == len(points) - 1:
+            tangent = (p - Vector(points[idx - 1])).normalized()
+        else:
+            tangent = (Vector(points[idx + 1]) - Vector(points[idx - 1])).normalized()
+
+        up_ref = Vector((0.0, 0.0, 1.0)) if abs(tangent.z) < 0.92 else Vector((1.0, 0.0, 0.0))
+        binorm = tangent.cross(up_ref).normalized()
+        norm = binorm.cross(tangent).normalized()
+
+        ring = []
+        for s in range(segments):
+            ang = (s / float(segments)) * 2.0 * math.pi
+            # Subtle root flare at bottom ring
+            flare = 1.0 + (0.24 * math.sin(ang * 4.0) if idx == 0 else 0.0)
+            offset = (math.cos(ang) * binorm + math.sin(ang) * norm) * (rad * flare)
+            ring.append(bm.verts.new(p + offset))
+        rings.append(ring)
+
+    uv_layer = bm.loops.layers.uv.verify()
+    for i in range(len(rings) - 1):
+        r0 = rings[i]
+        r1 = rings[i + 1]
+        v0 = v_coords[i]
+        v1 = v_coords[i + 1]
+        for s in range(segments):
+            s_next = (s + 1) % segments
+            u0 = s / float(segments)
+            u1 = (s + 1) / float(segments)
+            f = bm.faces.new((r0[s], r0[s_next], r1[s_next], r1[s]))
+            f.smooth = True
+            f.loops[0][uv_layer].uv = (u0, v0)
+            f.loops[1][uv_layer].uv = (u1, v0)
+            f.loops[2][uv_layer].uv = (u1, v1)
+            f.loops[3][uv_layer].uv = (u0, v1)
+
+    # Cap tip
+    if len(rings[-1]) >= 3:
+        cap = bm.faces.new(rings[-1])
+        cap.smooth = True
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(mesh)
+    bm.free()
+
+    if material:
+        obj.data.materials.append(material)
+    return obj
+
+
+def add_foliage_cards_cluster(
+    collection,
+    name: str,
+    cards_spec,
+    material=None,
+) -> bpy.types.Object:
+    """
+    Builds a single smooth-lit mesh of crossed 3D curved botanical leaf cards
+    (`(center, size, rot_euler)` tuples) with gently bowed geometry (not flat
+    rigid squares) and clean 0..1 UVs for alpha-cutout botanical foliage!
+    """
+    mesh = bpy.data.meshes.new(name)
+    obj = bpy.data.objects.new(name, mesh)
+    collection.objects.link(obj)
+
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.verify()
+
+    for center, size, rot_euler in cards_spec:
+        c = Vector(center)
+        rot_m = Euler(rot_euler, "XYZ").to_matrix()
+        hw = size * 0.5
+        hh = size * 0.5
+        bend = size * 0.11
+
+        # 3x2 subtly curved botanical card (4 quads -> organic droop & light catch)
+        grid = []
+        for iy, v_uv in enumerate((0.0, 0.5, 1.0)):
+            row = []
+            y_local = (v_uv - 0.5) * 2.0 * hh
+            for ix, u_uv in enumerate((0.0, 0.5, 1.0)):
+                x_local = (u_uv - 0.5) * 2.0 * hw
+                # Gentle dome curve across leaf spray
+                z_local = bend * (1.0 - (2.0 * u_uv - 1.0) ** 2 * 0.6 - (2.0 * v_uv - 1.0) ** 2 * 0.4)
+                world_pt = c + (rot_m @ Vector((x_local, y_local, z_local)))
+                row.append((bm.verts.new(world_pt), (u_uv, v_uv)))
+            grid.append(row)
+
+        for iy in range(2):
+            for ix in range(2):
+                v00, uv00 = grid[iy][ix]
+                v10, uv10 = grid[iy][ix + 1]
+                v11, uv11 = grid[iy + 1][ix + 1]
+                v01, uv01 = grid[iy + 1][ix]
+                f = bm.faces.new((v00, v10, v11, v01))
+                f.smooth = True
+                f.loops[0][uv_layer].uv = uv00
+                f.loops[1][uv_layer].uv = uv10
+                f.loops[2][uv_layer].uv = uv11
+                f.loops[3][uv_layer].uv = uv01
+
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+
+    if material:
+        obj.data.materials.append(material)
+    return obj
+
+
 def _join_static_meshes_by_material():
     """
     Merges all static mesh objects sharing the same material into one combined
@@ -499,7 +637,11 @@ def export_asset_bundle(
     if generate_lod1 and not has_animations:
         lod1_path = os.path.abspath(os.path.join(out_glb_dir, f"{asset_id}_lod1.glb"))
         for obj in bpy.data.objects:
-            if obj.type == "MESH" and len(obj.data.polygons) > 24:
+            if obj.type == "MESH" and len(obj.data.polygons) > 36:
+                # Preserve alpha-card foliage geometry; decimate solid architectural/bark/rock meshes
+                mat_name = obj.data.materials[0].name if len(obj.data.materials) > 0 and obj.data.materials[0] else ""
+                if "Alpha" in mat_name:
+                    continue
                 mod = obj.modifiers.new(name="LOD1_Decimate", type="DECIMATE")
                 mod.ratio = lod1_ratio
                 mod.use_collapse_triangulate = True
@@ -526,13 +668,13 @@ def export_asset_bundle(
         "category": category,
         "sourceFile": f"assets-src/world3d/{asset_id}.blend",
         "runtimePath": f"/world3d/models/{asset_id}.glb",
-        "author": "XPEDITION Project Team (Original Procedural Blender Pipeline)",
-        "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + Procedural PBR",
-        "license": "Original Project Asset (All Rights Reserved — XPEDITION)",
+        "author": "XPEDITION Project Team (Original Blender Geometry + CC0 Poly Haven PBR)",
+        "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + CC0 Photogrammetric PBR + Botanical Alpha Cards",
+        "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
         "triangles": lod0_stats["triangles"],
         "meshes": lod0_stats["meshes"],
         "dimensionsM": lod0_stats["dimensions_m"],
-        "textureSizes": "128x128 procedural WebP PBR",
+        "textureSizes": "512x512 CC0 PBR + Botanical WebP",
         "runtimeFileSizeBytes": lod0_size,
         "sha256": lod0_sha,
         "lod1": lod1_meta,

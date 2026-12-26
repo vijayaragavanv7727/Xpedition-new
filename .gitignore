@@ -58,3 +58,9 @@ xira/vision-lab/.venv/
 *.pt
 *.pth
 
+# Blender backup files & deterministically-fetched raw CC0 PBR source PNGs
+# (regenerated via `node tools/blender/fetch_cc0_pbr_assets.mjs`; provenance tracked in cc0_manifest.json)
+assets-src/world3d/*.blend1
+assets-src/world3d/textures/
+
+

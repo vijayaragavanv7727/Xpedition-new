@@ -13,6 +13,7 @@ import {
 interface AnimatedVillagers3DProps {
   shadowsEnabled: boolean;
   reducedMotion: boolean;
+  primaryVillagerPosRef?: React.MutableRefObject<[number, number, number]>;
 }
 
 interface VillagerAgentConfig {
@@ -31,10 +32,12 @@ function WalkingVillager({
   agent,
   shadowsEnabled,
   reducedMotion,
+  onPositionRef,
 }: {
   agent: VillagerAgentConfig;
   shadowsEnabled: boolean;
   reducedMotion: boolean;
+  onPositionRef?: React.MutableRefObject<[number, number, number]>;
 }) {
   const gltf = useGLTF('/world3d/models/villager_scholar.glb');
   const groupRef = useRef<THREE.Group>(null);
@@ -99,8 +102,9 @@ function WalkingVillager({
     const next = VILLAGER_WALK_WAYPOINTS[(nav.segIdx + 1) % wpCount];
 
     if (reducedMotion) {
-      const y = sampleWalkableHeight(curr[0], curr[1]);
-      group.position.set(curr[0], y, curr[1]);
+      if (onPositionRef) {
+        onPositionRef.current = [group.position.x, group.position.y, group.position.z];
+      }
       return;
     }
 
@@ -143,6 +147,9 @@ function WalkingVillager({
     const y = sampleWalkableHeight(x, z);
 
     group.position.set(x, y, z);
+    if (onPositionRef) {
+      onPositionRef.current = [x, y, z];
+    }
     // Smooth heading along walk direction
     const targetYaw = Math.atan2(n2[0] - c2[0], n2[1] - c2[1]);
     let diff = targetYaw - group.rotation.y;
@@ -167,15 +174,17 @@ function WalkingVillager({
 export function AnimatedVillagers3D({
   shadowsEnabled,
   reducedMotion,
+  primaryVillagerPosRef,
 }: AnimatedVillagers3DProps) {
   return (
     <group name="AnimatedVillagers3D">
-      {VILLAGER_AGENTS.map((agent) => (
+      {VILLAGER_AGENTS.map((agent, idx) => (
         <WalkingVillager
           key={agent.id}
           agent={agent}
           shadowsEnabled={shadowsEnabled}
           reducedMotion={reducedMotion}
+          onPositionRef={idx === 0 ? primaryVillagerPosRef : undefined}
         />
       ))}
     </group>

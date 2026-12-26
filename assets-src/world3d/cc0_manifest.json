@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "2.0.0",
+  "fetchedAtUtc": "2026-12-26T20:46:39.968Z",
+  "licenseSummary": "All external assets verified CC0 1.0 Universal (Poly Haven); botanical alpha textures original XPEDITION procedural SVG.",
+  "hdri": {
+    "id": "kloofendal_48d_partly_cloudy_puresky",
+    "type": "hdri",
+    "license": "CC0 1.0 Universal (Poly Haven)",
+    "authors": [
+      "Greg Zaal",
+      "Jarod Guest"
+    ],
+    "sourceUrl": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+    "downloadUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+    "runtimePath": "/world3d/env/kingdom_daylight_1k.hdr",
+    "bytes": 1435119,
+    "sha256": "fd94c84997b8a3c353b62c2125a9b44e19509956986a126e472684432a02d798"
+  },
+  "pbrTextures": [
+    {
+      "id": "leafy_grass",
+      "outName": "terrain_grass",
+      "type": "pbr_texture_set",
+      "license": "CC0 1.0 Universal (Poly Haven)",
+      "authors": [
+        "Charlotte Baglioni"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/leafy_grass",
+      "maps": {
+        "diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg",
+        "normalGL": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg",
+        "roughness": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_rough_1k.jpg"
+      },
+      "publishedFiles": [
+        "/world3d/textures/terrain_grass_diff.webp",
+        "/world3d/textures/terrain_grass_nor.webp",
+        "/world3d/textures/terrain_grass_rough.webp"
+      ],
+      "sha256Diffuse": "500713e87024714167de07cd02f2756cb7bf0d4806645586bad9339fbd01a962",
+      "sha256Normal": "29ebf996515feb5895cf07ee63042ad3523c7d5f298dbe746f8158646404b55a"
+    },
+    {
+      "id": "cobblestone_02",
+      "outName": "terrain_cobble",
+      "type": "pbr_texture_set",
+      "license": "CC0 1.0 Universal (Poly Haven)",
+      "authors": [
+        "Amal Kumar"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/cobblestone_02",
+      "maps": {
+        "diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_02/cobblestone_02_diff_1k.jpg",
+        "normalGL": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_02/cobblestone_02_nor_gl_1k.jpg",
+        "roughness": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_02/cobblestone_02_rough_1k.jpg"
+      },
+      "publishedFiles": [
+        "/world3d/textures/terrain_cobble_diff.webp",
+        "/world3d/textures/terrain_cobble_nor.webp",
+        "/world3d/textures/terrain_cobble_rough.webp"
+      ],
+      "sha256Diffuse": "51d7065f8b1abb9ea9cc118de748b27ed38d493c0fb80cfbb5ce5d6dad9d00d3",
+      "sha256Normal": "fe6cc71ce98b0ea9299da28f20208da7dd297024d2661467f8623bd7a003f67f"
+    },
+    {
+      "id": "forest_ground_04",
+      "outName": "terrain_soil",
+      "type": "pbr_texture_set",
+      "license": "CC0 1.0 Universal (Poly Haven)",
+      "authors": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/forest_ground_04",
+      "maps": {
+        "diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_diff_1k.jpg",
+        "normalGL": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_nor_gl_1k.jpg",
+        "roughness": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_rough_1k.jpg"
+      },
+      "publishedFiles": [
+        "/world3d/textures/terrain_soil_diff.webp",
+        "/world3d/textures/terrain_soil_nor.webp",
+        "/world3d/textures/terrain_soil_rough.webp"
+      ],
+      "sha256Diffuse": "958e661d878c028dbdbc30b718dc79b2ef8b7de011d0713d2ee1777fc0cb4f7a",
+      "sha256Normal": "5fa805e2359d038e8e1380f9ca922be57903d70c6961a1d4528f76cd2ba34edc"
+    },
+    {
+      "id": "cliff_side",
+      "outName": "terrain_rock",
+      "type": "pbr_texture_set",
+      "license": "CC0 1.0 Universal (Poly Haven)",
+      "authors": [
+        "James Ray Cock",
+        "Jenelle van Heerden",
+        "Dario Barresi"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/cliff_side",
+      "maps": {
+        "diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_diff_1k.jpg",
+        "normalGL": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_nor_gl_1k.jpg",
+        "roughness": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_rough_1k.jpg"
+      },
+      "publishedFiles": [
+        "/world3d/textures/terrain_rock_diff.webp",
+        "/world3d/textures/terrain_rock_nor.webp",
+        "/world3d/textures/terrain_rock_rough.webp"
+      ],
+      "sha256Diffuse": "60ee262b8ddb52dd6ab0df027031df7470902a9d0d3a23eec9e70fd534f91593",
+      "sha256Normal": "0a61725ecd4049cbc2dc2f6ceb100f1ec7ca97281f4f6da0a1802b4a6c835fc0"
+    },
+    {
+      "id": "castle_brick_07",
+      "outName": "arch_stone",
+      "type": "pbr_texture_set",
+      "license": "CC0 1.0 Universal (Poly Haven)",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/castle_brick_07",
+      "maps": {
+        "diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/castle_brick_07/castle_brick_07_diff_1k.jpg",
+        "normalGL": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/castle_brick_07/castle_brick_07_nor_gl_1k.jpg",
+        "roughness": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/castle_brick_07/castle_brick_07_rough_1k.jpg"
+      },
+      "publishedFiles": [],
+      "sha256Diffuse": "225be93b8ca3d3e597ea9f927fabcb7817115d4542287460fe6aebcd4b3972f7",
+      "sha256Normal": "657f7647f970844b548def803e994f435e68923607e7629e119b04cdb562c064"
+    },
+    {
+      "id": "oak_wood_planks",
+      "outName": "arch_oak",
+      "type": "pbr_texture_set",
+      "license": "CC0 1.0 Universal (Poly Haven)",
+      "authors": [
+        "Dimitrios Savva"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/oak_wood_planks",
+      "maps": {
+        "diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_wood_planks/oak_wood_planks_diff_1k.jpg",
+        "normalGL": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_wood_planks/oak_wood_planks_nor_gl_1k.jpg",
+        "roughness": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_wood_planks/oak_wood_planks_rough_1k.jpg"
+      },
+      "publishedFiles": [],
+      "sha256Diffuse": "4db2efd5380bfd81311fa25d9dc74759469cdd87bed4fe121554d7f59e4337d1",
+      "sha256Normal": "e5f12e854978d5e6f6e918747fd0adaa75f0925c00757ee46f6beaba9554758c"
+    },
+    {
+      "id": "dark_wood",
+      "outName": "arch_dark_timber",
+      "type": "pbr_texture_set",
+      "license": "CC0 1.0 Universal (Poly Haven)",
+      "authors": [
+        "Dario Barresi",
+        "Dimitrios Savva",
+        "Rico Cilliers"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/dark_wood",
+      "maps": {
+        "diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dark_wood/dark_wood_diff_1k.jpg",
+        "normalGL": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dark_wood/dark_wood_nor_gl_1k.jpg",
+        "roughness": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dark_wood/dark_wood_rough_1k.jpg"
+      },
+      "publishedFiles": [],
+      "sha256Diffuse": "7fe037d06108638b4f5f6b69f41c9a258cf5759724cbd847ae2ad17db08a40c3",
+      "sha256Normal": "638c79a71a5bb9f244cc4faa2e65d7eefc2b445e1dbe68929461b49e38eff623"
+    },
+    {
+      "id": "clay_plaster",
+      "outName": "arch_plaster",
+      "type": "pbr_texture_set",
+      "license": "CC0 1.0 Universal (Poly Haven)",
+      "authors": [
+        "Amal Kumar"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/clay_plaster",
+      "maps": {
+        "diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_plaster/clay_plaster_diff_1k.jpg",
+        "normalGL": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_plaster/clay_plaster_nor_gl_1k.jpg",
+        "roughness": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_plaster/clay_plaster_rough_1k.jpg"
+      },
+      "publishedFiles": [],
+      "sha256Diffuse": "c96022dd619db62e7dbb3aba96522af55446707a36877440327a5ea04651db55",
+      "sha256Normal": "9cbfc241f38b0a043f35f0695f56b51e5dff98d010a1e26f0be19db69c1a76ef"
+    },
+    {
+      "id": "grey_roof_tiles_02",
+      "outName": "arch_roof_tiles",
+      "type": "pbr_texture_set",
+      "license": "CC0 1.0 Universal (Poly Haven)",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/grey_roof_tiles_02",
+      "maps": {
+        "diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+        "normalGL": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
+        "roughness": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_tiles_02/grey_roof_tiles_02_rough_1k.jpg"
+      },
+      "publishedFiles": [],
+      "sha256Diffuse": "207160745206cafb12229806a986a1e7797e25d4b1373163e1f853a255107543",
+      "sha256Normal": "784071b7f37fbbd80a16e6a73606aa438525bfe68b474741c5b4add4b1d3aa28"
+    },
+    {
+      "id": "bark_brown_02",
+      "outName": "tree_bark",
+      "type": "pbr_texture_set",
+      "license": "CC0 1.0 Universal (Poly Haven)",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/bark_brown_02",
+      "maps": {
+        "diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_brown_02/bark_brown_02_diff_1k.jpg",
+        "normalGL": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_brown_02/bark_brown_02_nor_gl_1k.jpg",
+        "roughness": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_brown_02/bark_brown_02_rough_1k.jpg"
+      },
+      "publishedFiles": [],
+      "sha256Diffuse": "aa1e60770b19fe639e9f840db9c50b35c85bad40a0bdf774083eefa76f5a9752",
+      "sha256Normal": "56380865c478b3246f7b057e81c85c6ecfc3e8b49226155c45d19ccaf8801ba6"
+    }
+  ],
+  "originalBotanicalTextures": [
+    "foliage_oak_cluster.png",
+    "foliage_birch_cluster.png",
+    "foliage_pine_bough.png",
+    "foliage_fern_frond.png",
+    "foliage_bush_flower.png",
+    "fx_soft_mist.webp"
+  ]
+}

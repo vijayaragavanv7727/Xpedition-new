@@ -1,11 +1,18 @@
 /**
- * XPEDITION World — The Kingdom of Knowledge (Phase 4A)
+ * XPEDITION World — The Kingdom of Knowledge (Phase 4A.3-R)
  * Core Real-Time 3D Engine Types
  */
 
 export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
 
-export type CameraPresetId = 'aerial' | 'ground' | 'closeup' | 'waterfall' | 'mobile';
+export type CameraPresetId =
+  | 'aerial'
+  | 'ground'
+  | 'closeup'
+  | 'forest'
+  | 'waterfall'
+  | 'villager'
+  | 'mobile';
 
 export interface GraphicsPresetConfig {
   id: GraphicsQuality;
@@ -14,22 +21,23 @@ export interface GraphicsPresetConfig {
   maxDpr: number;
   shadowsEnabled: boolean;
   shadowMapSize: number;
+  envIntensity: number;
+  enableTerrainNormalMaps: boolean;
+  enableAtmosphereMotes: boolean;
   terrainSegments: number;
   oakTreeCount: number;
+  birchTreeCount: number;
   pineTreeCount: number;
+  bushCount: number;
+  fernCount: number;
   boulderCount: number;
   grassClusterCount: number;
   useForestLod1: boolean;
   waterfallParticleCount: number;
   chimneySmokeCount: number;
   waterWaveDetail: number;
+  fogNear: number;
   fogFar: number;
-}
-
-export interface Vec3Tuple {
-  x: number;
-  y: number;
-  z: number;
 }
 
 export interface SettlementBuildingSpec {
