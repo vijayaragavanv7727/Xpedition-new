@@ -301,6 +301,16 @@ function validateVisualSpecInternal(raw: unknown, depth: number): VisualValidati
     !hasUnsafeString(rawMb)
       ? (rawMb as unknown as ProgrammaticVisualSpec['multimediaBundle'])
       : undefined;
+  const rawGen = obj.generatedImage as Record<string, unknown> | undefined;
+  const generatedImage =
+    rawGen && typeof rawGen === 'object' && typeof rawGen.imageId === 'string' && !hasUnsafeString(rawGen)
+      ? (rawGen as unknown as ProgrammaticVisualSpec['generatedImage'])
+      : undefined;
+  const generativeStatus =
+    typeof obj.generativeStatus === 'string' &&
+    ['disabled', 'unconfigured', 'unavailable', 'experimental', 'verified', 'quota_exhausted'].includes(obj.generativeStatus)
+      ? (obj.generativeStatus as ProgrammaticVisualSpec['generativeStatus'])
+      : undefined;
   const wrap = (cleanData: any, providerId: ProgrammaticVisualSpec['providerId'] = 'programmatic_svg'): VisualValidationResult =>
     errors.length === 0
       ? {
@@ -309,6 +319,8 @@ function validateVisualSpecInternal(raw: unknown, depth: number): VisualValidati
           sanitized: {
             ...v2Extra,
             ...(multimediaBundle ? { multimediaBundle } : {}),
+            ...(generatedImage ? { generatedImage } : {}),
+            ...(generativeStatus ? { generativeStatus } : {}),
             kind,
             title,
             caption,

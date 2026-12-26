@@ -7,6 +7,10 @@
  */
 
 import type { StepMultimediaBundle } from '../xira/vision/multimedia/multimediaTypes';
+import type {
+  GeneratedImageArtifact,
+  GenerativeProviderState,
+} from '../xira/vision/generative/generativeTypes';
 
 export type ProgrammaticVisualKind =
   | 'flowchart'
@@ -366,6 +370,8 @@ export interface ProgrammaticVisualSpec {
   overlayPins?: VisualOverlayPin[];
   sourceAttribution?: VisualSourceAttribution;
   multimediaBundle?: StepMultimediaBundle;
+  generatedImage?: GeneratedImageArtifact;
+  generativeStatus?: GenerativeProviderState;
   fallbackSpec?: ProgrammaticVisualSpec;
 }
 

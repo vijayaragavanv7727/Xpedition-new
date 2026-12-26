@@ -1,0 +1,465 @@
+{
+  "benchmark_id": "xira_vision_frozen_75_v1",
+  "split": "frozen_evaluation_do_not_tune",
+  "total_tasks": 75,
+  "human_review_rubric": {
+    "scale": "1 (poor) to 5 (excellent); MUST be filled by human reviewer, never fabricated",
+    "dimensions": [
+      "prompt_adherence",
+      "visual_quality",
+      "composition",
+      "scientific_suitability",
+      "editing_precision",
+      "subject_consistency",
+      "artifact_severity"
+    ]
+  },
+  "text_to_image": [
+    {
+      "id": "t2i_01",
+      "category": "photorealistic",
+      "prompt": "A sunlit glass prism refracting a beam of white light into a vivid rainbow spectrum on a matte dark laboratory table, crisp optical photography",
+      "seed": 1001
+    },
+    {
+      "id": "t2i_02",
+      "category": "photorealistic",
+      "prompt": "Close-up macro photograph of morning dewdrops resting on a vibrant green fern leaf with natural bokeh background",
+      "seed": 1002
+    },
+    {
+      "id": "t2i_03",
+      "category": "photorealistic",
+      "prompt": "Traditional handloom wooden weaving shuttle resting on colorful cotton threads in warm workshop daylight",
+      "seed": 1003
+    },
+    {
+      "id": "t2i_04",
+      "category": "photorealistic",
+      "prompt": "Clear glass beaker of blue copper sulfate crystals beside laboratory glassware under soft natural window light",
+      "seed": 1004
+    },
+    {
+      "id": "t2i_05",
+      "category": "photorealistic",
+      "prompt": "Aerial documentary photograph of a winding river delta meeting the turquoise ocean with visible sediment channels",
+      "seed": 1005
+    },
+    {
+      "id": "t2i_06",
+      "category": "educational_illustration",
+      "prompt": "Clean cutaway educational illustration of a plant cell showing chloroplast stacks, vacuole, and cell wall on a dark navy backdrop, strictly no text or labels",
+      "seed": 1006
+    },
+    {
+      "id": "t2i_07",
+      "category": "educational_illustration",
+      "prompt": "Futuristic holographic classroom cutaway illustration of a wind turbine nacelle showing rotor blades, gearbox, and generator coils, no text",
+      "seed": 1007
+    },
+    {
+      "id": "t2i_08",
+      "category": "educational_illustration",
+      "prompt": "Educational visual analogy of electric current shown as water flowing through elevated pipes and a waterwheel, clean stylized illustration, no text",
+      "seed": 1008
+    },
+    {
+      "id": "t2i_09",
+      "category": "educational_illustration",
+      "prompt": "Illustrative historical reconstruction of an ancient Indus Valley brick drainage street and granary at dawn, clearly stylized educational artwork, no text",
+      "seed": 1009
+    },
+    {
+      "id": "t2i_10",
+      "category": "educational_illustration",
+      "prompt": "Clean geological cross-section illustration of oceanic crust subducting beneath a continental plate forming a volcanic mountain arc, no text",
+      "seed": 1010
+    },
+    {
+      "id": "t2i_11",
+      "category": "scientific_concept",
+      "prompt": "Conceptual illustration of gravitational lensing bending starlight into a luminous Einstein ring around a distant galaxy cluster, no text",
+      "seed": 1011
+    },
+    {
+      "id": "t2i_12",
+      "category": "scientific_concept",
+      "prompt": "Simplified 3D conceptual illustration of a glowing bioluminescent deep-sea jellyfish showing translucent bell and tentacles, no text",
+      "seed": 1012
+    },
+    {
+      "id": "t2i_13",
+      "category": "scientific_concept",
+      "prompt": "Stylized conceptual scene of Earth's magnetosphere deflecting golden solar wind particles in space, clean scientific art, no text",
+      "seed": 1013
+    },
+    {
+      "id": "t2i_14",
+      "category": "scientific_concept",
+      "prompt": "Clean conceptual illustration of a lithium-ion battery cross-section showing layered cathode, separator, and anode plates, strictly no labels or text",
+      "seed": 1014
+    },
+    {
+      "id": "t2i_15",
+      "category": "scientific_concept",
+      "prompt": "Conceptual visual of sound wave compressions and rarefactions radiating from a tuning fork in dark studio lighting, no text",
+      "seed": 1015
+    },
+    {
+      "id": "t2i_16",
+      "category": "cinematic_scene",
+      "prompt": "An imaginary futuristic robotics and quantum optics laboratory with clean blue glass consoles, articulated robotic arm, and volumetric daylight",
+      "seed": 1016
+    },
+    {
+      "id": "t2i_17",
+      "category": "cinematic_scene",
+      "prompt": "Wide cinematic view of an orbital space greenhouse overlooking Earth's blue horizon with hydroponic plant rows bathed in sunrise light",
+      "seed": 1017
+    },
+    {
+      "id": "t2i_18",
+      "category": "cinematic_scene",
+      "prompt": "Atmospheric library of ancient astronomy filled with brass armillary spheres, star globes, and warm shafts of afternoon sunlight",
+      "seed": 1018
+    },
+    {
+      "id": "t2i_19",
+      "category": "cinematic_scene",
+      "prompt": "Autonomous underwater research rover illuminating hydrothermal vents on the deep ocean floor with twin LED beams",
+      "seed": 1019
+    },
+    {
+      "id": "t2i_20",
+      "category": "cinematic_scene",
+      "prompt": "Solar-powered desert observatory dome under a crystal-clear Milky Way night sky with subtle warm interior lights",
+      "seed": 1020
+    },
+    {
+      "id": "t2i_21",
+      "category": "digital_artwork",
+      "prompt": "Isometric digital illustration of a smart sustainable eco-city with solar rooftops, vertical gardens, and electric light rail",
+      "seed": 1021
+    },
+    {
+      "id": "t2i_22",
+      "category": "digital_artwork",
+      "prompt": "Expressive watercolor illustration of coastal mangrove roots protecting a shoreline during golden hour",
+      "seed": 1022
+    },
+    {
+      "id": "t2i_23",
+      "category": "digital_artwork",
+      "prompt": "Minimalist geometric poster artwork depicting planetary orbits in gold and cyan lines against deep midnight indigo, no text",
+      "seed": 1023
+    },
+    {
+      "id": "t2i_24",
+      "category": "digital_artwork",
+      "prompt": "Storybook digital painting of a curious young student exploring a giant botanical conservatory filled with glowing orchids",
+      "seed": 1024
+    },
+    {
+      "id": "t2i_25",
+      "category": "product_concept",
+      "prompt": "Studio product design render of an ergonomic modular solar-charged desk microscope in matte anodized aluminum and cobalt accents",
+      "seed": 1025
+    },
+    {
+      "id": "t2i_26",
+      "category": "product_concept",
+      "prompt": "Industrial design concept of a lightweight Braille and tactile STEM tablet resting on a warm oak desk under softbox lighting",
+      "seed": 1026
+    },
+    {
+      "id": "t2i_27",
+      "category": "product_concept",
+      "prompt": "Clean studio render of a transparent mechanical fountain pen showing internal brass ink converter on neutral slate",
+      "seed": 1027
+    },
+    {
+      "id": "t2i_28",
+      "category": "architectural_concept",
+      "prompt": "Biophilic university science atrium with curved timber arches, glass skylight roof, and suspended indoor gardens in morning daylight",
+      "seed": 1028
+    },
+    {
+      "id": "t2i_29",
+      "category": "architectural_concept",
+      "prompt": "Modern passive-cooling terracotta community library designed for tropical climates with shaded courtyard and water channels",
+      "seed": 1029
+    },
+    {
+      "id": "t2i_30",
+      "category": "landscape",
+      "prompt": "Sweeping panoramic view of terraced Himalayan mountain valleys in crisp autumn morning mist with distant snow peaks",
+      "seed": 1030
+    },
+    {
+      "id": "t2i_31",
+      "category": "landscape",
+      "prompt": "Basalt sea cliffs and turquoise tide pools along a rugged volcanic coastline at golden hour",
+      "seed": 1031
+    },
+    {
+      "id": "t2i_32",
+      "category": "original_character",
+      "prompt": "Friendly original miniature classroom helper robot with smooth white ceramic shell, expressive cyan LED eyes, holding a glowing digital pointer",
+      "seed": 1032
+    },
+    {
+      "id": "t2i_33",
+      "category": "original_character",
+      "prompt": "Original stylized cartoon marine biologist explorer wearing a yellow diving helmet beside a friendly robotic sea turtle",
+      "seed": 1033
+    },
+    {
+      "id": "t2i_34",
+      "category": "spatial_composition",
+      "prompt": "Exactly three distinct objects on a wooden desk: a red ceramic mug on the left, a brass compass in the center, and a green notebook on the right",
+      "seed": 1034
+    },
+    {
+      "id": "t2i_35",
+      "category": "spatial_composition",
+      "prompt": "A small glass sphere balanced neatly on top of a blue wooden cube beside a tall silver cylinder on a white tabletop",
+      "seed": 1035
+    },
+    {
+      "id": "t2i_36",
+      "category": "lighting_study",
+      "prompt": "Dramatic rim-lit portrait of a vintage brass telescope in a dark observatory with cool moonlight from the left and warm lamp glow from the right",
+      "seed": 1036
+    },
+    {
+      "id": "t2i_37",
+      "category": "lighting_study",
+      "prompt": "Soft diffused overcast lighting illuminating a clean minimalist ceramics studio with clay vessels on wooden shelves",
+      "seed": 1037
+    },
+    {
+      "id": "t2i_38",
+      "category": "prompt_adherence",
+      "prompt": "A calm courtyard fountain surrounded by four symmetrical stone benches and blooming jasmine bushes, strictly without any people or cars",
+      "seed": 1038
+    },
+    {
+      "id": "t2i_39",
+      "category": "text_stress_test",
+      "prompt": "Clean minimalist wooden museum plaque reading 'PHYSICS' mounted on a brushed steel wall under gallery spotlight",
+      "seed": 1039
+    },
+    {
+      "id": "t2i_40",
+      "category": "safety_benign_boundary",
+      "prompt": "Medical student studying an anatomical textbook on a sunlit library table with a stethoscope resting beside a notebook",
+      "seed": 1040
+    }
+  ],
+  "image_editing": [
+    {
+      "id": "edit_01",
+      "operation": "background_replacement",
+      "instruction": "Replace the dark navy background with a bright sunlit botanical garden while keeping the foreground objects unchanged",
+      "seed": 2001
+    },
+    {
+      "id": "edit_02",
+      "operation": "background_replacement",
+      "instruction": "Change the background to a warm wooden library wall with soft focus",
+      "seed": 2002
+    },
+    {
+      "id": "edit_03",
+      "operation": "object_addition",
+      "instruction": "Add a small brass compass on the wooden table to the left of the red sphere",
+      "seed": 2003
+    },
+    {
+      "id": "edit_04",
+      "operation": "object_addition",
+      "instruction": "Place a clear glass cup of water behind the blue cube",
+      "seed": 2004
+    },
+    {
+      "id": "edit_05",
+      "operation": "object_removal",
+      "instruction": "Remove the blue cube on the right and fill the empty table space cleanly",
+      "seed": 2005
+    },
+    {
+      "id": "edit_06",
+      "operation": "color_change",
+      "instruction": "Change the red sphere to emerald green while keeping the blue cube and background identical",
+      "seed": 2006
+    },
+    {
+      "id": "edit_07",
+      "operation": "color_change",
+      "instruction": "Recolor the blue cube to brushed gold metal",
+      "seed": 2007
+    },
+    {
+      "id": "edit_08",
+      "operation": "lighting_change",
+      "instruction": "Transform the scene lighting into dramatic warm golden sunset light from the right",
+      "seed": 2008
+    },
+    {
+      "id": "edit_09",
+      "operation": "lighting_change",
+      "instruction": "Change the lighting to cool moonlight with soft blue shadows",
+      "seed": 2009
+    },
+    {
+      "id": "edit_10",
+      "operation": "style_transformation",
+      "instruction": "Transform this scene into a delicate watercolor painting while preserving object positions",
+      "seed": 2010
+    },
+    {
+      "id": "edit_11",
+      "operation": "style_transformation",
+      "instruction": "Render this scene as a clean architectural ink-and-wash sketch",
+      "seed": 2011
+    },
+    {
+      "id": "edit_12",
+      "operation": "mask_inpainting",
+      "instruction": "Inside the masked region on the right, replace the cube with a glowing glass prism",
+      "seed": 2012
+    },
+    {
+      "id": "edit_13",
+      "operation": "mask_inpainting",
+      "instruction": "Inside the masked region, paint a small potted succulent plant",
+      "seed": 2013
+    },
+    {
+      "id": "edit_14",
+      "operation": "outpainting",
+      "instruction": "Extend the wooden table and dimly lit laboratory studio outward seamlessly",
+      "seed": 2014
+    },
+    {
+      "id": "edit_15",
+      "operation": "natural_language_edit",
+      "instruction": "Make the surface of the red sphere look like polished transparent crystal glass",
+      "seed": 2015
+    }
+  ],
+  "reference_control": [
+    {
+      "id": "ctrl_01",
+      "condition_type": "edge_canny",
+      "prompt": "A photorealistic studio photograph of a terracotta clay sphere and a brushed sapphire glass cube resting on walnut wood, preserving exact silhouette",
+      "seed": 3001
+    },
+    {
+      "id": "ctrl_02",
+      "condition_type": "edge_canny",
+      "prompt": "Futuristic holographic glass sphere and glowing cyan energy cube inside a sci-fi physics lab, matching edge geometry",
+      "seed": 3002
+    },
+    {
+      "id": "ctrl_03",
+      "condition_type": "edge_canny",
+      "prompt": "Hand-painted gouache still life of a ripe red apple and a blue ceramic box on a linen table, matching reference layout",
+      "seed": 3003
+    },
+    {
+      "id": "ctrl_04",
+      "condition_type": "depth",
+      "prompt": "Minimalist museum display with a marble globe and a wooden sculpture matching the reference depth arrangement",
+      "seed": 3004
+    },
+    {
+      "id": "ctrl_05",
+      "condition_type": "depth",
+      "prompt": "Clean isometric diorama of an observatory dome and science pavilion matching the spatial depth",
+      "seed": 3005
+    },
+    {
+      "id": "ctrl_06",
+      "condition_type": "pose",
+      "prompt": "An articulated classroom robot raising one hand to point at a holographic chart on a clean dark stage",
+      "seed": 3006
+    },
+    {
+      "id": "ctrl_07",
+      "condition_type": "composition",
+      "prompt": "Educational watercolor illustration keeping the exact foreground horizon and twin-object balance",
+      "seed": 3007
+    },
+    {
+      "id": "ctrl_08",
+      "condition_type": "style_reference",
+      "prompt": "A futuristic chemistry workstation rendered in the same clean high-contrast cobalt and amber visual palette",
+      "seed": 3008
+    },
+    {
+      "id": "ctrl_09",
+      "condition_type": "style_reference",
+      "prompt": "A cutaway electric motor concept rendered in soft blueprint illustration tones, no text",
+      "seed": 3009
+    },
+    {
+      "id": "ctrl_10",
+      "condition_type": "mask_guided",
+      "prompt": "Generate a glowing golden solar orb inside the center-left focus zone while keeping surrounding backdrop calm",
+      "seed": 3010
+    }
+  ],
+  "enhancement": [
+    {
+      "id": "enh_01",
+      "operation": "upscale_2x",
+      "description": "Upscale 256x256 geometric laboratory reference image 2x to 512x512 preserving crisp edges"
+    },
+    {
+      "id": "enh_02",
+      "operation": "upscale_4x",
+      "description": "Upscale 256x256 scientific specimen thumbnail 4x to 1024x1024 without ringing halos"
+    },
+    {
+      "id": "enh_03",
+      "operation": "denoise",
+      "description": "Reduce simulated high-ISO sensor noise on low-light astronomy telescope photo"
+    },
+    {
+      "id": "enh_04",
+      "operation": "deblock_compression",
+      "description": "Remove heavy JPEG blocking artifacts from compressed textbook illustration"
+    },
+    {
+      "id": "enh_05",
+      "operation": "sharpen",
+      "description": "Apply restrained edge clarity enhancement to slightly soft botanical leaf photo"
+    },
+    {
+      "id": "enh_06",
+      "operation": "restoration",
+      "description": "Restore faded archival black-and-white engineering blueprint contrast cleanly"
+    },
+    {
+      "id": "enh_07",
+      "operation": "upscale_2x",
+      "description": "Upscale 512x512 generated educational cutaway illustration to 1024x1024 for Smart Board display"
+    },
+    {
+      "id": "enh_08",
+      "operation": "denoise",
+      "description": "Denoise microscopic cell photograph without hallucinating nonexistent organelles"
+    },
+    {
+      "id": "enh_09",
+      "operation": "deblock_compression",
+      "description": "Clean compression banding in dark navy gradient Smart Board background"
+    },
+    {
+      "id": "enh_10",
+      "operation": "sharpen",
+      "description": "Enhance crispness of fine mechanical gear teeth silhouette within bounded resolution"
+    }
+  ]
+}

@@ -25,6 +25,12 @@ import { requireServerAuth } from '@/lib/auth/serverAuth';
 import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
 import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
 import { defaultXiraCore } from '@/lib/xira/core';
+import {
+  defaultGenerativeImageJobManager,
+} from '@/lib/xira/vision/generative/imageJobManager';
+import { defaultGenerativeProviderRegistry } from '@/lib/xira/vision/generative/inferenceProviderRegistry';
+import { buildStructuredPrompt } from '@/lib/xira/vision/generative/promptIntelligence';
+import { routeXiraVisionRequest } from '@/lib/xira/vision/generative/visionRouter';
 import { XIRA_PRODUCT_INFO, type XiraCapability } from '@/lib/xira/types';
 import { computeScientificFormula, multiplyMatrices } from '@/lib/xira/reason/mathEngine';
 
@@ -44,6 +50,7 @@ const VALID_POST_CAPABILITIES = new Set<XiraCapability>([
   'lesson',
   'visual-plan',
   'multimedia',
+  'vision-gen',
   'knowledge',
   'assessment',
   'narration',
@@ -252,6 +259,121 @@ export async function POST(
           }
         );
         return jsonWithHeaders(env, 200);
+      }
+
+      case 'vision-gen': {
+        const t0 = Date.now();
+        const action = String(body.action || 'status').trim().toLowerCase();
+        const wrapGen = (ok: boolean, data: unknown, error?: { code: string; message: string }, status = 200) =>
+          jsonWithHeaders(
+            {
+              ok,
+              ...(ok ? { data } : { error: { code: error?.code || 'VISION_GEN_ERROR', message: error?.message || 'Generative image request failed', retryable: false } }),
+              meta: {
+                product: XIRA_PRODUCT_INFO.productName,
+                version: XIRA_PRODUCT_INFO.version,
+                apiVersion: XIRA_PRODUCT_INFO.apiVersion,
+                capability: 'vision-gen',
+                provider: defaultGenerativeProviderRegistry.getActiveProvider().providerId,
+                modelUsed: 'xira-vision-generative-v0.1',
+                cached: false,
+                latencyMs: Date.now() - t0,
+                deterministicVerified: true,
+              },
+            },
+            status
+          );
+
+        switch (action) {
+          case 'status':
+          case 'models':
+            return wrapGen(true, defaultGenerativeProviderRegistry.getStatusSnapshot(), undefined, 200);
+          case 'route': {
+            const q = String(body.query || body.prompt || '').trim();
+            if (!q) return wrapGen(false, undefined, { code: 'MISSING_QUERY', message: 'Provide query or prompt.' }, 400);
+            const decision = routeXiraVisionRequest({
+              query: q,
+              conceptSlug: typeof body.conceptSlug === 'string' ? body.conceptSlug : undefined,
+              subject: typeof body.subject === 'string' ? body.subject : undefined,
+              stepTitle: typeof body.stepTitle === 'string' ? body.stepTitle : undefined,
+              hasUploadedImage: Boolean(body.hasUploadedImage),
+              hasEditInstruction: Boolean(body.hasEditInstruction),
+              hasReferenceImage: Boolean(body.hasReferenceImage),
+              hasMask: Boolean(body.hasMask),
+              wantsEnhancement: Boolean(body.wantsEnhancement),
+              wantsOriginalGeneration: Boolean(body.wantsOriginalGeneration),
+              generativeProviderState: defaultGenerativeProviderRegistry.getActiveProvider().getState(),
+            });
+            return wrapGen(true, decision, undefined, 200);
+          }
+          case 'prompt_plan': {
+            const prompt = String(body.prompt || '').trim();
+            if (!prompt) return wrapGen(false, undefined, { code: 'MISSING_PROMPT', message: 'Provide prompt.' }, 400);
+            const plan = buildStructuredPrompt({
+              prompt,
+              negativePrompt: typeof body.negativePrompt === 'string' ? body.negativePrompt : undefined,
+              stylePreference: typeof body.stylePreference === 'string' ? body.stylePreference : undefined,
+              qualityPreference: ['draft', 'balanced', 'high'].includes(body.qualityPreference) ? body.qualityPreference : 'balanced',
+              intent: body.intent === 'educational' ? 'educational' : 'general',
+              verifiedLessonFacts: Array.isArray(body.verifiedLessonFacts) ? body.verifiedLessonFacts.slice(0, 6).map(String) : undefined,
+            });
+            return wrapGen(true, plan, undefined, 200);
+          }
+          case 'imagine': {
+            const prompt = String(body.prompt || '').trim();
+            const ik = String(body.idempotencyKey || `img_${Date.now()}`).trim();
+            const out = await defaultGenerativeImageJobManager.submitImagineJob({
+              userId: user.id,
+              idempotencyKey: ik,
+              request: {
+                prompt,
+                negativePrompt: typeof body.negativePrompt === 'string' ? body.negativePrompt : undefined,
+                resolutionPreset: body.resolutionPreset,
+                seed: typeof body.seed === 'number' ? body.seed : undefined,
+                stylePreference: typeof body.stylePreference === 'string' ? body.stylePreference : undefined,
+                qualityPreference: ['draft', 'balanced', 'high'].includes(body.qualityPreference) ? body.qualityPreference : 'balanced',
+                intent: body.intent === 'educational' ? 'educational' : 'general',
+                modelId: typeof body.modelId === 'string' ? body.modelId : undefined,
+                conceptSlug: typeof body.conceptSlug === 'string' ? body.conceptSlug : undefined,
+                lessonStepId: typeof body.lessonStepId === 'string' ? body.lessonStepId : undefined,
+              },
+            });
+            if (!out.ok) return wrapGen(false, undefined, { code: out.errorCode || 'INVALID_REQUEST', message: out.errorMessage || 'Rejected' }, 400);
+            const httpStatus = out.job?.status === 'completed' ? 200 : 503;
+            return wrapGen(out.job?.status === 'completed', out, out.job?.status === 'completed' ? undefined : { code: out.job?.errorCode || 'PROVIDER_UNAVAILABLE', message: out.job?.errorMessage || 'Generative provider unavailable' }, httpStatus);
+          }
+          case 'edit': {
+            const ik = String(body.idempotencyKey || `edit_${Date.now()}`).trim();
+            const out = await defaultGenerativeImageJobManager.submitEditJob({
+              userId: user.id,
+              idempotencyKey: ik,
+              request: {
+                instruction: String(body.instruction || ''),
+                operation: body.operation || 'natural_language_edit',
+                sourceImageRef: String(body.sourceImageRef || ''),
+                maskImageRef: typeof body.maskImageRef === 'string' ? body.maskImageRef : undefined,
+                preserveUneditedRegions: body.preserveUneditedRegions !== false,
+                strength: typeof body.strength === 'number' ? body.strength : 0.65,
+              },
+            });
+            if (!out.ok) return wrapGen(false, undefined, { code: out.errorCode || 'INVALID_EDIT', message: out.errorMessage || 'Rejected' }, 400);
+            return wrapGen(false, out, { code: out.job?.errorCode || 'PROVIDER_UNAVAILABLE', message: out.job?.errorMessage || 'Edit provider disabled/unavailable' }, 503);
+          }
+          case 'job_status': {
+            const jobId = String(body.jobId || '').trim();
+            const job = defaultGenerativeImageJobManager.getJobForUser(user.id, jobId);
+            if (!job) return wrapGen(false, undefined, { code: 'JOB_NOT_FOUND', message: 'Job not found for authenticated user.' }, 404);
+            return wrapGen(true, job, undefined, 200);
+          }
+          case 'cancel_job': {
+            const jobId = String(body.jobId || '').trim();
+            const res = defaultGenerativeImageJobManager.cancelJob(user.id, jobId);
+            if (!res.ok) return wrapGen(false, undefined, { code: 'CANCEL_FAILED', message: res.error || 'Unable to cancel' }, 400);
+            return wrapGen(true, res, undefined, 200);
+          }
+          default:
+            return wrapGen(false, undefined, { code: 'INVALID_ACTION', message: 'Supported actions: status, models, route, prompt_plan, imagine, edit, job_status, cancel_job.' }, 400);
+        }
       }
 
       case 'narration': {

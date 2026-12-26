@@ -48,6 +48,18 @@ const SmartBoardMultimediaView = dynamic(
   }
 );
 
+const SmartBoardGeneratedImageView = dynamic(
+  () => import('./SmartBoardGeneratedImageView').then((m) => m.SmartBoardGeneratedImageView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex min-h-[160px] items-center justify-center rounded-xl border border-white/10 bg-[#050C1F]/90 text-xs font-mono text-violet-200">
+        Loading AI visual stage...
+      </div>
+    ),
+  }
+);
+
 const ACCENT_HEX: Record<string, { stroke: string; fill: string; text: string }> = {
   cyan: { stroke: '#38BDF8', fill: 'rgba(56,189,248,0.14)', text: '#BAE6FD' },
   violet: { stroke: '#A78BFA', fill: 'rgba(167,139,250,0.15)', text: '#DDD6FE' },
@@ -718,10 +730,12 @@ export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = (
   const spotlightItems = useMemo(() => extractSpotlightLabels(safeSpec).slice(0, 8), [safeSpec]);
   const [spotlightIndex, setSpotlightIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [viewMode, setViewMode] = useState<'diagram' | 'reference' | 'multimedia'>('diagram');
+  const [viewMode, setViewMode] = useState<'diagram' | 'reference' | 'multimedia' | 'generated'>('diagram');
   const [reducedMotion, setReducedMotion] = useState(false);
   const [refImgFailed, setRefImgFailed] = useState(false);
   const [activePinId, setActivePinId] = useState<string | null>(null);
+
+  const hasGeneratedSection = Boolean(safeSpec.generatedImage || safeSpec.generativeStatus);
 
   const hasExternalMultimedia = Boolean(
     safeSpec.multimediaBundle &&
@@ -812,6 +826,16 @@ export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = (
               {isPlaying ? 'Pause' : 'Walkthrough'}
             </button>
           )}
+          {hasGeneratedSection && (
+            <button
+              type="button"
+              data-testid="smartboard-toggle-generated-btn"
+              onClick={() => setViewMode((m) => (m === 'generated' ? 'diagram' : 'generated'))}
+              className="rounded-lg border border-fuchsia-400/40 bg-fuchsia-500/15 px-2 py-0.5 font-mono text-[9px] uppercase text-fuchsia-200 hover:bg-fuchsia-500/25 cursor-pointer"
+            >
+              {viewMode === 'generated' ? 'Diagram' : 'AI Visual'}
+            </button>
+          )}
           {hasExternalMultimedia && (
             <button
               type="button"
@@ -837,7 +861,13 @@ export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = (
         </div>
       </div>
 
-      {viewMode === 'multimedia' && safeSpec.multimediaBundle && hasExternalMultimedia ? (
+      {viewMode === 'generated' && hasGeneratedSection ? (
+        <SmartBoardGeneratedImageView
+          artifact={safeSpec.generatedImage}
+          providerState={safeSpec.generativeStatus}
+          onFallbackToDiagram={() => setViewMode('diagram')}
+        />
+      ) : viewMode === 'multimedia' && safeSpec.multimediaBundle && hasExternalMultimedia ? (
         <SmartBoardMultimediaView
           bundle={safeSpec.multimediaBundle}
           reducedMotion={reducedMotion}

@@ -1,0 +1,30 @@
+{
+  "benchmark_id": "xira_vision_dev_smoke_v1",
+  "split": "development_smoke_only",
+  "text_to_image": [
+    {
+      "id": "dev_01",
+      "category": "educational_illustration",
+      "prompt": "Clean cutaway educational illustration of a solar panel catching golden sunlight over a dark navy backdrop, strictly no text or labels",
+      "seed": 42
+    },
+    {
+      "id": "dev_02",
+      "category": "cinematic_scene",
+      "prompt": "An imaginary futuristic robotics workshop with glowing blue holographic blueprints and warm ambient lighting",
+      "seed": 43
+    },
+    {
+      "id": "dev_03",
+      "category": "photorealistic",
+      "prompt": "A glass prism splitting sunlight into a clear rainbow on a dark slate desk, studio macro photography",
+      "seed": 44
+    },
+    {
+      "id": "dev_04",
+      "category": "spatial_composition",
+      "prompt": "A red sphere on the left and a blue cube on the right resting on a wooden table under soft window light",
+      "seed": 45
+    }
+  ]
+}

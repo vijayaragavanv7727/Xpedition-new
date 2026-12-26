@@ -1,0 +1,14 @@
+# XPEDITION Phase 3A.2 — XIRA Vision Baseline Benchmark Dependencies (Google Colab / Kaggle T4 16 GB VRAM)
+# Do NOT install heavyweight diffusion weights on the owner's 16 GB RAM integrated-graphics laptop.
+# Colab T4 pre-installs CUDA-enabled PyTorch; install/align compatible Diffusers + Quantization + CV libs only.
+diffusers>=0.31.0,<0.36.0
+transformers>=4.46.0,<5.0.0
+accelerate>=1.0.0,<1.6.0
+safetensors>=0.4.5
+huggingface_hub>=0.26.0
+bitsandbytes>=0.44.1
+sentencepiece>=0.2.0
+protobuf>=4.25.0
+Pillow>=10.4.0
+opencv-python-headless>=4.10.0
+numpy>=1.26.0,<2.3.0

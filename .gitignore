@@ -47,6 +47,9 @@ xira/model-lab/*.zip
 xira/model-lab/checkpoints/
 xira/model-lab/outputs/
 xira/model-lab/cache/
+xira/vision-lab/outputs/
+xira/vision-lab/cache/
+xira/vision-lab/.venv/
 **/__pycache__/
 *.pyc
 *.gguf
