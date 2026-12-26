@@ -54,6 +54,31 @@ export function SmartBoardMultimediaView({
 
   const resource = candidates[activeIdx] || null;
 
+  // Listen to official YouTube IFrame postMessage playerState events (origin-checked)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !embedStarted || !resource || resource.provider !== 'youtube_official') {
+      return;
+    }
+    const onMessage = (ev: MessageEvent) => {
+      if (ev.origin !== 'https://www.youtube-nocookie.com' && ev.origin !== 'https://www.youtube.com') return;
+      try {
+        const data = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+        const playerState = data?.info?.playerState;
+        if (playerState === 1) {
+          notifyMultimediaPlaybackState({ state: 'playing', resourceId: resource.resourceId, provider: resource.provider, hasAudio: true });
+        } else if (playerState === 2) {
+          notifyMultimediaPlaybackState({ state: 'paused', resourceId: resource.resourceId, provider: resource.provider, hasAudio: true });
+        } else if (playerState === 0) {
+          notifyMultimediaPlaybackState({ state: 'ended', resourceId: resource.resourceId, provider: resource.provider, hasAudio: true });
+        }
+      } catch {
+        // Ignore non-JSON postMessage frames
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [embedStarted, resource]);
+
   // Reset player state & clean up active playback whenever resource or step changes
   useEffect(() => {
     setEmbedStarted(false);
@@ -181,15 +206,65 @@ export function SmartBoardMultimediaView({
                   </div>
                 </div>
               ) : (
-                <iframe
-                  src={resource.authorizedEmbedUrl}
-                  title={resource.title}
-                  className="h-full w-full border-0"
-                  loading="lazy"
-                  allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  allowFullScreen
-                  referrerPolicy="strict-origin-when-cross-origin"
-                />
+                <div className="flex h-full w-full flex-col">
+                  <iframe
+                    src={
+                      typeof window !== 'undefined' && resource.authorizedEmbedUrl.includes('enablejsapi=1') && !resource.authorizedEmbedUrl.includes('origin=')
+                        ? `${resource.authorizedEmbedUrl}&origin=${encodeURIComponent(window.location.origin)}`
+                        : resource.authorizedEmbedUrl
+                    }
+                    title={resource.title}
+                    className="h-full w-full flex-1 border-0"
+                    loading="lazy"
+                    allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    onError={() => {
+                      notifyMultimediaPlaybackState({
+                        state: 'error',
+                        resourceId: resource.resourceId,
+                        provider: resource.provider,
+                        hasAudio: true,
+                      });
+                      setMediaError(true);
+                    }}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#050C1F] px-2.5 py-1 text-[10px]">
+                    <button
+                      type="button"
+                      data-testid="multimedia-done-youtube-btn"
+                      onClick={() => {
+                        setEmbedStarted(false);
+                        notifyMultimediaPlaybackState({
+                          state: 'ended',
+                          resourceId: resource.resourceId,
+                          provider: resource.provider,
+                          hasAudio: true,
+                        });
+                      }}
+                      className="rounded border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[9.5px] text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                    >
+                      Done Watching (Resume Buddy)
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="multimedia-unavailable-fallback-btn"
+                      onClick={() => {
+                        setEmbedStarted(false);
+                        notifyMultimediaPlaybackState({
+                          state: 'error',
+                          resourceId: resource.resourceId,
+                          provider: resource.provider,
+                          hasAudio: true,
+                        });
+                        setMediaError(true);
+                      }}
+                      className="rounded border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[9.5px] text-amber-200 hover:bg-amber-500/20 cursor-pointer"
+                    >
+                      Video Unavailable? Fallback
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           )}

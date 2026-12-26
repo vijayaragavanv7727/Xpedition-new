@@ -51,7 +51,7 @@
 | **NASA Library** | `Saturn rings Cassini` | **ok (live)** | 6 | 1,017 ms | `The Edge of the Night` (`static_image`, `Public Domain (NASA Media Usage Guidelines)`, `images.nasa.gov/details/PIA17199`) |
 | **NASA Library** | `James Webb Space Telescope Carina Nebula` | **ok (live)** | 3 | 405 ms | `James Webb Space Telescope NIRCam Image of the "Cosmic Cliffs" in Carina Nebula` (`static_image`, `Public Domain (NASA)`) |
 | **Openverse** | `plant leaf chloroplast` | **ok (live)** | 6 | 1,440 ms | `Leaf #2 - IMG_0439` (`static_image`, `CC BY 2.0`) |
-| **YouTube Data API v3** | *(Unconfigured)* | `unconfigured` | 0 | — | `YOUTUBE_API_KEY` absent; fixture path verified separately as `verified_fixture` only |
+| **YouTube Data API v3** | 10 educational concepts (`test/phase3a1YouTubeLive.test.ts`) | **ok (live 10/10)** | 40 raw / 40 ranked | **476.2 ms cold → 0.043 ms warm** | Khan Academy India (`yU--8Zk57-Y`), TED-Ed (`JGO_zDWmkvk`), Amoeba Sisters (`CMiPYHNNg28`), Cognito (`31nyaBdC-q8`), Alt Shift X (`h4OnBYrbCjY`), etc. (1,010 / 10,000 free daily units) |
 | **Live Cache Verification** | NASA `Saturn Rings` via orchestrator | **ok (live → warm)** | 6 | **354 ms cold → 1 ms warm** | **354× latency reduction** on warm cache hit; 1 live API call total across both requests |
 
 ---

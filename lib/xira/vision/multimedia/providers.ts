@@ -432,7 +432,7 @@ export async function searchYouTubeOfficial(ctx: ProviderSearchContext): Promise
     const duration = parseIso8601DurationSeconds(item?.contentDetails?.duration || '');
     if (duration !== null && (duration < 20 || duration > 1800)) continue;
 
-    const embedUrl = `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1`;
+    const embedUrl = `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&enablejsapi=1`;
     if (!isAuthorizedEmbedUrl(embedUrl)) continue;
 
     const title = sanitizePlainText(item?.snippet?.title || '', 140);

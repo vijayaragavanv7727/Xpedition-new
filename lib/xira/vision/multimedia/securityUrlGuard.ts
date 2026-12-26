@@ -184,7 +184,9 @@ export async function safeProviderJsonFetch<T = unknown>(params: {
     return { ok: true, status: res.status, data: JSON.parse(text) as T };
   } catch (err: any) {
     const isAbort = err?.name === 'AbortError';
-    return { ok: false, status: 0, error: isAbort ? 'timeout' : String(err?.message || 'network_error') };
+    const rawMsg = isAbort ? 'timeout' : String(err?.message || 'network_error');
+    const safeMsg = rawMsg.replace(/([?&]key=)[^&\s]+/gi, '$1[REDACTED]');
+    return { ok: false, status: 0, error: safeMsg };
   } finally {
     clearTimeout(timer);
   }

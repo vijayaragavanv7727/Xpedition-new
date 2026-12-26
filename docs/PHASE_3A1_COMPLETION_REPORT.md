@@ -57,7 +57,7 @@ Three credential-free external providers succeeded in real HTTPS live retrieval 
 - **Wikimedia Commons (Live):** `Four stroke engine animation` → 7 results (1,542 ms), top asset `4-Stroke-Engine-with-airflows` (`gif_animation`, `CC BY-SA 3.0`). Two other queries encountered live upstream `cirrussearch-too-busy-error`, now explicitly detected as provider errors and cleanly degraded.
 - **NASA Image & Video Library (Live):** `Saturn rings Cassini` → 6 results (1,017 ms, `PIA17199`, NASA Public Domain); `James Webb Space Telescope Carina Nebula` → 3 results (405 ms, `Cosmic Cliffs`, NASA Public Domain). Live orchestrator cache test measured **354 ms cold → 1 ms warm**.
 - **Openverse (Live):** `plant leaf chloroplast` → 6 results (1,440 ms, `CC BY 2.0`).
-- **YouTube Data API v3:** `YOUTUBE_API_KEY` is not configured in `.env.local`; live retrieval returned `unconfigured` cleanly, and official IFrame embed/player coordination was verified separately using clearly labeled `verified_fixture` records.
+- **YouTube Data API v3 (Live — Completed 2026-12-26):** `YOUTUBE_API_KEY` configured server-side in `.env.local` (verified excluded from Git and 0 hits across 99 compiled browser static chunks). **10 / 10** live educational concepts succeeded returning **40 / 40** verified embeddable public videos (`Khan Academy India`, `TED-Ed`, `Amoeba Sisters`, `Cognito`, `Alt Shift X`, etc.) at **476.2 ms avg cold → 0.043 ms avg warm**, consuming **1,010 / 10,000** free daily units. Full report: `docs/PHASE_3A1_YOUTUBE_LIVE_VERIFICATION.md`.
 
 ---
 
@@ -172,7 +172,7 @@ Executed via Playwright Chromium (`test/phase3a1MultimediaBrowserQa.ts`) against
 
 ## 18. Known Limitations
 
-1. `YOUTUBE_API_KEY` is not provisioned locally; live YouTube Data API v3 calls remain unverified until an owner-supplied free-tier key is configured (official IFrame embed & Buddy coordination were verified via fixtures).
+1. Headless Chromium on `http://127.0.0.1` can trigger YouTube's anti-bot/origin embed restriction (*"This video is unavailable — Watch on YouTube"*) on certain videos even when `status.embeddable === true`; real student playback should be spot-checked on the production HTTPS domain once deployed with `YOUTUBE_API_KEY` set in Vercel server env.
 2. Wikimedia Commons CirrusSearch intermittently returns `cirrussearch-too-busy-error` under upstream load; handled gracefully via error detection and multi-provider fallback.
 3. Metadata-based relevance ranking cannot verify pixel/audio scientific accuracy autonomously; external assets carry an explicit `metadataRelevanceOnly` disclaimer.
 4. Real PostgreSQL 16 tests ran against the local Supabase auth shim rather than live hosted GoTrue/PostgREST; live Supabase `trkiwjifuaaeitvyxwpb` remains unmodified.
@@ -181,7 +181,7 @@ Executed via Playwright Chromium (`test/phase3a1MultimediaBrowserQa.ts`) against
 
 ## 19. Pending Credentials or Owner Actions
 
-1. **(Optional) YouTube Data API v3 Free Key:** Set `YOUTUBE_API_KEY` in server-side `.env.local` / Vercel server env to enable live YouTube educational video discovery (within the free 10,000 units/day quota).
+1. **Vercel Server Env (When Deploying):** Add `YOUTUBE_API_KEY` to Vercel server-side environment variables (never `NEXT_PUBLIC_`) when deploying Phase 3A.1.
 2. **Supabase Production Migration (`001`–`005`):** Take a verified fresh backup of `trkiwjifuaaeitvyxwpb` and explicitly approve migration execution before touching live production tables.
 3. **GitHub Push / Vercel Deploy:** Review local branch `phase-3a1/intelligent-multimedia-retrieval` before authorizing any push or deployment.
 
