@@ -21,16 +21,20 @@ import {
 import { getStoreData } from '@/lib/store';
 import {
   CAMERA_PRESETS,
-  FIRST_SETTLEMENT_BUILDINGS,
   GRAPHICS_PRESETS,
   WORLD_TAGLINE,
   WORLD_TITLE,
   detectInitialGraphicsQuality,
 } from '@/lib/world3d/config';
+import {
+  KINGDOM_BUILDINGS,
+  getBuildingById,
+  getBuildingWorldPosition,
+  type KingdomBuildingDefinition,
+} from '@/lib/world3d/buildings';
 import type {
   CameraPresetId,
   GraphicsQuality,
-  SettlementBuildingSpec,
   World3DDiagnostics,
 } from '@/lib/world3d/types';
 import { TerrainAndWater3D } from './TerrainAndWater3D';
@@ -117,7 +121,7 @@ export default function KingdomWorld3D() {
   const [quality, setQuality] = useState<GraphicsQuality>('medium');
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
   const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false); // Strictly hidden by default!
-  const [selectedBuilding, setSelectedBuilding] = useState<SettlementBuildingSpec | null>(null);
+  const [selectedBuilding, setSelectedBuilding] = useState<KingdomBuildingDefinition | null>(null);
   const [activePreset, setActivePreset] = useState<CameraPresetId>('aerial');
   const [diagnostics, setDiagnostics] = useState<World3DDiagnostics | null>(null);
   const [learnerStats, setLearnerStats] = useState({ level: 1, xp: 0, streak: 0 });
@@ -187,9 +191,9 @@ export default function KingdomWorld3D() {
     }));
   }, []);
 
-  const handleSelectBuilding = useCallback((building: SettlementBuildingSpec) => {
+  const handleSelectBuilding = useCallback((building: KingdomBuildingDefinition) => {
     setSelectedBuilding(building);
-    const [bx, by, bz] = building.position;
+    const [bx, by, bz] = getBuildingWorldPosition(building);
     const [fx, fy, fz] = building.focusOffset;
     const [tx, ty, tz] = building.focusTargetOffset;
     setCameraGoal((prev) => ({
@@ -219,7 +223,7 @@ export default function KingdomWorld3D() {
           setSelectedBuilding(null);
           return;
         }
-        const found = FIRST_SETTLEMENT_BUILDINGS.find((b) => b.id === buildingId);
+        const found = getBuildingById(buildingId) ?? KINGDOM_BUILDINGS.find((b) => b.id === buildingId);
         if (found) handleSelectBuilding(found);
       },
       toggleDiagnostics: (visible: boolean) => setShowDiagnostics(visible),
@@ -587,8 +591,8 @@ export default function KingdomWorld3D() {
           </div>
           <p className="text-xs text-slate-200 leading-relaxed">{selectedBuilding.description}</p>
           <div className="rounded-lg bg-white/5 border border-white/10 px-2.5 py-2 text-[11px] text-slate-300">
-            <span className="text-sky-300 font-semibold">3D Craftsmanship: </span>
-            {selectedBuilding.architecturalNotes}
+            <span className="text-sky-300 font-semibold">Architectural Tier 1/{selectedBuilding.maxTier}: </span>
+            {selectedBuilding.tiers[0]?.architecturalChanges}
           </div>
           <div className="pt-1 flex items-center gap-2">
             <Link
