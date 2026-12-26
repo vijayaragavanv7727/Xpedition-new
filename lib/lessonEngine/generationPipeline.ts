@@ -18,6 +18,7 @@ import { defaultAiOrchestrator, type AiOrchestrator } from '../ai/orchestrator';
 import { UNTRUSTED_INPUT_SECURITY_RULE, wrapUntrustedInput } from '../security/piiScrubber';
 import type { ProgrammaticVisualKind } from '../visualEngine/types';
 import { synthesizeVisualSpecV2 } from '../xira/vision/visualSpecSynthesizer';
+import { defaultXiraMultimediaOrchestrator } from '../xira/vision/multimedia/multimediaOrchestrator';
 import {
   understandConceptQuery,
   type AcademicDifficulty,
@@ -477,9 +478,61 @@ export class UniversalLessonPipeline {
         }
       });
 
+      // Phase 3A.1 step-level multimedia enrichment (deduplicated across steps; never blocks lesson load)
+      let multimediaEnrichedSteps = enrichedSteps;
+      try {
+        const allowNet = input.allowNetworkGrounding !== false;
+        const excludeUrls = new Set<string>();
+        multimediaEnrichedSteps = await Promise.all(
+          enrichedSteps.map(async (st, idx) => {
+            // Attach external multimedia selectively on up to 3 high-value visual steps to avoid clutter
+            const allowStepNet = allowNet && idx < 3;
+            try {
+              const bundle = await defaultXiraMultimediaOrchestrator.resolveStepMultimedia(
+                {
+                  conceptSlug: validation.lesson!.conceptSlug,
+                  conceptName: validation.lesson!.conceptName,
+                  subject: validation.lesson!.subject,
+                  stepId: st.id,
+                  stepNumber: st.stepNumber,
+                  stepTitle: st.title,
+                  stepStage: st.stage,
+                  learningObjective: st.learningObjective,
+                  conciseTheory: st.conciseTheory,
+                  difficulty: st.difficulty,
+                  language,
+                },
+                {
+                  allowNetwork: allowStepNet,
+                  excludeUrls,
+                  maxExternalProviders: 2,
+                }
+              );
+              const hasUsefulMedia =
+                (bundle.primaryResource && bundle.primaryResource.provider !== 'xpedition_deterministic') ||
+                bundle.externalLinks.length > 0;
+              if (hasUsefulMedia && st.visualSpec) {
+                return {
+                  ...st,
+                  visualSpec: {
+                    ...st.visualSpec,
+                    multimediaBundle: bundle,
+                  },
+                };
+              }
+            } catch {
+              // Deterministic visual remains intact on any multimedia error
+            }
+            return st;
+          })
+        );
+      } catch {
+        multimediaEnrichedSteps = enrichedSteps;
+      }
+
       const enrichedLesson: UniversalLessonV1 = {
         ...validation.lesson,
-        steps: enrichedSteps,
+        steps: multimediaEnrichedSteps,
       };
 
       // Stage 4: Durable Persistence into Shared Cache

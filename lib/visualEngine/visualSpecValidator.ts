@@ -292,12 +292,31 @@ function validateVisualSpecInternal(raw: unknown, depth: number): VisualValidati
   }
   const d = data as Record<string, any>;
   const v2Extra = sanitizeV2Envelope(obj, errors, depth);
+  const rawMb = obj.multimediaBundle as Record<string, unknown> | undefined;
+  const multimediaBundle =
+    rawMb &&
+    typeof rawMb === 'object' &&
+    typeof rawMb.stepId === 'string' &&
+    typeof rawMb.conceptId === 'string' &&
+    !hasUnsafeString(rawMb)
+      ? (rawMb as unknown as ProgrammaticVisualSpec['multimediaBundle'])
+      : undefined;
   const wrap = (cleanData: any, providerId: ProgrammaticVisualSpec['providerId'] = 'programmatic_svg'): VisualValidationResult =>
     errors.length === 0
       ? {
           valid: true,
           errors: [],
-          sanitized: { ...v2Extra, kind, title, caption, altText, explanation, data: cleanData, providerId },
+          sanitized: {
+            ...v2Extra,
+            ...(multimediaBundle ? { multimediaBundle } : {}),
+            kind,
+            title,
+            caption,
+            altText,
+            explanation,
+            data: cleanData,
+            providerId,
+          },
         }
       : { valid: false, errors };
 

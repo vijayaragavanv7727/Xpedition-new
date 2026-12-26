@@ -22,6 +22,55 @@ export interface BuddyNarrationProgressDetail {
 }
 
 export const BUDDY_NARRATION_PROGRESS_EVENT = 'xpedition:buddy-narration-progress';
+export const BUDDY_MULTIMEDIA_EVENT = 'xpedition:multimedia-playback-state';
+
+export interface BuddyMultimediaPlaybackDetail {
+  state: 'playing' | 'paused' | 'ended' | 'error' | 'closed';
+  resourceId: string;
+  provider: string;
+  hasAudio: boolean;
+}
+
+let buddyPausedByMultimedia = false;
+
+/**
+ * Coordinates Buddy narration with Smart Board multimedia playback:
+ *   - Automatically pauses Buddy narration when a video with audio starts playing
+ *     (prevents overlapping audio tracks).
+ *   - Emits `xpedition:multimedia-playback-state` using actual player lifecycle events.
+ *   - Resumes Buddy ONLY if Buddy was actively paused by multimedia playback when media ends.
+ */
+export function notifyMultimediaPlaybackState(
+  detail: BuddyMultimediaPlaybackDetail,
+  onBuddyStatusChange?: (status: BuddyPlaybackStatus) => void
+): { buddyPaused: boolean; buddyResumed: boolean } {
+  let buddyPaused = false;
+  let buddyResumed = false;
+
+  if (detail.state === 'playing' && detail.hasAudio) {
+    if (pauseBuddySpeech(onBuddyStatusChange)) {
+      buddyPausedByMultimedia = true;
+      buddyPaused = true;
+    }
+  } else if (detail.state === 'ended' || detail.state === 'error' || detail.state === 'closed') {
+    if (buddyPausedByMultimedia && detail.state === 'ended') {
+      buddyPausedByMultimedia = false;
+      buddyResumed = resumeBuddySpeech(onBuddyStatusChange);
+    } else {
+      buddyPausedByMultimedia = false;
+    }
+  }
+
+  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent<BuddyMultimediaPlaybackDetail>(BUDDY_MULTIMEDIA_EVENT, { detail }));
+    } catch {
+      // ignore
+    }
+  }
+
+  return { buddyPaused, buddyResumed };
+}
 
 export interface BuddySpeakOptions {
   text: string;

@@ -9,6 +9,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import type { WikimediaImageAsset } from '@/lib/xira/vision/types';
 import type {
   ComparisonSpecData,
@@ -34,6 +35,18 @@ import { BUDDY_NARRATION_PROGRESS_EVENT, type BuddyNarrationProgressDetail } fro
 import { InteractiveChartView, InteractiveMathGraphView } from './InteractiveMathChartView';
 import { ScientificSimulationView } from './ScientificSimulationView';
 import { Procedural3DStage } from './Procedural3DStage';
+
+const SmartBoardMultimediaView = dynamic(
+  () => import('./SmartBoardMultimediaView').then((m) => m.SmartBoardMultimediaView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex min-h-[160px] items-center justify-center rounded-xl border border-white/10 bg-[#050C1F]/90 text-xs font-mono text-cyan-200">
+        Loading verified educational media...
+      </div>
+    ),
+  }
+);
 
 const ACCENT_HEX: Record<string, { stroke: string; fill: string; text: string }> = {
   cyan: { stroke: '#38BDF8', fill: 'rgba(56,189,248,0.14)', text: '#BAE6FD' },
@@ -705,10 +718,18 @@ export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = (
   const spotlightItems = useMemo(() => extractSpotlightLabels(safeSpec).slice(0, 8), [safeSpec]);
   const [spotlightIndex, setSpotlightIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [viewMode, setViewMode] = useState<'diagram' | 'reference'>('diagram');
+  const [viewMode, setViewMode] = useState<'diagram' | 'reference' | 'multimedia'>('diagram');
   const [reducedMotion, setReducedMotion] = useState(false);
   const [refImgFailed, setRefImgFailed] = useState(false);
   const [activePinId, setActivePinId] = useState<string | null>(null);
+
+  const hasExternalMultimedia = Boolean(
+    safeSpec.multimediaBundle &&
+      ((safeSpec.multimediaBundle.primaryResource &&
+        safeSpec.multimediaBundle.primaryResource.provider !== 'xpedition_deterministic') ||
+        safeSpec.multimediaBundle.secondaryResources.some((r) => r.provider !== 'xpedition_deterministic') ||
+        safeSpec.multimediaBundle.externalLinks.length > 0)
+  );
 
   useEffect(() => {
     setSpotlightIndex(0);
@@ -791,13 +812,23 @@ export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = (
               {isPlaying ? 'Pause' : 'Walkthrough'}
             </button>
           )}
+          {hasExternalMultimedia && (
+            <button
+              type="button"
+              data-testid="smartboard-toggle-multimedia-btn"
+              onClick={() => setViewMode((m) => (m === 'multimedia' ? 'diagram' : 'multimedia'))}
+              className="rounded-lg border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 font-mono text-[9px] uppercase text-sky-200 hover:bg-sky-500/25 cursor-pointer"
+            >
+              {viewMode === 'multimedia' ? 'Diagram' : 'Media'}
+            </button>
+          )}
           {referenceImage && (
             <button
               type="button"
-              onClick={() => setViewMode((m) => (m === 'diagram' ? 'reference' : 'diagram'))}
+              onClick={() => setViewMode((m) => (m === 'reference' ? 'diagram' : 'reference'))}
               className="rounded-lg border border-violet-400/35 bg-violet-500/15 px-2 py-0.5 font-mono text-[9px] uppercase text-violet-200 hover:bg-violet-500/25 cursor-pointer"
             >
-              {viewMode === 'diagram' ? 'OER Photo' : 'Diagram'}
+              {viewMode === 'reference' ? 'Diagram' : 'OER Photo'}
             </button>
           )}
           <span className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] uppercase text-emerald-300">
@@ -806,7 +837,13 @@ export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = (
         </div>
       </div>
 
-      {viewMode === 'reference' && referenceImage && !refImgFailed ? (
+      {viewMode === 'multimedia' && safeSpec.multimediaBundle && hasExternalMultimedia ? (
+        <SmartBoardMultimediaView
+          bundle={safeSpec.multimediaBundle}
+          reducedMotion={reducedMotion}
+          onFallbackToDiagram={() => setViewMode('diagram')}
+        />
+      ) : viewMode === 'reference' && referenceImage && !refImgFailed ? (
         <div className="space-y-2.5" data-testid="wikimedia-reference-view">
           <div className="relative overflow-hidden rounded-xl border border-white/10 bg-black/40">
             {/* eslint-disable-next-line @next/next/no-img-element */}

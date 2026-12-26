@@ -44,6 +44,12 @@ import {
 } from './types';
 import { buildVisualNarrationPlan } from './voice';
 import { defaultXiraVisualOrchestrator, type OrchestratedVisualResult, type XiraVisualOrchestrator } from './vision/visualOrchestrator';
+import {
+  defaultXiraMultimediaOrchestrator,
+  type ResolveStepMultimediaOptions,
+  type XiraMultimediaOrchestrator,
+} from './vision/multimedia/multimediaOrchestrator';
+import type { MultimediaIntentInput, StepMultimediaBundle } from './vision/multimedia/multimediaTypes';
 import type { PlanStepVisualInput } from './vision/visualPlanner';
 
 export class XiraCoreEngine {
@@ -54,6 +60,7 @@ export class XiraCoreEngine {
   readonly memory: XiraMemoryStore;
   readonly slmAdapter: XiraSlmInferenceAdapter;
   readonly adaptive: AdaptiveLearningService;
+  readonly multimedia: XiraMultimediaOrchestrator;
 
   constructor(deps?: {
     orchestrator?: AiOrchestrator;
@@ -63,6 +70,7 @@ export class XiraCoreEngine {
     memory?: XiraMemoryStore;
     slmAdapter?: XiraSlmInferenceAdapter;
     adaptive?: AdaptiveLearningService;
+    multimedia?: XiraMultimediaOrchestrator;
   }) {
     this.orchestrator = deps?.orchestrator ?? defaultAiOrchestrator;
     this.slmAdapter = deps?.slmAdapter ?? new XiraSlmInferenceAdapter();
@@ -71,6 +79,7 @@ export class XiraCoreEngine {
     this.knowledge = deps?.knowledge ?? defaultXiraKnowledgeEngine;
     this.memory = deps?.memory ?? defaultXiraMemoryStore;
     this.adaptive = deps?.adaptive ?? defaultAdaptiveLearningService;
+    this.multimedia = deps?.multimedia ?? defaultXiraMultimediaOrchestrator;
   }
 
   selectRouteForCapability(
@@ -91,7 +100,7 @@ export class XiraCoreEngine {
       };
     }
 
-    if (capability === 'visual-plan' || capability === 'knowledge' || capability === 'narration' || capability === 'adaptive' || capability === 'status' || capability === 'models') {
+    if (capability === 'visual-plan' || capability === 'multimedia' || capability === 'knowledge' || capability === 'narration' || capability === 'adaptive' || capability === 'status' || capability === 'models') {
       return {
         capability,
         complexityTier: 'deterministic',
@@ -213,6 +222,45 @@ export class XiraCoreEngine {
         cached: res.cached,
         latencyMs: Date.now() - t0,
         deterministicVerified: res.quality.passed,
+      },
+    };
+  }
+
+  async resolveStepMultimedia(
+    params: MultimediaIntentInput & { userId?: string },
+    options?: ResolveStepMultimediaOptions
+  ): Promise<XiraResponseEnvelope<StepMultimediaBundle>> {
+    const t0 = Date.now();
+    // Enrich with Phase 3 adaptive mastery & misconceptions strictly server-side (zero PII sent to providers)
+    let masteryState = params.masteryState;
+    let activeMisconceptions = params.activeMisconceptions;
+    if (params.userId) {
+      const m = this.adaptive.getConceptMastery(params.userId, params.conceptSlug);
+      if (!masteryState && m.verifiedAttempts > 0) masteryState = m.state;
+      if (!activeMisconceptions) {
+        activeMisconceptions = this.adaptive.misconceptionTracker
+          .listForUser(params.userId, { status: 'active', conceptSlug: params.conceptSlug })
+          .map((x) => x.code);
+      }
+    }
+
+    const bundle = await this.multimedia.resolveStepMultimedia(
+      { ...params, masteryState, activeMisconceptions },
+      options
+    );
+    return {
+      ok: true,
+      data: bundle,
+      meta: {
+        product: XIRA_PRODUCT_INFO.productName,
+        version: XIRA_PRODUCT_INFO.version,
+        apiVersion: XIRA_PRODUCT_INFO.apiVersion,
+        capability: 'multimedia',
+        provider: bundle.primaryResource?.provider || 'xpedition_deterministic',
+        modelUsed: 'xira-vision-multimedia-v0.1',
+        cached: bundle.cached,
+        latencyMs: Date.now() - t0,
+        deterministicVerified: bundle.primaryResource?.verificationStatus === 'verified_deterministic',
       },
     };
   }

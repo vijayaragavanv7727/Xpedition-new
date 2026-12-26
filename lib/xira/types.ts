@@ -26,6 +26,7 @@ export type XiraCapability =
   | 'curriculum'
   | 'lesson'
   | 'visual-plan'
+  | 'multimedia'
   | 'knowledge'
   | 'assessment'
   | 'narration'

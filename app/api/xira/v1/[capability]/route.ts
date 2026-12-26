@@ -43,6 +43,7 @@ const VALID_POST_CAPABILITIES = new Set<XiraCapability>([
   'curriculum',
   'lesson',
   'visual-plan',
+  'multimedia',
   'knowledge',
   'assessment',
   'narration',
@@ -221,6 +222,35 @@ export async function POST(
           formulaSnippet: typeof body.formulaSnippet === 'string' ? body.formulaSnippet : undefined,
           allowWikimediaRetrieval: body.allowWikimediaRetrieval === true && process.env.XIRA_WIKIMEDIA_ENABLED !== 'false',
         });
+        return jsonWithHeaders(env, 200);
+      }
+
+      case 'multimedia': {
+        const conceptName = String(body.conceptName || body.query || '').trim();
+        const stepTitle = String(body.stepTitle || conceptName).trim();
+        if (!conceptName) {
+          return jsonWithHeaders({ ok: false, error: { code: 'MISSING_CONCEPT', message: 'Provide conceptName.', retryable: false } }, 400);
+        }
+        const env = await defaultXiraCore.resolveStepMultimedia(
+          {
+            userId: user.id,
+            conceptSlug: String(body.conceptSlug || conceptName).toLowerCase().replace(/[^a-z0-9_]/g, '_'),
+            conceptName,
+            subject: String(body.subject || 'General'),
+            stepId: String(body.stepId || 'step_1'),
+            stepNumber: Number(body.stepNumber) || 1,
+            stepTitle,
+            stepStage: typeof body.stepStage === 'string' ? body.stepStage : undefined,
+            learningObjective: typeof body.learningObjective === 'string' ? body.learningObjective : undefined,
+            conciseTheory: typeof body.conciseTheory === 'string' ? body.conciseTheory : undefined,
+            difficulty: ['beginner', 'intermediate', 'advanced'].includes(body.difficulty) ? body.difficulty : undefined,
+            language: ['english', 'tanglish', 'tamil'].includes(body.language) ? body.language : undefined,
+          },
+          {
+            allowNetwork: body.allowNetwork !== false,
+            bypassCache: Boolean(body.bypassCache),
+          }
+        );
         return jsonWithHeaders(env, 200);
       }
 

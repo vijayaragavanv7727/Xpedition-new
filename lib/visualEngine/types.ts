@@ -6,6 +6,8 @@
  * HTML, JavaScript, or shader execution).
  */
 
+import type { StepMultimediaBundle } from '../xira/vision/multimedia/multimediaTypes';
+
 export type ProgrammaticVisualKind =
   | 'flowchart'
   | 'process_diagram'
@@ -363,6 +365,7 @@ export interface ProgrammaticVisualSpec {
   narrationSync?: Array<{ cueIndex: number; targetId: string; spokenFocus: string }>;
   overlayPins?: VisualOverlayPin[];
   sourceAttribution?: VisualSourceAttribution;
+  multimediaBundle?: StepMultimediaBundle;
   fallbackSpec?: ProgrammaticVisualSpec;
 }
 
