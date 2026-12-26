@@ -23,7 +23,7 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
               "font-src 'self' https://fonts.gstatic.com data:",
               "img-src 'self' data: blob: https://*.supabase.co https://lh3.googleusercontent.com https://upload.wikimedia.org https://images-assets.nasa.gov https://i.ytimg.com https://api.openverse.org https://live.staticflickr.com",
-              "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://accounts.google.com",
+              "connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://accounts.google.com",
               "media-src 'self' blob: https://upload.wikimedia.org https://images-assets.nasa.gov",
               "frame-src 'self' https://accounts.google.com https://www.youtube-nocookie.com https://www.youtube.com https://phet.colorado.edu",
               "frame-ancestors 'none'",
