@@ -281,7 +281,46 @@ function matchCuratedWithTypoTolerance(cleanedLower: string): string | null {
   return null;
 }
 
+const MAX_UNDERSTAND_CACHE = 256;
+const understandCache = new Map<string, ConceptUnderstandingResult>();
+
+export function clearConceptUnderstandingCache(): void {
+  understandCache.clear();
+}
+
 export function understandConceptQuery(
+  rawInput: string,
+  options?: { explicitDifficulty?: AcademicDifficulty; skipClarification?: boolean }
+): ConceptUnderstandingResult {
+  const cacheKey = `${String(rawInput ?? '').trim().toLowerCase()}::${options?.explicitDifficulty ?? ''}::${options?.skipClarification ? '1' : '0'}`;
+  const hit = understandCache.get(cacheKey);
+  if (hit) {
+    return {
+      ...hit,
+      prerequisites: [...hit.prerequisites],
+      learningObjectives: [...hit.learningObjectives],
+      relatedConcepts: [...hit.relatedConcepts],
+      recommendedSequence: [...hit.recommendedSequence],
+      ...(hit.clarificationOptions ? { clarificationOptions: hit.clarificationOptions.map((o) => ({ ...o })) } : {}),
+    };
+  }
+  const computed = computeConceptUnderstanding(rawInput, options);
+  if (understandCache.size >= MAX_UNDERSTAND_CACHE) {
+    const oldest = understandCache.keys().next().value;
+    if (oldest) understandCache.delete(oldest);
+  }
+  understandCache.set(cacheKey, computed);
+  return {
+    ...computed,
+    prerequisites: [...computed.prerequisites],
+    learningObjectives: [...computed.learningObjectives],
+    relatedConcepts: [...computed.relatedConcepts],
+    recommendedSequence: [...computed.recommendedSequence],
+    ...(computed.clarificationOptions ? { clarificationOptions: computed.clarificationOptions.map((o) => ({ ...o })) } : {}),
+  };
+}
+
+function computeConceptUnderstanding(
   rawInput: string,
   options?: { explicitDifficulty?: AcademicDifficulty; skipClarification?: boolean }
 ): ConceptUnderstandingResult {

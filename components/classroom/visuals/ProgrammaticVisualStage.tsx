@@ -30,11 +30,32 @@ import type {
   TimelineSpecData,
 } from '@/lib/visualEngine/types';
 import { buildSafeFallbackVisualSpec, validateVisualSpec } from '@/lib/visualEngine/visualSpecValidator';
-import { KaTeXRenderer } from '@/components/learning-objects/KaTeXRenderer';
 import { BUDDY_NARRATION_PROGRESS_EVENT, type BuddyNarrationProgressDetail } from '@/lib/audio/buddySpeechController';
-import { InteractiveChartView, InteractiveMathGraphView } from './InteractiveMathChartView';
-import { ScientificSimulationView } from './ScientificSimulationView';
-import { Procedural3DStage } from './Procedural3DStage';
+
+const KaTeXRenderer = dynamic(
+  () => import('@/components/learning-objects/KaTeXRenderer').then((m) => m.KaTeXRenderer),
+  { ssr: false }
+);
+
+const InteractiveMathGraphView = dynamic(
+  () => import('./InteractiveMathChartView').then((m) => m.InteractiveMathGraphView),
+  { ssr: false }
+);
+
+const InteractiveChartView = dynamic(
+  () => import('./InteractiveMathChartView').then((m) => m.InteractiveChartView),
+  { ssr: false }
+);
+
+const ScientificSimulationView = dynamic(
+  () => import('./ScientificSimulationView').then((m) => m.ScientificSimulationView),
+  { ssr: false }
+);
+
+const Procedural3DStage = dynamic(
+  () => import('./Procedural3DStage').then((m) => m.Procedural3DStage),
+  { ssr: false }
+);
 
 const SmartBoardMultimediaView = dynamic(
   () => import('./SmartBoardMultimediaView').then((m) => m.SmartBoardMultimediaView),

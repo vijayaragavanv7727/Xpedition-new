@@ -236,7 +236,7 @@ function compute2DDepth(entity: WorldEntityLayout): number {
 }
 
 // Reusable Building Renderer with Bottom-Ground Contact
-function BuildingEntity({
+const BuildingEntity = React.memo(function BuildingEntity({
   entity,
   onClick,
 }: {
@@ -263,6 +263,8 @@ function BuildingEntity({
       <img
         src={entity.src}
         alt={entity.name}
+        loading="lazy"
+        decoding="async"
         className="w-full h-auto object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.5)] select-none"
         draggable={false}
       />
@@ -270,10 +272,10 @@ function BuildingEntity({
       <div className="w-[78%] h-[5px] sm:h-[7px] bg-black/35 rounded-full blur-[2px] -mt-1.5 pointer-events-none" />
     </div>
   );
-}
+});
 
 // Reusable Character & Worker Renderer with Foot Grounding
-function CharacterEntity({
+const CharacterEntity = React.memo(function CharacterEntity({
   entity,
   delay = '0s',
   onClick,
@@ -303,6 +305,8 @@ function CharacterEntity({
         <img
           src={entity.src}
           alt={entity.name}
+          loading="lazy"
+          decoding="async"
           className="w-full h-auto object-contain select-none drop-shadow-[0_3px_8px_rgba(0,0,0,0.4)]"
           draggable={false}
         />
@@ -311,10 +315,10 @@ function CharacterEntity({
       <div className="w-[60%] h-[3px] sm:h-[4px] bg-black/50 rounded-full blur-[1px] -mt-0.5 pointer-events-none" />
     </div>
   );
-}
+});
 
 // Reusable Animal Renderer
-function AnimalEntity({
+const AnimalEntity = React.memo(function AnimalEntity({
   entity,
   delay = '0s',
   isFlying = false,
@@ -348,6 +352,8 @@ function AnimalEntity({
         <img
           src={entity.src}
           alt={entity.name}
+          loading="lazy"
+          decoding="async"
           className="w-full h-auto object-contain select-none drop-shadow-[0_3px_6px_rgba(0,0,0,0.3)]"
           draggable={false}
         />
@@ -357,7 +363,7 @@ function AnimalEntity({
       )}
     </div>
   );
-}
+});
 
 const STAGE_TITLES: Record<number, { title: string; subtitle: string }> = {
   0: { title: 'Stage 0: Untouched Wilderness', subtitle: 'The vast fertile land awaits the first pioneer.' },
@@ -544,10 +550,18 @@ export default function WorldStage() {
   };
 
   const { buildings, characters, animals } = WORLD_LAYOUT;
+  const [tabHidden, setTabHidden] = useState(false);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVis = () => setTabHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   const activeAvatarId = avatarId || 'learner';
   const learnerEntity: WorldEntityLayout = useMemo(() => {
-    const base = buildings ? characters.learner : WORLD_LAYOUT.characters.learner;
+    const base = characters.learner;
     const avatarMap: Record<string, string> = {
       learner: '/world/characters/learner.png',
       builder: '/world/characters/builder.png',
@@ -619,13 +633,15 @@ export default function WorldStage() {
 
       {/* Main 16:9 Continuous Game World Canvas */}
       <main
-        className="relative w-full max-w-[1600px] aspect-[16/9] rounded-2xl overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.85)] border border-slate-800/80 bg-slate-950 select-none"
+        data-tab-hidden={tabHidden ? 'true' : 'false'}
+        className={`relative w-full max-w-[1600px] aspect-[16/9] rounded-2xl overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.85)] border border-slate-800/80 bg-slate-950 select-none ${tabHidden ? '[&_*]:[animation-play-state:paused]' : ''}`}
       >
         {/* Layer 0: Continuous Land Base Terrain */}
         <div className="absolute inset-0 w-full h-full pointer-events-none z-0">
           <img
             src="/world/terrain/land-base.png"
             alt="Xpedition World Continuous Land"
+            decoding="async"
             className="w-full h-full object-cover object-center select-none"
             draggable={false}
           />

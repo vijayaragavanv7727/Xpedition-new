@@ -129,6 +129,7 @@ export function createDatabase(server: { host: string; port: string }, name: str
     'supabase/migrations/20261226_004_phase3_adaptive_mastery.sql',
     'supabase/migrations/20261226_005_phase3a1_multimedia_cache.sql',
     'supabase/migrations/20261226_006_phase3a2_generative_image_jobs.sql',
+    'supabase/migrations/20261227_007_phase4_performance_indexes.sql',
   ]) {
     if (fs.existsSync(path.join(ROOT, mig))) {
       files.push(mig);

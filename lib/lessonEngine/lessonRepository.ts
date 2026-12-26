@@ -445,6 +445,28 @@ export class UniversalLessonRepository {
     }
   }
 
+  invalidateCachedLesson(cacheKey: string): boolean {
+    return this.localLessons.delete(cacheKey);
+  }
+
+  pruneExpiredLocalCache(nowMs = Date.now()): { lessonsRemoved: number; explanationsRemoved: number } {
+    let lessonsRemoved = 0;
+    for (const [k, v] of this.localLessons.entries()) {
+      if (v.expiresAt <= nowMs) {
+        this.localLessons.delete(k);
+        lessonsRemoved += 1;
+      }
+    }
+    let explanationsRemoved = 0;
+    for (const [k, v] of this.localXiraCache.entries()) {
+      if (v.expiresAt <= nowMs) {
+        this.localXiraCache.delete(k);
+        explanationsRemoved += 1;
+      }
+    }
+    return { lessonsRemoved, explanationsRemoved };
+  }
+
   clearLocalCaches() {
     this.localLessons.clear();
     this.localAliases.clear();

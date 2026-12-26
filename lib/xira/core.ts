@@ -61,6 +61,19 @@ export class XiraCoreEngine {
   readonly slmAdapter: XiraSlmInferenceAdapter;
   readonly adaptive: AdaptiveLearningService;
   readonly multimedia: XiraMultimediaOrchestrator;
+  private readonly inFlightExplain = new Map<string, Promise<any>>();
+  private readonly explainCache = new Map<
+    string,
+    {
+      reply: string;
+      deterministicMath?: DeterministicReasonResult;
+      groundedSources: Array<{ title: string; publisher: string; url?: string; license: string }>;
+      routing: XiraRoutingDecision;
+      provider: string;
+      modelUsed?: string;
+      expiresAt: number;
+    }
+  >();
 
   constructor(deps?: {
     orchestrator?: AiOrchestrator;
@@ -376,6 +389,49 @@ export class XiraCoreEngine {
 
     // 3. Lesson-isolated memory turns (never leaks across concepts!)
     const priorTurns = this.memory.getContextTurns(params.userId, conceptSlug, 3);
+    const normMsg = cleanMessage.toLowerCase().replace(/\s+/g, ' ').trim();
+    const stepKey = params.stepContext?.stepId || 'general';
+    const isPersonal = priorTurns.length > 0 || Boolean(params.adaptiveProfile);
+    // Strict private vs. public cache separation: personalized/history turns are ALWAYS user-scoped.
+    const cacheKey = isPersonal
+      ? `priv::${params.userId}::${params.capability}::${conceptSlug}::${stepKey}::${normMsg}`
+      : `pub::${params.capability}::${conceptSlug}::${stepKey}::${guidance.effectiveDifficulty}::${normMsg}`;
+    const inFlightKey = `${params.userId}::${cacheKey}`;
+
+    const cachedHit = this.explainCache.get(cacheKey);
+    if (cachedHit && cachedHit.expiresAt > Date.now()) {
+      this.memory.recordTurn(params.userId, conceptSlug, { role: 'learner', stepId: stepKey, content: cleanMessage });
+      this.memory.recordTurn(params.userId, conceptSlug, { role: 'xira', stepId: stepKey, content: cachedHit.reply });
+      return {
+        ok: true,
+        data: {
+          reply: cachedHit.reply,
+          deterministicMath: cachedHit.deterministicMath,
+          groundedSources: cachedHit.groundedSources,
+          routing: cachedHit.routing,
+        },
+        meta: {
+          product: XIRA_PRODUCT_INFO.productName,
+          version: XIRA_PRODUCT_INFO.version,
+          apiVersion: XIRA_PRODUCT_INFO.apiVersion,
+          capability: params.capability,
+          provider: cachedHit.provider,
+          modelUsed: cachedHit.modelUsed,
+          cached: true,
+          latencyMs: Date.now() - t0,
+          deterministicVerified: Boolean(cachedHit.deterministicMath),
+        },
+      };
+    } else if (cachedHit) {
+      this.explainCache.delete(cacheKey);
+    }
+
+    const existingInFlight = this.inFlightExplain.get(inFlightKey);
+    if (existingInFlight) {
+      return existingInFlight;
+    }
+
+    const runWork = async () => {
     const historyBlock = priorTurns.map((t) => `${t.role === 'learner' ? 'Learner' : 'XIRA'}: ${t.content}`).join('\n');
 
     const visualBlock = params.stepContext
@@ -479,6 +535,28 @@ Rules:
       }
     }
 
+    const groundedSources = rag.chunks.map((c) => ({
+      title: c.title,
+      publisher: c.publisher,
+      url: c.url,
+      license: c.license,
+    }));
+
+    // Bounded LRU insert (max 200 entries, 5-minute TTL)
+    if (this.explainCache.size >= 200) {
+      const oldestKey = this.explainCache.keys().next().value;
+      if (oldestKey) this.explainCache.delete(oldestKey);
+    }
+    this.explainCache.set(cacheKey, {
+      reply: replyText,
+      deterministicMath,
+      groundedSources,
+      routing,
+      provider: providerUsed,
+      modelUsed,
+      expiresAt: Date.now() + 5 * 60_000,
+    });
+
     this.memory.recordTurn(params.userId, conceptSlug, {
       role: 'learner',
       stepId: params.stepContext?.stepId || 'general',
@@ -495,12 +573,7 @@ Rules:
       data: {
         reply: replyText,
         deterministicMath,
-        groundedSources: rag.chunks.map((c) => ({
-          title: c.title,
-          publisher: c.publisher,
-          url: c.url,
-          license: c.license,
-        })),
+        groundedSources,
         routing,
       },
       meta: {
@@ -515,6 +588,19 @@ Rules:
         deterministicVerified: Boolean(deterministicMath),
       },
     };
+    };
+
+    const workPromise = runWork();
+    this.inFlightExplain.set(inFlightKey, workPromise);
+    try {
+      return await workPromise;
+    } finally {
+      this.inFlightExplain.delete(inFlightKey);
+    }
+  }
+
+  clearExplainCache(): void {
+    this.explainCache.clear();
   }
 
   getStatus(): XiraResponseEnvelope<{

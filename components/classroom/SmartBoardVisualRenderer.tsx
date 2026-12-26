@@ -1,19 +1,37 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { SmartBoardVisualPayload } from '@/lib/visualIntelligence/types';
 import type { ConceptVisualKind } from '@/lib/concepts/types';
 import type { SemanticLessonContext } from '@/lib/classroom/visualIdentity';
 import type { TimelineMilestone } from '@/lib/classroom/lessons/industrialRevolution';
-import { PeriodicTableRenderer, type PeriodicTableMode } from './visuals/PeriodicTableRenderer';
-import { PolymorphismDispatchRenderer } from './visuals/PolymorphismDispatchRenderer';
-import { SemanticLessonRenderer } from './visuals/SemanticLessonRenderer';
-import { HeartCirculationRenderer, type HeartMode } from './visuals/HeartCirculationRenderer';
-import { NeuralNetworkTeachingRenderer } from './visuals/NeuralNetworkTeachingRenderer';
-import NeuralNetworkClassroomScene from './visuals/NeuralNetworkClassroomScene';
+import type { PeriodicTableMode } from './visuals/PeriodicTableRenderer';
+import type { HeartMode } from './visuals/HeartCirculationRenderer';
 import { pickNext, chronological } from '@/lib/classroom/timelineOrder';
 import { orderOptions } from '@/lib/classroom/optionOrder';
+
+const PeriodicTableRenderer = dynamic(
+  () => import('./visuals/PeriodicTableRenderer').then((m) => m.PeriodicTableRenderer),
+  { ssr: false }
+);
+const PolymorphismDispatchRenderer = dynamic(
+  () => import('./visuals/PolymorphismDispatchRenderer').then((m) => m.PolymorphismDispatchRenderer),
+  { ssr: false }
+);
+const SemanticLessonRenderer = dynamic(
+  () => import('./visuals/SemanticLessonRenderer').then((m) => m.SemanticLessonRenderer),
+  { ssr: false }
+);
+const HeartCirculationRenderer = dynamic(
+  () => import('./visuals/HeartCirculationRenderer').then((m) => m.HeartCirculationRenderer),
+  { ssr: false }
+);
+const NeuralNetworkClassroomScene = dynamic(
+  () => import('./visuals/NeuralNetworkClassroomScene'),
+  { ssr: false }
+);
 import {
   Sparkles,
   Play,

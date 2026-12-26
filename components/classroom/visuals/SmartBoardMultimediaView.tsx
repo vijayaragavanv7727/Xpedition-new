@@ -80,6 +80,9 @@ export function SmartBoardMultimediaView({
   }, [embedStarted, resource]);
 
   // Reset player state & clean up active playback whenever resource or step changes
+  const activeResId = resource?.resourceId;
+  const activeResProvider = resource?.provider;
+  const activeResHasAudio = resource?.mediaType === 'educational_video' || resource?.mediaType === 'experiment_video';
   useEffect(() => {
     setEmbedStarted(false);
     setMediaError(false);
@@ -96,16 +99,16 @@ export function SmartBoardMultimediaView({
           // ignore cleanup errors
         }
       }
-      if (resource) {
+      if (activeResId && activeResProvider) {
         notifyMultimediaPlaybackState({
           state: 'closed',
-          resourceId: resource.resourceId,
-          provider: resource.provider,
-          hasAudio: resource.mediaType === 'educational_video' || resource.mediaType === 'experiment_video',
+          resourceId: activeResId,
+          provider: activeResProvider,
+          hasAudio: activeResHasAudio,
         });
       }
     };
-  }, [bundle.stepId, resource?.resourceId, reducedMotion]);
+  }, [bundle.stepId, activeResId, activeResProvider, activeResHasAudio, reducedMotion]);
 
   if (!resource && bundle.externalLinks.length === 0) {
     return (

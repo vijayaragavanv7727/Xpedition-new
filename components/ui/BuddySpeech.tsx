@@ -1,9 +1,14 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import { Volume2, VolumeX, Sparkles, Bot, AlertTriangle, CheckCircle, Brain, Eye } from 'lucide-react';
-import { BuddyScene } from '@/components/buddy/BuddyScene';
 import { BuddyState } from '@/components/buddy/BuddyState';
+
+const BuddyScene = dynamic(
+  () => import('@/components/buddy/BuddyScene').then((m) => m.BuddyScene),
+  { ssr: false }
+);
 
 export type BuddyMood =
   | 'speaking'

@@ -9,7 +9,7 @@
  * schematic whenever WebGL is unavailable or the learner selects 2D mode.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { Procedural3DSpecData } from '@/lib/visualEngine/types';
 
@@ -64,12 +64,26 @@ export function Procedural3DStage({
   const [webglReady, setWebglReady] = useState<boolean>(false);
   const [mode, setMode] = useState<'3d' | '2d'>('3d');
   const [paused, setPaused] = useState<boolean>(reducedMotion);
+  const [offscreen, setOffscreen] = useState<boolean>(false);
   const [selectedHotspot, setSelectedHotspot] = useState<string>(data.hotspots[0]?.id || '');
+  const stageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const ok = detectWebGLSupport();
     setWebglReady(ok);
     if (!ok) setMode('2d');
+  }, []);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined' || !stageRef.current) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        setOffscreen(!entries[0]?.isIntersecting);
+      },
+      { threshold: 0.05 }
+    );
+    obs.observe(stageRef.current);
+    return () => obs.disconnect();
   }, []);
 
   useEffect(() => {
@@ -84,7 +98,7 @@ export function Procedural3DStage({
   const activeHotspot = data.hotspots.find((h) => h.id === selectedHotspot) || data.hotspots[0];
 
   return (
-    <div className="space-y-2.5" data-testid="procedural-3d-stage" data-3d-preset={data.scenePreset}>
+    <div ref={stageRef} className="space-y-2.5" data-testid="procedural-3d-stage" data-3d-preset={data.scenePreset}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-mono text-[9.5px] uppercase tracking-wider text-violet-300">
           Procedural 3D · {data.domain}
@@ -114,7 +128,7 @@ export function Procedural3DStage({
         <div className="overflow-hidden rounded-xl border border-white/10 bg-[#050C1F]">
           <Lazy3DCanvas
             preset={data.scenePreset}
-            paused={paused || reducedMotion}
+            paused={paused || reducedMotion || offscreen}
             onContextLost={() => {
               setWebglReady(false);
               setMode('2d');

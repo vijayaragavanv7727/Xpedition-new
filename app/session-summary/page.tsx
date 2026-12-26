@@ -11,7 +11,6 @@ import {
 import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { calibrationScore, confidenceBreakdown, blindSpots } from '@/lib/engine/calibration';
 import { thetaToPercent } from '@/lib/engine/mastery';
-import { downloadNotesPdf, downloadFlashcardsPdf } from '@/lib/pdf';
 import {
   mapStoreToLearnerState,
   defaultDecisionEngine,

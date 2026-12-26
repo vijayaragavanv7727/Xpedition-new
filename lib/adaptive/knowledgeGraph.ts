@@ -514,8 +514,39 @@ export class ConceptKnowledgeGraph {
     const node = this.nodes.get(c)!;
     if (!node.prerequisites.includes(p)) {
       node.prerequisites.push(p);
+      this.transitivePrereqCache.clear();
     }
     return { ok: true };
+  }
+
+  private transitivePrereqCache = new Map<string, Array<[string, number]>>();
+
+  private getTransitivePrereqDepths(targetSlug: string): Array<[string, number]> {
+    const cached = this.transitivePrereqCache.get(targetSlug);
+    if (cached) return cached;
+    const target = this.nodes.get(targetSlug);
+    if (!target || target.prerequisites.length === 0) {
+      this.transitivePrereqCache.set(targetSlug, []);
+      return [];
+    }
+    const depthByPrereq = new Map<string, number>();
+    const queue: Array<{ id: string; depth: number }> = target.prerequisites.map((id) => ({ id, depth: 1 }));
+    let head = 0;
+    while (head < queue.length) {
+      const cur = queue[head++];
+      const prevDepth = depthByPrereq.get(cur.id);
+      if (prevDepth !== undefined && prevDepth >= cur.depth) continue;
+      depthByPrereq.set(cur.id, cur.depth);
+      const pNode = this.nodes.get(cur.id);
+      if (pNode) {
+        for (const parentPrereq of pNode.prerequisites) {
+          queue.push({ id: parentPrereq, depth: cur.depth + 1 });
+        }
+      }
+    }
+    const entries = Array.from(depthByPrereq.entries());
+    this.transitivePrereqCache.set(targetSlug, entries);
+    return entries;
   }
 
   /**
@@ -542,25 +573,11 @@ export class ConceptKnowledgeGraph {
       };
     }
 
-    const depthByPrereq = new Map<string, number>();
-    const queue: Array<{ id: string; depth: number }> = target.prerequisites.map((id) => ({ id, depth: 1 }));
-    while (queue.length > 0) {
-      const cur = queue.shift()!;
-      const prevDepth = depthByPrereq.get(cur.id);
-      if (prevDepth !== undefined && prevDepth >= cur.depth) continue;
-      depthByPrereq.set(cur.id, cur.depth);
-      const pNode = this.nodes.get(cur.id);
-      if (pNode) {
-        for (const parentPrereq of pNode.prerequisites) {
-          queue.push({ id: parentPrereq, depth: cur.depth + 1 });
-        }
-      }
-    }
-
+    const prereqEntries = this.getTransitivePrereqDepths(target.conceptSlug);
     const missing: PrerequisiteGap[] = [];
     const satisfied: string[] = [];
 
-    for (const [prereqSlug, depth] of depthByPrereq.entries()) {
+    for (const [prereqSlug, depth] of prereqEntries) {
       const pNode = this.nodes.get(prereqSlug);
       const rec = masteryBySlug.get(prereqSlug);
       const currentMastery = rec?.pMastery ?? 0;

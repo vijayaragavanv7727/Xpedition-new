@@ -12,8 +12,9 @@
  * remount re-initialises the reducer.
  */
 
-import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { Sparkles, Search, Check, LogOut, BookOpen } from 'lucide-react';
 import type { ClassroomToolType } from './types';
 import { SmartBoard } from './SmartBoard';
@@ -21,10 +22,13 @@ import { BuddyTeacherStage } from './BuddyTeacherStage';
 import { ClassroomEnvironment } from './ClassroomEnvironment';
 import { ClassroomXiraAssistant } from './ClassroomXiraAssistant';
 import { ClassroomToolbar } from './ClassroomToolbar';
-import { ClassroomToolsModal } from './tools/ClassroomToolsModal';
 import { defaultClassroomIntelligence, type ClassroomTelemetryEvent } from '@/lib/classroom/classroomIntelligence';
-import { downloadFlashcards, downloadFormulaCards, downloadStudyNote } from '@/lib/learningObjectsDownloads';
 import { requestExternalTeachingScene } from '@/lib/classroom/integrations/classroomIntegrationRuntime';
+
+const ClassroomToolsModal = dynamic(
+  () => import('./tools/ClassroomToolsModal').then((m) => m.ClassroomToolsModal),
+  { ssr: false }
+);
 import {
   isBrowserSpeechAvailable,
   pauseBuddySpeech,
@@ -297,17 +301,24 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
     [step, state.answer.selectedOptionId, state.answer.attempts, state.stepIndex, lesson.conceptId, lesson.topicTitle, handleTelemetry]
   );
 
-  const flashNotice = (text: string) => {
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashNotice = useCallback((text: string) => {
     setDownloadNotice(text);
-    window.setTimeout(() => setDownloadNotice(null), 2600);
-  };
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setDownloadNotice(null), 2600);
+  }, []);
+  useEffect(() => () => {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+  }, []);
 
   // Every tool opens INSIDE the class (focused sheet). Saving a card as a file
   // is an explicit action inside the tool, never a surprise download.
   const handleOpenTool = useCallback((tool: ClassroomToolType) => setActiveTool(tool), []);
+  const handleCloseTool = useCallback(() => setActiveTool(null), []);
 
   const handleDownload = useCallback(
     async (kind: 'formula' | 'flashcards' | 'notes', notes?: string) => {
+      const { downloadFlashcards, downloadFormulaCards, downloadStudyNote } = await import('@/lib/learningObjectsDownloads');
       if (kind === 'formula' && lesson.formulas && lesson.formulas.length > 0) {
         await downloadFormulaCards(lesson.topicTitle, lesson.formulas);
         flashNotice('Formula cards downloaded');
@@ -331,7 +342,7 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
         flashNotice('Study note card downloaded');
       }
     },
-    [lesson, step]
+    [lesson, step, flashNotice]
   );
 
   const hasFormulas = Boolean(lesson.hasFormulas && lesson.formulas && lesson.formulas.length > 0);
@@ -347,14 +358,19 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
   const accent = state.completed
     ? STAGE_ACCENT.complete
     : STAGE_ACCENT[stage] ?? STAGE_ACCENT.default;
-  const completion = state.completed
-    ? {
-        summary: evidenceSummary,
-        onRevisit: handleGoToStep,
-        onReviewCards: hasFlashcards ? () => setActiveTool('flashcards') : undefined,
-        nextHref: '/learn?tab=explore',
-      }
-    : null;
+  const handleReviewCards = useCallback(() => setActiveTool('flashcards'), []);
+  const completion = useMemo(
+    () =>
+      state.completed
+        ? {
+            summary: evidenceSummary,
+            onRevisit: handleGoToStep,
+            onReviewCards: hasFlashcards ? handleReviewCards : undefined,
+            nextHref: '/learn?tab=explore',
+          }
+        : null,
+    [state.completed, evidenceSummary, handleGoToStep, hasFlashcards, handleReviewCards]
+  );
 
   const xiraButton = (
     <button
@@ -588,19 +604,21 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
         />
       </footer>
 
-      <ClassroomToolsModal
-        isOpen={activeTool !== null}
-        onClose={() => setActiveTool(null)}
-        toolType={activeTool}
-        lesson={lesson}
-        currentStep={step}
-        currentStepIndex={state.stepIndex}
-        onSelectStep={handleGoToStep}
-        onOpenTool={handleOpenTool}
-        onTelemetry={handleTelemetry}
-        maxReachableStep={reachable}
-        onDownload={handleDownload}
-      />
+      {activeTool !== null && (
+        <ClassroomToolsModal
+          isOpen={true}
+          onClose={handleCloseTool}
+          toolType={activeTool}
+          lesson={lesson}
+          currentStep={step}
+          currentStepIndex={state.stepIndex}
+          onSelectStep={handleGoToStep}
+          onOpenTool={handleOpenTool}
+          onTelemetry={handleTelemetry}
+          maxReachableStep={reachable}
+          onDownload={handleDownload}
+        />
+      )}
 
       {isMobileXiraOpen && (
         <div className="fixed inset-0 z-50 flex flex-col justify-end bg-[#02040C]/70 backdrop-blur-sm lg:hidden" onClick={() => setIsMobileXiraOpen(false)}>

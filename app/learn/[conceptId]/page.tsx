@@ -22,7 +22,6 @@ function safeDecode(value: string): string {
     return value;
   }
 }
-import { downloadNotesPdf, downloadFlashcardsPdf } from '@/lib/pdf';
 import {
   ArrowLeft,
   ArrowRight,
@@ -116,6 +115,7 @@ export default function ConceptDetailPage() {
     setConceptName(cName);
     setConceptSummary(cSummary);
 
+    const controller = new AbortController();
     // Fetch interactive lesson content from API
     async function fetchLesson() {
       setLoading(true);
@@ -123,6 +123,7 @@ export default function ConceptDetailPage() {
         const res = await fetch('/api/lesson', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
           body: JSON.stringify({
             conceptId,
             conceptName: cName,
@@ -133,20 +134,25 @@ export default function ConceptDetailPage() {
           }),
         });
 
-        if (res.ok) {
+        if (res.ok && !controller.signal.aborted) {
           const data = await res.json();
           if (data && Array.isArray(data.chunks) && data.chunks.length > 0) {
             setLesson(data);
           }
         }
       } catch (err) {
-        console.warn('Lesson fetch error:', err);
+        if ((err as Error)?.name !== 'AbortError') {
+          console.warn('Lesson fetch error:', err);
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
     fetchLesson();
+    return () => controller.abort();
   }, [rawConceptId]);
 
   const handleNextChunk = () => {
@@ -677,7 +683,10 @@ export default function ConceptDetailPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => downloadNotesPdf({ conceptName, chunks: lesson.chunks })}
+                  onClick={async () => {
+                    const { downloadNotesPdf } = await import('@/lib/pdf');
+                    downloadNotesPdf({ conceptName, chunks: lesson.chunks });
+                  }}
                   className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-indigo-300 font-sans text-xs font-semibold flex items-center gap-1.5 transition-colors"
                 >
                   <FileText className="w-3.5 h-3.5" />
@@ -685,7 +694,10 @@ export default function ConceptDetailPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => downloadFlashcardsPdf({ conceptName, chunks: lesson.chunks })}
+                  onClick={async () => {
+                    const { downloadFlashcardsPdf } = await import('@/lib/pdf');
+                    downloadFlashcardsPdf({ conceptName, chunks: lesson.chunks });
+                  }}
                   className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-cyan-300 font-sans text-xs font-semibold flex items-center gap-1.5 transition-colors"
                 >
                   <Sparkles className="w-3.5 h-3.5" />

@@ -16,6 +16,7 @@
 
 import React, { useMemo, useState, useCallback } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { ChevronLeft, ChevronRight, Sparkles, HelpCircle, CheckCircle2, RotateCw, Lightbulb, Trophy, ArrowRight, Eye } from 'lucide-react';
 import type { ClassroomLesson, ClassroomLessonStep, ClassroomToolType } from './types';
 import type { AdaptiveDirective } from '@/lib/classroom/classroomIntelligence';
@@ -23,12 +24,20 @@ import type { CanonicalConcept } from '@/lib/concepts/types';
 import type { ClassAnswerState, StepEvidence, LessonEvidenceSummary } from '@/lib/classroom/classRuntime';
 import { REVEAL_AFTER_ATTEMPTS } from '@/lib/classroom/classRuntime';
 import { orderOptions } from '@/lib/classroom/optionOrder';
-import { StickyNote } from '@/components/learning-objects';
-import { SmartBoardVisualRenderer } from './SmartBoardVisualRenderer';
-import { ProgrammaticVisualStage } from './visuals/ProgrammaticVisualStage';
+import { StickyNote } from '@/components/learning-objects/StickyNote';
 import { BoardTeaching, useTeachingState } from './BoardTeaching';
 import { buildStepVisualPayload } from '@/lib/classroom/visualIdentity';
 import { resolveStepStage, CLASS_STAGE_LABELS } from '@/lib/classroom/classStage';
+
+const SmartBoardVisualRenderer = dynamic(
+  () => import('./SmartBoardVisualRenderer').then((m) => m.SmartBoardVisualRenderer),
+  { ssr: false }
+);
+
+const ProgrammaticVisualStage = dynamic(
+  () => import('./visuals/ProgrammaticVisualStage').then((m) => m.ProgrammaticVisualStage),
+  { ssr: false }
+);
 
 export interface SmartBoardProps {
   concept: CanonicalConcept;
@@ -125,6 +134,7 @@ const NeuralReferenceVisual: React.FC<{ step: ClassroomLessonStep; stepIndex: nu
               <img
                 src={visual.src}
                 alt={visual.alt}
+                decoding="async"
                 className="block max-h-full max-w-full object-contain"
                 draggable={false}
               />

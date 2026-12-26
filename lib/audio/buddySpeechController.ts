@@ -134,6 +134,7 @@ function pickBestVoice(targetLang: string): SpeechSynthesisVoice | null {
 
 export function stopBuddySpeech(onStatusChange?: (status: BuddyPlaybackStatus) => void): void {
   clearFallbackTimer();
+  buddyPausedByMultimedia = false;
   if (isBrowserSpeechAvailable()) {
     try {
       window.speechSynthesis.cancel();
