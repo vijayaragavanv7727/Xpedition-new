@@ -269,9 +269,11 @@ function ProceduralSceneContent({
 export default function Procedural3DCanvasInner({
   preset,
   paused,
+  onContextLost,
 }: {
   preset: Procedural3DScenePreset;
   paused: boolean;
+  onContextLost?: () => void;
 }) {
   return (
     <Canvas
@@ -280,6 +282,14 @@ export default function Procedural3DCanvasInner({
       camera={{ position: [0, 1.4, 4.4], fov: 42 }}
       gl={{ antialias: true, powerPreference: 'low-power', preserveDrawingBuffer: false }}
       style={{ width: '100%', height: '235px', touchAction: 'none' }}
+      onCreated={({ gl }) => {
+        const canvas = gl.domElement;
+        const handleLost = (ev: Event) => {
+          ev.preventDefault();
+          onContextLost?.();
+        };
+        canvas.addEventListener('webglcontextlost', handleLost, false);
+      }}
     >
       <ambientLight intensity={0.7} />
       <directionalLight position={[4, 6, 5]} intensity={1.1} />

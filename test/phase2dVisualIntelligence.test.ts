@@ -274,11 +274,18 @@ async function run() {
     assert.strictEqual(models.find((m) => m.id === 'xira-slm-qwen25-1.5b-v0.1')?.runtimeAvailable, false);
     assert.strictEqual(models.find((m) => m.id === 'xira-slm-qwen25-1.5b-v0.2')?.runtimeAvailable, false);
 
-    // Confirm lazy 3D wrapper has explicit WebGL detection & Three.js disposal
+    // Confirm lazy 3D wrapper has explicit WebGL detection, context-loss recovery & Three.js disposal
     const stageSrc = fs.readFileSync(path.join(root, 'components/classroom/visuals/Procedural3DStage.tsx'), 'utf8');
     const innerSrc = fs.readFileSync(path.join(root, 'components/classroom/visuals/Procedural3DCanvasInner.tsx'), 'utf8');
     assert.ok(stageSrc.includes('dynamic(') && stageSrc.includes('detectWebGLSupport'), '3D stage lazy-loaded with WebGL check');
+    assert.ok(stageSrc.includes('onContextLost') && innerSrc.includes('webglcontextlost'), '3D canvas recovers gracefully on WebGL context loss');
     assert.ok(innerSrc.includes('geometry?.dispose()') && innerSrc.includes('dpr={[1, 1.5]}'), '3D canvas enforces disposal and DPR cap');
+
+    // Confirm Buddy narration progress event + sentence fallback + ProgrammaticVisualStage listener (zero SmartBoard shell edits)
+    const buddySrc = fs.readFileSync(path.join(root, 'lib/audio/buddySpeechController.ts'), 'utf8');
+    const progSrc = fs.readFileSync(path.join(root, 'components/classroom/visuals/ProgrammaticVisualStage.tsx'), 'utf8');
+    assert.ok(buddySrc.includes('xpedition:buddy-narration-progress') && buddySrc.includes('sentence_fallback'), 'Buddy narration emits boundary + sentence fallback events');
+    assert.ok(progSrc.includes('BUDDY_NARRATION_PROGRESS_EVENT'), 'ProgrammaticVisualStage synchronizes spotlight with Buddy narration');
   });
 
   console.log('==========================================================');

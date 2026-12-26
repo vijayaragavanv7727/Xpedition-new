@@ -30,6 +30,7 @@ import type {
 } from '@/lib/visualEngine/types';
 import { buildSafeFallbackVisualSpec, validateVisualSpec } from '@/lib/visualEngine/visualSpecValidator';
 import { KaTeXRenderer } from '@/components/learning-objects/KaTeXRenderer';
+import { BUDDY_NARRATION_PROGRESS_EVENT, type BuddyNarrationProgressDetail } from '@/lib/audio/buddySpeechController';
 import { InteractiveChartView, InteractiveMathGraphView } from './InteractiveMathChartView';
 import { ScientificSimulationView } from './ScientificSimulationView';
 import { Procedural3DStage } from './Procedural3DStage';
@@ -722,6 +723,20 @@ export const ProgrammaticVisualStage: React.FC<ProgrammaticVisualStageProps> = (
       setSpotlightIndex(Math.max(0, Math.min(activeNarrationCueIndex, spotlightItems.length - 1)));
     }
   }, [activeNarrationCueIndex, spotlightItems.length]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || spotlightItems.length <= 1) return;
+    const onNarrationProgress = (ev: Event) => {
+      if (reducedMotion) return;
+      const detail = (ev as CustomEvent<BuddyNarrationProgressDetail>).detail;
+      if (!detail || !detail.speaking) return;
+      const ratio = Math.max(0, Math.min(0.999, Number(detail.ratio) || 0));
+      const nextIdx = Math.floor(ratio * spotlightItems.length);
+      setSpotlightIndex(Math.max(0, Math.min(spotlightItems.length - 1, nextIdx)));
+    };
+    window.addEventListener(BUDDY_NARRATION_PROGRESS_EVENT, onNarrationProgress);
+    return () => window.removeEventListener(BUDDY_NARRATION_PROGRESS_EVENT, onNarrationProgress);
+  }, [spotlightItems.length, reducedMotion]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;

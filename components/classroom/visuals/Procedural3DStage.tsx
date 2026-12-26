@@ -112,7 +112,14 @@ export function Procedural3DStage({
 
       {mode === '3d' && webglReady ? (
         <div className="overflow-hidden rounded-xl border border-white/10 bg-[#050C1F]">
-          <Lazy3DCanvas preset={data.scenePreset} paused={paused || reducedMotion} />
+          <Lazy3DCanvas
+            preset={data.scenePreset}
+            paused={paused || reducedMotion}
+            onContextLost={() => {
+              setWebglReady(false);
+              setMode('2d');
+            }}
+          />
         </div>
       ) : (
         <Schematic2DFallback data={data} />
