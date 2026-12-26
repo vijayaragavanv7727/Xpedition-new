@@ -1,0 +1,235 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "XPEDITION WORLD \u2014 THE KINGDOM OF KNOWLEDGE",
+  "milestone": "Stage 4A.3 \u2014 First Realistic 3D Forest Settlement",
+  "generatedAtUtc": "2026-12-26T20:25:59.404622+00:00",
+  "blenderVersion": "4.5.10",
+  "seed": 42041,
+  "assetCount": 8,
+  "totalLod0Bytes": 1443048,
+  "totalLod0Triangles": 17084,
+  "assets": [
+    {
+      "id": "academy_hall",
+      "category": "building",
+      "sourceFile": "assets-src/world3d/academy_hall.blend",
+      "runtimePath": "/world3d/models/academy_hall.glb",
+      "author": "XPEDITION Project Team (Original Procedural Blender Pipeline)",
+      "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + Procedural PBR",
+      "license": "Original Project Asset (All Rights Reserved \u2014 XPEDITION)",
+      "triangles": 7772,
+      "meshes": 10,
+      "dimensionsM": {
+        "x": 9.802,
+        "y": 5.672,
+        "z": 11.463
+      },
+      "textureSizes": "128x128 procedural WebP PBR",
+      "runtimeFileSizeBytes": 603892,
+      "sha256": "03dc8ff1b859e4dd98ee80fbe4ae70f3c4bac81ff39fad97914a6bb694bcd7c7",
+      "lod1": {
+        "runtimePath": "/world3d/models/academy_hall_lod1.glb",
+        "triangles": 3720,
+        "fileSizeBytes": 386608,
+        "sha256": "0f44239e7ef2eea08540b34d1135ea4afb9462c51ee4e1c95dd33cb1024e0a1c"
+      },
+      "hasAnimations": false,
+      "animations": [],
+      "validationStatus": "VALID"
+    },
+    {
+      "id": "craftsman_workshop",
+      "category": "building",
+      "sourceFile": "assets-src/world3d/craftsman_workshop.blend",
+      "runtimePath": "/world3d/models/craftsman_workshop.glb",
+      "author": "XPEDITION Project Team (Original Procedural Blender Pipeline)",
+      "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + Procedural PBR",
+      "license": "Original Project Asset (All Rights Reserved \u2014 XPEDITION)",
+      "triangles": 2884,
+      "meshes": 13,
+      "dimensionsM": {
+        "x": 7.526,
+        "y": 4.443,
+        "z": 7.416
+      },
+      "textureSizes": "128x128 procedural WebP PBR",
+      "runtimeFileSizeBytes": 237832,
+      "sha256": "5009c2fb8a1b811343824009282bf9fe2411b474548f0ed253e9a14c2738990f",
+      "lod1": {
+        "runtimePath": "/world3d/models/craftsman_workshop_lod1.glb",
+        "triangles": 1392,
+        "fileSizeBytes": 155012,
+        "sha256": "9ab5e46d9389b90063dd7bd73b2872412db56bbbb8c1e0b6d0d1cd8d3e9a2edc"
+      },
+      "hasAnimations": false,
+      "animations": [],
+      "validationStatus": "VALID"
+    },
+    {
+      "id": "scholar_cottage",
+      "category": "building",
+      "sourceFile": "assets-src/world3d/scholar_cottage.blend",
+      "runtimePath": "/world3d/models/scholar_cottage.glb",
+      "author": "XPEDITION Project Team (Original Procedural Blender Pipeline)",
+      "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + Procedural PBR",
+      "license": "Original Project Asset (All Rights Reserved \u2014 XPEDITION)",
+      "triangles": 2316,
+      "meshes": 10,
+      "dimensionsM": {
+        "x": 5.06,
+        "y": 4.501,
+        "z": 5.26
+      },
+      "textureSizes": "128x128 procedural WebP PBR",
+      "runtimeFileSizeBytes": 193864,
+      "sha256": "33d01d133cfefa6053c3258fec8d214e42a0b6b8f34dcb861ee0e30f1d987f1a",
+      "lod1": {
+        "runtimePath": "/world3d/models/scholar_cottage_lod1.glb",
+        "triangles": 1104,
+        "fileSizeBytes": 129724,
+        "sha256": "33021c42a04b86ed054246e0384635c8881e6b1ba318797ae8446828bf30218b"
+      },
+      "hasAnimations": false,
+      "animations": [],
+      "validationStatus": "VALID"
+    },
+    {
+      "id": "stone_arch_bridge",
+      "category": "infrastructure",
+      "sourceFile": "assets-src/world3d/stone_arch_bridge.blend",
+      "runtimePath": "/world3d/models/stone_arch_bridge.glb",
+      "author": "XPEDITION Project Team (Original Procedural Blender Pipeline)",
+      "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + Procedural PBR",
+      "license": "Original Project Asset (All Rights Reserved \u2014 XPEDITION)",
+      "triangles": 2228,
+      "meshes": 5,
+      "dimensionsM": {
+        "x": 8.598,
+        "y": 3.35,
+        "z": 6.615
+      },
+      "textureSizes": "128x128 procedural WebP PBR",
+      "runtimeFileSizeBytes": 178928,
+      "sha256": "f1cc62cfe6e7872d64885f131553e8cff71c409ea527bb24eeceea9fa5ba8040",
+      "lod1": {
+        "runtimePath": "/world3d/models/stone_arch_bridge_lod1.glb",
+        "triangles": 1066,
+        "fileSizeBytes": 118096,
+        "sha256": "d2fa0b95ba71b329962bcc99015e2294de0db2f9cc500f58ac41fc90e999bef8"
+      },
+      "hasAnimations": false,
+      "animations": [],
+      "validationStatus": "VALID"
+    },
+    {
+      "id": "tree_oak_broadleaf",
+      "category": "vegetation",
+      "sourceFile": "assets-src/world3d/tree_oak_broadleaf.blend",
+      "runtimePath": "/world3d/models/tree_oak_broadleaf.glb",
+      "author": "XPEDITION Project Team (Original Procedural Blender Pipeline)",
+      "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + Procedural PBR",
+      "license": "Original Project Asset (All Rights Reserved \u2014 XPEDITION)",
+      "triangles": 720,
+      "meshes": 2,
+      "dimensionsM": {
+        "x": 4.842,
+        "y": 5.68,
+        "z": 7.02
+      },
+      "textureSizes": "128x128 procedural WebP PBR",
+      "runtimeFileSizeBytes": 72116,
+      "sha256": "529e722e45d3293c3faa17aac15f291b197b1c3547057f4711254eefd41e1b3e",
+      "lod1": {
+        "runtimePath": "/world3d/models/tree_oak_broadleaf_lod1.glb",
+        "triangles": 344,
+        "fileSizeBytes": 39348,
+        "sha256": "5d43d85af98fe1f1259e3ae505674409cd03ba98e55d2df0e589c6094e65fffb"
+      },
+      "hasAnimations": false,
+      "animations": [],
+      "validationStatus": "VALID"
+    },
+    {
+      "id": "tree_alpine_pine",
+      "category": "vegetation",
+      "sourceFile": "assets-src/world3d/tree_alpine_pine.blend",
+      "runtimePath": "/world3d/models/tree_alpine_pine.glb",
+      "author": "XPEDITION Project Team (Original Procedural Blender Pipeline)",
+      "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + Procedural PBR",
+      "license": "Original Project Asset (All Rights Reserved \u2014 XPEDITION)",
+      "triangles": 292,
+      "meshes": 2,
+      "dimensionsM": {
+        "x": 3.629,
+        "y": 3.825,
+        "z": 6.7
+      },
+      "textureSizes": "128x128 procedural WebP PBR",
+      "runtimeFileSizeBytes": 24916,
+      "sha256": "7e813cc94db2319fdb53fcb7d71ea0f9ea3eaab49d6c8596a8867221d2fd9f49",
+      "lod1": {
+        "runtimePath": "/world3d/models/tree_alpine_pine_lod1.glb",
+        "triangles": 154,
+        "fileSizeBytes": 18680,
+        "sha256": "cd25ba88364c4be355172a173bc7096d2311a308b39c61733b058a6dcd6772c1"
+      },
+      "hasAnimations": false,
+      "animations": [],
+      "validationStatus": "VALID"
+    },
+    {
+      "id": "mossy_boulder_cluster",
+      "category": "environment",
+      "sourceFile": "assets-src/world3d/mossy_boulder_cluster.blend",
+      "runtimePath": "/world3d/models/mossy_boulder_cluster.glb",
+      "author": "XPEDITION Project Team (Original Procedural Blender Pipeline)",
+      "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + Procedural PBR",
+      "license": "Original Project Asset (All Rights Reserved \u2014 XPEDITION)",
+      "triangles": 240,
+      "meshes": 1,
+      "dimensionsM": {
+        "x": 2.834,
+        "y": 2.176,
+        "z": 1.435
+      },
+      "textureSizes": "128x128 procedural WebP PBR",
+      "runtimeFileSizeBytes": 28112,
+      "sha256": "b929d2a24505696e1cdabf632f4029761e2105dc4429a8b15239946a77e500b3",
+      "lod1": {
+        "runtimePath": "/world3d/models/mossy_boulder_cluster_lod1.glb",
+        "triangles": 114,
+        "fileSizeBytes": 14816,
+        "sha256": "7011aa87831483c4053d179df278db0442ee63da5513902e77a4deb29dcbc198"
+      },
+      "hasAnimations": false,
+      "animations": [],
+      "validationStatus": "VALID"
+    },
+    {
+      "id": "villager_scholar",
+      "category": "character",
+      "sourceFile": "assets-src/world3d/villager_scholar.blend",
+      "runtimePath": "/world3d/models/villager_scholar.glb",
+      "author": "XPEDITION Project Team (Original Procedural Blender Pipeline)",
+      "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + Procedural PBR",
+      "license": "Original Project Asset (All Rights Reserved \u2014 XPEDITION)",
+      "triangles": 632,
+      "meshes": 17,
+      "dimensionsM": {
+        "x": 0.713,
+        "y": 0.52,
+        "z": 1.785
+      },
+      "textureSizes": "128x128 procedural WebP PBR",
+      "runtimeFileSizeBytes": 103388,
+      "sha256": "d887be87f8cb4c1d51914c97b6a9f01948310ff9cc4c4b0a9355a290d83e87d9",
+      "lod1": null,
+      "hasAnimations": true,
+      "animations": [
+        "Walk",
+        "Idle"
+      ],
+      "validationStatus": "VALID"
+    }
+  ]
+}
