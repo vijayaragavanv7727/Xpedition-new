@@ -1,8 +1,8 @@
 # XPEDITION Phase 3A.2 — XIRA Vision Advanced Generative Image Intelligence Architecture
 
-> **Status:** Stage A Complete (Local Engineering, Security, Schema, Smart Board Integration & Colab Bundle Verified) | **Stage B Pending** (Owner-Assisted GPU T4 Baseline Verification)  
+> **Status:** Stage C & D Complete (Engineering-Complete with Documented Experimental Limitations)  
 > **Branch:** `phase-3a2/generative-image-intelligence` | **Starting Checkpoint:** `f52c230` (`phase-3a1/intelligent-multimedia-retrieval`)  
-> **Production Policy:** `XIRA_GENERATIVE_IMAGE_ENABLED=false` and `XIRA_GENERATIVE_IMAGE_RELEASE_GATE_PASSED=false` remain strictly enforced until real GPU verification (Stage B/C) and an authorized sustainable hosting path pass.
+> **Production Policy:** `XIRA_GENERATIVE_IMAGE_ENABLED=false` and `XIRA_GENERATIVE_IMAGE_RELEASE_GATE_PASSED=false` remain strictly enforced. Stage B Colab T4 smoke inference demonstrated 5 generative outputs (3 models) + 2 conventional Lanczos outputs; production hosting and full 75-task/safety gates remain unsatisfied.
 
 ---
 
@@ -54,6 +54,7 @@ Implemented in `lib/xira/vision/generative/visionRouter.ts` (`routeXiraVisionReq
 | `lib/xira/vision/generative/visionRouter.ts` | Unified 11-module XIRA Vision Router integrating Phase 2D, Phase 3A.1, and Phase 3A.2. |
 | `lib/xira/vision/generative/inferenceProviderRegistry.ts` | Modular `GenerativeInferenceProvider` interface + `DisabledProductionGenerativeProvider` default gate. Guarantees stock, Wikimedia, or placeholder images are **never** returned masquerading as AI-generated images. |
 | `lib/xira/vision/generative/imageJobManager.ts` | `GenerativeImageJobManager` providing unique `imgjob_*` IDs, `(userId, idempotencyKey)` deduplication, bounded concurrency (`maxConcurrent = 2`), per-user daily cap (`15/day`), timeout & cancellation handling, strict **private vs. public cache separation**, and short-lived (`<= 15 min`) user-scoped temporary upload tokens (`tmp_upload_*`) with cross-user access rejection and expiry purge. |
+| `lib/xira/vision/generative/exportedArtifactRegistry.ts` | Stage D.1 immutable research artifact metadata registry preserving exact Stage B archive SHA-256 (`900d4065d89a...`), per-file SHA-256s, latencies, peak VRAMs, and honest separation between 5 generative outputs and 2 conventional Lanczos outputs. Explicitly returns `null` for arbitrary user prompts and NEVER simulates a live inference provider. |
 
 ---
 

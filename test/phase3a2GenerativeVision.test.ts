@@ -12,7 +12,14 @@ import path from 'path';
 import {
   BOUNDED_RESOLUTION_PRESETS,
   PHASE_3A2_MODEL_CATALOG,
+  XIRA_VISION_CAPABILITY_GATES,
 } from '../lib/xira/vision/generative/generativeTypes';
+import {
+  getExportedResearchRecordByRunKey,
+  resolveExportedArtifactForUserPrompt,
+  STAGE_B_COLAB_ARCHIVE_META,
+  STAGE_B_EXPORTED_RECORDS,
+} from '../lib/xira/vision/generative/exportedArtifactRegistry';
 import {
   evaluatePromptSafety,
   validateRemoteImageReference,
@@ -262,6 +269,63 @@ async function run() {
     assert.strictEqual(models.find((m) => m.id === 'xira-slm-qwen25-1.5b-v0.2')?.runtimeAvailable, false);
     const nnImgs = fs.readdirSync(path.join(ROOT, 'public/images/neural-network')).filter((f) => /\.(png|jpe?g|webp)$/i.test(f));
     assert.strictEqual(nnImgs.length, 10);
+  });
+
+  await test('G09 [Stage C Exported Archive Integrity & Honest Counts] Verifies 5 generative + 2 Lanczos counts & corrected Stage 10 status', () => {
+    assert.strictEqual(STAGE_B_COLAB_ARCHIVE_META.archiveSizeBytes, 1_967_642);
+    assert.strictEqual(
+      STAGE_B_COLAB_ARCHIVE_META.archiveSha256,
+      '900d4065d89ab9b8a2bde4ad0af0eafe2fc6542c4aefaac4e6ef9b5d459d457f'
+    );
+    assert.strictEqual(STAGE_B_COLAB_ARCHIVE_META.counts.totalSavedSuccessRecords, 7);
+    assert.strictEqual(STAGE_B_COLAB_ARCHIVE_META.counts.genuineGenerativeOutputs, 5);
+    assert.strictEqual(STAGE_B_COLAB_ARCHIVE_META.counts.conventionalEnhancementOutputs, 2);
+    assert.strictEqual(STAGE_B_COLAB_ARCHIVE_META.counts.pretrainedGenerativeModelsExecuted, 3);
+    assert.strictEqual(STAGE_B_COLAB_ARCHIVE_META.counts.full75TaskBenchmarkPassed, false);
+    assert.strictEqual(STAGE_B_COLAB_ARCHIVE_META.stage10DerivedStatus, 'partial_success_with_subprocess_termination');
+
+    assert.strictEqual(STAGE_B_EXPORTED_RECORDS.filter((r) => r.isGenerativeModelOutput).length, 5);
+    assert.strictEqual(STAGE_B_EXPORTED_RECORDS.filter((r) => !r.isGenerativeModelOutput).length, 2);
+
+    // Exported research images are NEVER served for arbitrary/unrelated user prompts
+    assert.strictEqual(resolveExportedArtifactForUserPrompt('Draw a red dragon flying over Mars'), null);
+    assert.strictEqual(resolveExportedArtifactForUserPrompt('Clean cutaway educational illustration of a solar panel'), null);
+    assert.strictEqual(getExportedResearchRecordByRunKey('sdxl-turbo::dev_01')?.artifact.seed, 42);
+    assert.strictEqual(getExportedResearchRecordByRunKey('controlnet-canny-sdxl::ctrl_01')?.artifact.width, 768);
+  });
+
+  await test('G10 [Stage D.2 Separate Capability Release Gates] Keeps all generative capabilities non-production & preserves non-generative production', () => {
+    const nonGen = XIRA_VISION_CAPABILITY_GATES.find((g) => g.capability === 'xira_vision_non_generative');
+    assert.strictEqual(nonGen?.productionVerified, true);
+
+    for (const cap of ['xira_imagine', 'xira_edit', 'xira_control', 'xira_enhance_conventional', 'xira_enhance_neural_sr'] as const) {
+      const gate = XIRA_VISION_CAPABILITY_GATES.find((g) => g.capability === cap);
+      assert.ok(gate, `Missing gate for ${cap}`);
+      assert.strictEqual(gate!.productionVerified, false, `${cap} MUST NOT be productionVerified`);
+      assert.ok(gate!.blockers.length >= 1, `${cap} must document real blockers`);
+    }
+
+    const neuralSr = XIRA_VISION_CAPABILITY_GATES.find((g) => g.capability === 'xira_enhance_neural_sr');
+    assert.strictEqual(neuralSr?.unsupportedOrUnavailable, true);
+    assert.strictEqual(neuralSr?.actualInferenceDemonstrated, false);
+
+    // Verify pinned revisions in catalog match Stage B manifest
+    const turbo = PHASE_3A2_MODEL_CATALOG.find((m) => m.id === 'sdxl-turbo');
+    assert.strictEqual(turbo?.pinnedRevision, '71153311d3dbb46851df1931d3ca6e939de83304');
+    assert.strictEqual(turbo?.verificationState, 'smoke_verified_provisional');
+    const ctrl = PHASE_3A2_MODEL_CATALOG.find((m) => m.id === 'controlnet-canny-sdxl');
+    assert.strictEqual(ctrl?.pinnedRevision, 'eb115a19a10d14909256db740ed109532ab1483c');
+    assert.strictEqual(ctrl?.verificationState, 'partial_success_with_subprocess_termination');
+  });
+
+  await test('G11 [Stage C Extracted Immutable Evidence On Disk] Validates audit directory & preserved original stage10 report', () => {
+    const auditDir = path.join(ROOT, 'xira/vision-lab/outputs/stage_c_audit');
+    assert.ok(fs.existsSync(path.join(auditDir, 'stage_c_complete_contact_sheet.png')));
+    assert.ok(fs.existsSync(path.join(auditDir, 'derived_stage_status.json')));
+    const origStage10 = JSON.parse(fs.readFileSync(path.join(auditDir, 'stage10_control_status.json'), 'utf8'));
+    assert.strictEqual(origStage10.status, 'deferred', 'Original stage10 report must remain preserved unchanged');
+    const derived = JSON.parse(fs.readFileSync(path.join(auditDir, 'derived_stage_status.json'), 'utf8'));
+    assert.strictEqual(derived.stages.stage_10_control_canny_sdxl.corrected_derived_status, 'partial_success_with_subprocess_termination');
   });
 
   console.log('====================================================================');

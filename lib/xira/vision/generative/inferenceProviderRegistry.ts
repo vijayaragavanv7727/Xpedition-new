@@ -9,6 +9,7 @@
 
 import {
   PHASE_3A2_MODEL_CATALOG,
+  XIRA_VISION_CAPABILITY_GATES,
   type ControlImageRequest,
   type EditImageRequest,
   type EnhanceImageRequest,
@@ -141,6 +142,7 @@ export class GenerativeProviderRegistry {
       paidAiEnabled: process.env.PAID_AI_ENABLED === 'true',
       comfyUiEnabled: process.env.COMFYUI_ENABLED === 'true',
       supportedCapabilities: [...active.supportedCapabilities],
+      capabilityGates: XIRA_VISION_CAPABILITY_GATES,
       candidateModels: PHASE_3A2_MODEL_CATALOG,
     };
   }

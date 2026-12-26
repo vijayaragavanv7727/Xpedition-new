@@ -264,156 +264,121 @@ print('Extracted files:', sorted(str(p.relative_to(WORK_DIR)) for p in WORK_DIR.
 """
         ),
         code_cell(
-"""# Stage 5 — Model License & Revision Recording + Optional Drive Backup Setup
-import json
+"""# Stage 5 — Pinned Model Revisions, Isolated Subprocess Helper & Resource Specs
+import json, os, subprocess, sys
 from pathlib import Path
-from huggingface_hub import HfApi
 
 WORK_DIR = Path('/content/xira_vision_lab') if Path('/content').exists() else Path('./xira_vision_lab_run')
 OUT_DIR = WORK_DIR / 'outputs'
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-MODELS = [
-    ('stabilityai/sdxl-turbo', 'Stability AI Community License (<$1M rev)'),
-    ('stabilityai/stable-diffusion-xl-base-1.0', 'CreativeML Open RAIL++-M'),
-    ('black-forest-labs/FLUX.1-schnell', 'Apache 2.0'),
-    ('timbrooks/instruct-pix2pix', 'MIT (inherits SD 1.5 CreativeML Open RAIL-M)'),
-    ('diffusers/controlnet-canny-sdxl-1.0', 'CreativeML Open RAIL++-M'),
+sys.path.insert(0, str(WORK_DIR / 'scripts'))
+import run_vision_baseline as runner
+
+manifest = [
+    {
+        'model_id': mid,
+        'repo_id': spec['repo_id'],
+        'license': spec['license'],
+        'implemented': spec['implemented'],
+        'pinned_revision': runner.PINNED_MODEL_REVISIONS.get(spec['repo_id'], 'deterministic_cpu'),
+        'min_vram_gb': spec['min_vram_gb'],
+        'min_ram_gb': spec['min_ram_gb'],
+    }
+    for mid, spec in runner.MODEL_RESOURCE_SPECS.items()
 ]
-api = HfApi()
-manifest = []
-for repo, lic in MODELS:
-    try:
-        sha = api.model_info(repo).sha
-    except Exception as e:
-        sha = f'lookup_error:{e}'
-    manifest.append({'repo_id': repo, 'license': lic, 'revision_sha': sha})
-    print(f'{repo:44s} | {sha} | {lic}')
-
 (OUT_DIR / 'model_revisions_manifest.json').write_text(json.dumps(manifest, indent=2))
+print(json.dumps(manifest, indent=2))
+
+def run_isolated_model_stage(model_id: str, mode: str = 'smoke', max_tasks=None):
+    '''Runs exactly ONE model in an isolated unbuffered subprocess and records accurate termination status.'''
+    env = {**os.environ, 'PYTHONUNBUFFERED': '1'}
+    cmd = [
+        sys.executable, '-u', str(WORK_DIR / 'scripts' / 'run_vision_baseline.py'),
+        '--benchmarks-dir', str(WORK_DIR / 'benchmarks'),
+        '--output-dir', str(OUT_DIR),
+        '--mode', mode,
+        '--model', model_id,
+    ]
+    if max_tasks is not None:
+        cmd += ['--max-tasks', str(max_tasks)]
+    print(f'>>> Starting isolated subprocess for {model_id} (mode={mode})...', flush=True)
+    res = subprocess.run(cmd, env=env, check=False)
+    jsonl_path = OUT_DIR / 'experiment_metrics.jsonl'
+    bench = runner.load_json(WORK_DIR / 'benchmarks' / 'frozen_75_tasks.json')
+    smoke = runner.load_json(WORK_DIR / 'benchmarks' / 'dev_smoke_tasks.json')
+    tasks, coverage = runner.select_tasks_for_model(model_id, mode, bench, smoke, max_tasks)
+    if res.returncode != 0:
+        runner.append_jsonl(jsonl_path, {
+            'run_key': f'{model_id}::SUBPROCESS_EXIT_{res.returncode}',
+            'timestamp': runner.utc_now(),
+            'status': 'subprocess_terminated',
+            'model_id': model_id,
+            'exit_code': res.returncode,
+            'note': 'Subprocess terminated abnormally (non-zero exit code recorded honestly).',
+        })
+    status_doc = runner.derive_stage_status(
+        model_id, [t['id'] for t in tasks], jsonl_path, OUT_DIR, subprocess_exit_code=res.returncode
+    )
+    status_doc['coverage'] = coverage
+    (OUT_DIR / f'stage_status_{model_id}.json').write_text(json.dumps(status_doc, indent=2))
+    print(f'<<< [{model_id}] exit={res.returncode} | derived_status={status_doc["status"]} | verified={status_doc["verified_completed_tasks"]}/{status_doc["expected_tasks"]}', flush=True)
+    return status_doc
 """
         ),
         code_cell(
-"""# Stage 6 — Small Smoke-Test Generation (SDXL-Turbo 512x512, 4 steps)
-import subprocess, sys
-from pathlib import Path
-
-WORK_DIR = Path('/content/xira_vision_lab') if Path('/content').exists() else Path('./xira_vision_lab_run')
-OUT_DIR = WORK_DIR / 'outputs'
-res = subprocess.run([
-    sys.executable, str(WORK_DIR / 'scripts' / 'run_vision_baseline.py'),
-    '--benchmarks-dir', str(WORK_DIR / 'benchmarks'),
-    '--output-dir', str(OUT_DIR),
-    '--mode', 'smoke',
-    '--stage', 't2i',
-], check=False)
-if res.returncode != 0:
-    raise RuntimeError(f'Stage 6/7 T2I runner failed with exit code {res.returncode}')
-print('Stage 6 & 7 T2I complete!')
+"""# Stage 6 — Isolated Subprocess: SDXL-Turbo (512x512, 4 steps, pinned revision)
+run_isolated_model_stage('sdxl-turbo', mode=RUN_MODE)
 """
         ),
         code_cell(
-"""# Stage 8 — Quantized 4-Bit NF4 Inference Probe (FLUX.1-schnell, Optional T4 Check)
-import gc, json, time
-from pathlib import Path
-import torch
-
-WORK_DIR = Path('/content/xira_vision_lab') if Path('/content').exists() else Path('./xira_vision_lab_run')
-OUT_DIR = WORK_DIR / 'outputs'
-RUN_FLUX_NF4_PROBE = False  # Set True ONLY if > 24 GB free disk & >= 15 GB CPU RAM available
-
-if not RUN_FLUX_NF4_PROBE:
-    print('Skipping FLUX.1-schnell NF4 probe (RUN_FLUX_NF4_PROBE=False). Record status honestly.')
-    (OUT_DIR / 'flux_nf4_probe.json').write_text(json.dumps({'status': 'skipped_by_flag', 'reason': 'Set RUN_FLUX_NF4_PROBE=True on >=16GB VRAM + >=16GB CPU RAM'}))
+"""# Stage 7 — Isolated Subprocess: SDXL Base 1.0 (1024x1024, 25 steps, pinned revision)
+RUN_SDXL_BASE = False  # Set True on >=14 GB CPU RAM when evaluating 1024px baseline
+if RUN_SDXL_BASE:
+    run_isolated_model_stage('sdxl-base-1.0', mode=RUN_MODE)
 else:
-    from diffusers import FluxPipeline, BitsAndBytesConfig
-    t0 = time.perf_counter()
-    try:
-        torch.cuda.reset_peak_memory_stats()
-        pipe = FluxPipeline.from_pretrained('black-forest-labs/FLUX.1-schnell', torch_dtype=torch.float16)
-        pipe.enable_sequential_cpu_offload()
-        img = pipe('A sunlit glass prism refracting light into a rainbow on a dark slate desk', num_inference_steps=4, guidance_scale=0.0, width=512, height=512).images[0]
-        img.save(OUT_DIR / 'images' / 'flux_schnell_smoke_512.png')
-        peak = round(torch.cuda.max_memory_allocated() / (1024**2), 1)
-        (OUT_DIR / 'flux_nf4_probe.json').write_text(json.dumps({'status': 'success', 'seconds': round(time.perf_counter()-t0, 2), 'peak_vram_mib': peak}))
-        del pipe
-    except Exception as e:
-        (OUT_DIR / 'flux_nf4_probe.json').write_text(json.dumps({'status': 'failed', 'error': str(e)[:300]}))
-        print('FLUX probe error recorded:', e)
-    finally:
-        gc.collect()
-        torch.cuda.empty_cache()
+    print('Skipping sdxl-base-1.0 (RUN_SDXL_BASE=False); recording skipped status honestly.')
 """
         ),
         code_cell(
-"""# Stage 9 — Image Editing Experiments (InstructPix2Pix 512x512 FP16)
-import subprocess, sys
+"""# Stage 8 — FLUX.1-schnell NF4 (Explicitly Marked Unsupported in Current T4 Runner)
+run_isolated_model_stage('flux-1-schnell-nf4', mode=RUN_MODE)
+"""
+        ),
+        code_cell(
+"""# Stage 9 — Isolated Subprocess: InstructPix2Pix (512x512 FP16, safety_checker ENABLED)
+run_isolated_model_stage('instruct-pix2pix', mode=RUN_MODE)
+"""
+        ),
+        code_cell(
+"""# Stage 10 — Isolated Subprocess: ControlNet Canny SDXL (768x768 FP16, pinned revisions)
+run_isolated_model_stage('controlnet-canny-sdxl', mode=RUN_MODE)
+"""
+        ),
+        code_cell(
+"""# Stage 11 — Enhancement Reference (Lanczos CPU + Explicit Real-ESRGAN Unsupported Check)
+run_isolated_model_stage('enhance-lanczos-baseline', mode=RUN_MODE)
+run_isolated_model_stage('real-esrgan-x2plus', mode=RUN_MODE)
+"""
+        ),
+        code_cell(
+"""# Stage 12 & 13 — Rebuild Complete Contact Sheet, Rubric & Coverage Summary Across ALL Models
+import json, subprocess, sys
 from pathlib import Path
 
 WORK_DIR = Path('/content/xira_vision_lab') if Path('/content').exists() else Path('./xira_vision_lab_run')
 OUT_DIR = WORK_DIR / 'outputs'
-res = subprocess.run([
-    sys.executable, str(WORK_DIR / 'scripts' / 'run_vision_baseline.py'),
+subprocess.run([
+    sys.executable, '-u', str(WORK_DIR / 'scripts' / 'run_vision_baseline.py'),
     '--benchmarks-dir', str(WORK_DIR / 'benchmarks'),
     '--output-dir', str(OUT_DIR),
-    '--mode', 'smoke',
-    '--stage', 'edit',
-], check=False)
-if res.returncode != 0:
-    raise RuntimeError(f'Stage 9 editing failed with exit code {res.returncode}')
-print('Stage 9 Editing complete!')
-"""
-        ),
-        code_cell(
-"""# Stage 10 — Reference-Guided Generation (ControlNet Canny SDXL 768x768)
-import subprocess, sys
-from pathlib import Path
-
-WORK_DIR = Path('/content/xira_vision_lab') if Path('/content').exists() else Path('./xira_vision_lab_run')
-OUT_DIR = WORK_DIR / 'outputs'
-res = subprocess.run([
-    sys.executable, str(WORK_DIR / 'scripts' / 'run_vision_baseline.py'),
-    '--benchmarks-dir', str(WORK_DIR / 'benchmarks'),
-    '--output-dir', str(OUT_DIR),
-    '--mode', 'smoke',
-    '--stage', 'control',
-], check=False)
-if res.returncode != 0:
-    raise RuntimeError(f'Stage 10 control failed with exit code {res.returncode}')
-print('Stage 10 Reference Control complete!')
-"""
-        ),
-        code_cell(
-"""# Stage 11 — Image Enhancement Baseline & Comparison
-import subprocess, sys
-from pathlib import Path
-
-WORK_DIR = Path('/content/xira_vision_lab') if Path('/content').exists() else Path('./xira_vision_lab_run')
-OUT_DIR = WORK_DIR / 'outputs'
-res = subprocess.run([
-    sys.executable, str(WORK_DIR / 'scripts' / 'run_vision_baseline.py'),
-    '--benchmarks-dir', str(WORK_DIR / 'benchmarks'),
-    '--output-dir', str(OUT_DIR),
-    '--mode', 'smoke',
-    '--stage', 'enhance',
-], check=False)
-if res.returncode != 0:
-    raise RuntimeError(f'Stage 11 enhancement failed with exit code {res.returncode}')
-print('Stage 11 Enhancement complete!')
-"""
-        ),
-        code_cell(
-"""# Stage 12 & 13 — GPU Memory, Latency Summary & Contact Sheet Verification
-import json
-from pathlib import Path
-
-WORK_DIR = Path('/content/xira_vision_lab') if Path('/content').exists() else Path('./xira_vision_lab_run')
-OUT_DIR = WORK_DIR / 'outputs'
+    '--rebuild-summary-only',
+], check=True)
 metrics_path = OUT_DIR / 'experiment_metrics.jsonl'
 records = [json.loads(l) for l in metrics_path.read_text().splitlines() if l.strip()] if metrics_path.exists() else []
-print(f'Total experiment records: {len(records)} | Succeeded: {sum(1 for r in records if r.get("status") == "success")}')
+print(f'Total JSONL records: {len(records)} | Verified successes: {sum(1 for r in records if r.get("status") == "success")}')
 for r in records:
-    print(f"  [{r.get('status')}] {r.get('model_id')} | {r.get('task_id')} | {r.get('resolution')} | {r.get('generation_seconds')}s | peak={r.get('peak_vram_mib')} MiB")
+    print(f"  [{r.get('status')}] {r.get('model_id')} | {r.get('task_id', '')} | {r.get('resolution', '')} | {r.get('generation_seconds', '')}s | peak={r.get('peak_vram_mib', '')} MiB")
 """
         ),
         code_cell(

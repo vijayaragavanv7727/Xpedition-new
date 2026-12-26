@@ -129,11 +129,19 @@ export function SmartBoardGeneratedImageView({
         <div className="font-semibold text-violet-200">
           {artifact.educationalDisclaimer}
         </div>
+        {artifact.methodDisclosure && (
+          <div className="mt-0.5 text-[9.5px] text-slate-300" data-testid="generated-method-disclosure">
+            {artifact.methodDisclosure}
+          </div>
+        )}
         <div className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[9.5px] text-slate-400 font-mono">
           <span>Model: {artifact.modelId}</span>
           <span>Rev: {artifact.modelRevision.slice(0, 12)}</span>
           <span>Seed: {artifact.seed}</span>
           <span>{artifact.width}×{artifact.height}</span>
+          {artifact.generationDurationMs > 0 && (
+            <span>Latency: {(artifact.generationDurationMs / 1000).toFixed(2)}s</span>
+          )}
           <span>License: {artifact.license}</span>
         </div>
       </div>

@@ -1,6 +1,7 @@
 # XPEDITION Phase 3A.2 — Sustainable Generative Image Hosting Assessment
 
-> **Constraint:** ₹0 additional expenditure during development and initial launch; no credit cards, no surprise overage billing, no ToS violations, and no heavyweight model execution on the owner's local laptop.
+> **Constraint:** ₹0 additional expenditure during development and initial launch; no credit cards, no surprise overage billing, no ToS violations, and no heavyweight model execution on the owner's local laptop.  
+> **Stage C/D Update:** Stage B Colab T4 empirical measurements (`5083.4 MiB` peak VRAM / `8.06s` warm for SDXL Turbo `512x512`; `7719.4 MiB` / `49.71s` for ControlNet Canny SDXL `768x768`; `2022 MiB` / `6.35–7.99s` for InstructPix2Pix `512x512`; and `-9` subprocess terminations under shared heavy-model runs) confirm that T4-class GPUs with `>=14–16 GB` host RAM are required per isolated model worker. No authorized zero-cost permanent public GPU host exists; production generative inference MUST stay disabled (`XIRA_GENERATIVE_IMAGE_ENABLED=false`).
 
 ---
 

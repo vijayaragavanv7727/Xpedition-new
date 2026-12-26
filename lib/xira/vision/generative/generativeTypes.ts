@@ -122,10 +122,19 @@ export const BOUNDED_RESOLUTION_PRESETS: Readonly<Record<ResolutionPresetId, Res
   },
 });
 
+export type ModelVerificationState =
+  | 'smoke_verified_provisional'
+  | 'partial_success_with_subprocess_termination'
+  | 'incomplete_subprocess_terminated'
+  | 'conventional_cpu_verified'
+  | 'skipped_or_unimplemented'
+  | 'pending_gpu_benchmark'
+  | 'excluded_license_or_vram';
+
 export interface GenerativeModelCandidate {
   id: string;
   repoId: string;
-  pinnedRevision: string; // Recorded as 'main_pending_gpu_pin' until Colab records exact commit hash
+  pinnedRevision: string;
   displayName: string;
   role: 'text_to_image' | 'image_editing' | 'control_reference' | 'enhancement';
   parameterCount: string;
@@ -141,15 +150,17 @@ export interface GenerativeModelCandidate {
   quantizationSupport: string;
   t4Compatible: boolean;
   expectedT4LatencySec: string;
+  measuredT4LatencySec?: string;
+  measuredPeakVramMib?: number;
   safetyLimitations: string;
-  verificationState: 'pending_gpu_benchmark' | 'excluded_license_or_vram';
+  verificationState: ModelVerificationState;
 }
 
 export const PHASE_3A2_MODEL_CATALOG: readonly GenerativeModelCandidate[] = Object.freeze([
   {
     id: 'sdxl-base-1.0',
     repoId: 'stabilityai/stable-diffusion-xl-base-1.0',
-    pinnedRevision: 'pending_gpu_commit_hash_capture',
+    pinnedRevision: '462165984030d82259a11f4367a4eed129e94a7b',
     displayName: 'Stable Diffusion XL Base 1.0',
     role: 'text_to_image',
     parameterCount: '~3.5B (2.6B UNet + dual CLIP)',
@@ -162,61 +173,63 @@ export const PHASE_3A2_MODEL_CATALOG: readonly GenerativeModelCandidate[] = Obje
     defaultSteps: 25,
     stepBounds: [15, 40],
     capabilities: ['imagine', 'educational_illustration'],
-    quantizationSupport: 'FP16 native on T4; optional 8-bit/4-bit via bitsandbytes',
+    quantizationSupport: 'FP16 native on T4; requires isolated subprocess & low_cpu_mem_usage=True',
     t4Compatible: true,
     expectedT4LatencySec: '~14–28s @ 1024x1024 (25 steps, FP16)',
-    safetyLimitations: 'Struggles with exact text, math formulas, and anatomical precision; requires safety filter & deterministic label overlays.',
-    verificationState: 'pending_gpu_benchmark',
+    safetyLimitations: 'Stage B shared T2I subprocess exited -9 before SDXL Base completion; requires isolated subprocess re-evaluation in future GPU run.',
+    verificationState: 'incomplete_subprocess_terminated',
   },
   {
     id: 'flux-1-schnell-nf4',
     repoId: 'black-forest-labs/FLUX.1-schnell',
-    pinnedRevision: 'pending_gpu_commit_hash_capture',
-    displayName: 'FLUX.1 [schnell] (4-bit NF4 Quantized)',
+    pinnedRevision: '169573f54945f633efbe126a40a5676b4228363c',
+    displayName: 'FLUX.1 [schnell] (4-bit NF4 — Unimplemented in T4 Runner)',
     role: 'text_to_image',
     parameterCount: '12B rectified flow transformer + T5-XXL',
     license: 'Apache 2.0',
     commercialUsePolicy: 'allowed',
     requiredVramGb: '~12–15 GB (4-bit NF4 + model CPU offload; ~24 GB unquantized)',
-    requiredSystemRamGb: '16–24 GB (tight on 12.7 GB Colab CPU RAM during live quantize)',
+    requiredSystemRamGb: '16–24 GB (exceeds standard 12.7 GB Colab CPU RAM)',
     downloadSizeGb: '~23.8 GB unquantized (~7–10 GB pre-quantized NF4)',
     supportedResolutions: ['512x512', '768x768', '1024x1024', '1024x576', '576x1024'],
     defaultSteps: 4,
     stepBounds: [1, 8],
     capabilities: ['imagine', 'educational_illustration'],
-    quantizationSupport: '4-bit NF4 (bitsandbytes) + sequential CPU offload required on T4 16 GB',
-    t4Compatible: true,
-    expectedT4LatencySec: '~25–65s @ 512–1024px (4 steps, NF4 + CPU offload on T4)',
-    safetyLimitations: 'T4 lacks native BF16 tensor cores; requires float16 compute dtype and careful CPU RAM management to avoid Colab OOM.',
-    verificationState: 'pending_gpu_benchmark',
+    quantizationSupport: '4-bit NF4 not yet implemented in runner; explicitly skipped in Stage B',
+    t4Compatible: false,
+    expectedT4LatencySec: 'Not executed (skipped / unimplemented)',
+    safetyLimitations: 'Skipped by flag in Stage B; 4-bit NF4 transformer loading is not implemented in the T4 runner.',
+    verificationState: 'skipped_or_unimplemented',
   },
   {
     id: 'sdxl-turbo',
     repoId: 'stabilityai/sdxl-turbo',
-    pinnedRevision: 'pending_gpu_commit_hash_capture',
-    displayName: 'SDXL Turbo (Fast 1–4 Step Smoke Baseline)',
+    pinnedRevision: '71153311d3dbb46851df1931d3ca6e939de83304',
+    displayName: 'SDXL Turbo (Provisional Dev Baseline — Smoke Verified)',
     role: 'text_to_image',
     parameterCount: '~3.5B',
     license: 'Stability AI Community License (< $1M annual revenue)',
     commercialUsePolicy: 'conditional_under_1m_revenue',
-    requiredVramGb: '7–10 GB FP16',
+    requiredVramGb: '5.0 GB allocated peak FP16 (measured 5083.4 MiB on T4)',
     requiredSystemRamGb: '12 GB',
     downloadSizeGb: '~6.9 GB (fp16 variant)',
     supportedResolutions: ['512x512'],
     defaultSteps: 4,
     stepBounds: [1, 4],
-    capabilities: ['imagine'],
-    quantizationSupport: 'FP16 native on T4',
+    capabilities: ['imagine', 'educational_illustration'],
+    quantizationSupport: 'FP16 + model_cpu_offload + VAE tiling (measured on Tesla T4)',
     t4Compatible: true,
-    expectedT4LatencySec: '~2–5s @ 512x512 (4 steps, FP16)',
-    safetyLimitations: 'Native resolution strictly 512x512 (artifacts at 1024x1024); commercial use capped at <$1M annual revenue under Stability Community License.',
-    verificationState: 'pending_gpu_benchmark',
+    expectedT4LatencySec: '~8s warm @ 512x512 (4 steps, FP16)',
+    measuredT4LatencySec: '35.779s cold (dev_01) / 8.064s warm (dev_02) @ 512x512',
+    measuredPeakVramMib: 5083.4,
+    safetyLimitations: 'Native resolution strictly 512x512; commercial use capped at <$1M annual revenue under Stability AI Community License; requires external multimodal output safety classifier before user-facing use.',
+    verificationState: 'smoke_verified_provisional',
   },
   {
     id: 'sd-1.5-baseline',
     repoId: 'stable-diffusion-v1-5/stable-diffusion-v1-5',
-    pinnedRevision: 'pending_gpu_commit_hash_capture',
-    displayName: 'Stable Diffusion v1.5 (Lightweight Smoke Baseline)',
+    pinnedRevision: 'unexecuted_stage_b',
+    displayName: 'Stable Diffusion v1.5 (Lightweight Reference — Not Executed)',
     role: 'text_to_image',
     parameterCount: '~0.98B',
     license: 'CreativeML Open RAIL-M',
@@ -230,37 +243,39 @@ export const PHASE_3A2_MODEL_CATALOG: readonly GenerativeModelCandidate[] = Obje
     capabilities: ['imagine'],
     quantizationSupport: 'FP16 native on T4',
     t4Compatible: true,
-    expectedT4LatencySec: '~4–8s @ 512x512 (25 steps, FP16)',
-    safetyLimitations: 'Older architecture; lower composition & text fidelity than SDXL/FLUX; useful as fast T4 smoke benchmark.',
-    verificationState: 'pending_gpu_benchmark',
+    expectedT4LatencySec: '~4–8s @ 512x512 (not executed in Stage B)',
+    safetyLimitations: 'Not executed in Stage B; lower composition fidelity than SDXL.',
+    verificationState: 'skipped_or_unimplemented',
   },
   {
     id: 'instruct-pix2pix',
     repoId: 'timbrooks/instruct-pix2pix',
-    pinnedRevision: 'pending_gpu_commit_hash_capture',
-    displayName: 'InstructPix2Pix (Natural-Language Image Editing)',
+    pinnedRevision: '31519b5cb02a7fd89b906d88731cd4d6a7bbf88d',
+    displayName: 'InstructPix2Pix (Provisional Dev Edit Baseline — Quality Caveats)',
     role: 'image_editing',
     parameterCount: '~0.98B (SD 1.5 backbone)',
     license: 'MIT (inherits SD 1.5 CreativeML Open RAIL-M ethical restrictions)',
     commercialUsePolicy: 'allowed',
-    requiredVramGb: '5–7 GB FP16',
+    requiredVramGb: '2.0 GB allocated peak FP16 (measured 2022.0 MiB on T4)',
     requiredSystemRamGb: '8–12 GB',
     downloadSizeGb: '~4.3 GB',
     supportedResolutions: ['512x512'],
     defaultSteps: 20,
     stepBounds: [10, 35],
     capabilities: ['edit'],
-    quantizationSupport: 'FP16 native on T4',
+    quantizationSupport: 'FP16 + model_cpu_offload (measured on Tesla T4)',
     t4Compatible: true,
-    expectedT4LatencySec: '~5–9s @ 512x512',
-    safetyLimitations: 'Global image-to-image regeneration can subtly alter unedited regions; never promised as exact facial identity preservation.',
-    verificationState: 'pending_gpu_benchmark',
+    expectedT4LatencySec: '~6–8s @ 512x512',
+    measuredT4LatencySec: '7.988s (edit_01) / 6.353s (edit_02) @ 512x512',
+    measuredPeakVramMib: 2022.0,
+    safetyLimitations: 'Visual audit revealed foreground color leakage/bleaching and weak background replacement on synthetic inputs; Stage B ran with safety_checker=None (re-enabled in Stage C.5 runner).',
+    verificationState: 'smoke_verified_provisional',
   },
   {
     id: 'sdxl-inpainting-0.1',
     repoId: 'diffusers/stable-diffusion-xl-1.0-inpainting-0.1',
-    pinnedRevision: 'pending_gpu_commit_hash_capture',
-    displayName: 'SDXL 1.0 Mask Inpainting',
+    pinnedRevision: 'unexecuted_stage_b',
+    displayName: 'SDXL 1.0 Mask Inpainting (Not Executed in Stage B)',
     role: 'image_editing',
     parameterCount: '~3.5B',
     license: 'CreativeML Open RAIL++-M',
@@ -274,9 +289,9 @@ export const PHASE_3A2_MODEL_CATALOG: readonly GenerativeModelCandidate[] = Obje
     capabilities: ['edit'],
     quantizationSupport: 'FP16 native on T4',
     t4Compatible: true,
-    expectedT4LatencySec: '~16–30s @ 1024x1024',
-    safetyLimitations: 'Mask boundaries require slight feathering; unmasked pixels preserved strictly outside mask.',
-    verificationState: 'pending_gpu_benchmark',
+    expectedT4LatencySec: '~16–30s @ 1024x1024 (not executed in Stage B)',
+    safetyLimitations: 'Not yet benchmarked on GPU; needed before claiming strict unedited-region preservation.',
+    verificationState: 'skipped_or_unimplemented',
   },
   {
     id: 'flux-kontext-dev-excluded',
@@ -303,30 +318,56 @@ export const PHASE_3A2_MODEL_CATALOG: readonly GenerativeModelCandidate[] = Obje
   {
     id: 'controlnet-canny-sdxl',
     repoId: 'diffusers/controlnet-canny-sdxl-1.0',
-    pinnedRevision: 'pending_gpu_commit_hash_capture',
-    displayName: 'ControlNet Canny SDXL 1.0 (Edge-Guided Conditioning)',
+    pinnedRevision: 'eb115a19a10d14909256db740ed109532ab1483c',
+    displayName: 'ControlNet Canny SDXL 1.0 (Experimental — Partial Verification)',
     role: 'control_reference',
     parameterCount: '~1.2B adapter (+ SDXL base)',
     license: 'CreativeML Open RAIL++-M',
     commercialUsePolicy: 'allowed',
-    requiredVramGb: '11–14.5 GB FP16 (with CPU offload on T4)',
-    requiredSystemRamGb: '12–16 GB',
-    downloadSizeGb: '~2.5 GB adapter',
+    requiredVramGb: '7.5 GB allocated peak FP16 (measured 7719.4 MiB on T4)',
+    requiredSystemRamGb: '14–16 GB',
+    downloadSizeGb: '~2.5 GB adapter + ~6.9 GB SDXL base',
     supportedResolutions: ['768x768', '1024x1024'],
-    defaultSteps: 25,
+    defaultSteps: 20,
     stepBounds: [15, 35],
     capabilities: ['control'],
-    quantizationSupport: 'FP16 + sequential CPU offload on T4',
+    quantizationSupport: 'FP16 + model_cpu_offload + VAE tiling (measured on Tesla T4)',
     t4Compatible: true,
-    expectedT4LatencySec: '~22–38s @ 1024x1024',
-    safetyLimitations: 'Requires clean Canny edge map extraction; must unload base pipeline before loading other heavy models.',
-    verificationState: 'pending_gpu_benchmark',
+    expectedT4LatencySec: '~50s @ 768x768 (20 steps)',
+    measuredT4LatencySec: '49.706s (ctrl_01 @ 768x768); subprocess exited -9 before ctrl_02',
+    measuredPeakVramMib: 7719.4,
+    safetyLimitations: 'Strong silhouette adherence & lighting, but swapped material/color attributes between sphere and cube in ctrl_01; Stage 10 subprocess terminated (-9) before ctrl_02.',
+    verificationState: 'partial_success_with_subprocess_termination',
+  },
+  {
+    id: 'enhance-lanczos-baseline',
+    repoId: 'local_pillow_lanczos_reference',
+    pinnedRevision: 'pillow_deterministic',
+    displayName: 'Lanczos Interpolation + UnsharpMask (Conventional CPU Baseline)',
+    role: 'enhancement',
+    parameterCount: '0 (deterministic DSP filter, NOT neural SR)',
+    license: 'HPND (Pillow)',
+    commercialUsePolicy: 'allowed',
+    requiredVramGb: '0 GB (CPU only)',
+    requiredSystemRamGb: '1 GB',
+    downloadSizeGb: '0 GB',
+    supportedResolutions: ['512x512', '768x768', '1024x1024'],
+    defaultSteps: 1,
+    stepBounds: [1, 1],
+    capabilities: ['enhance'],
+    quantizationSupport: 'CPU deterministic interpolation (explicitly non-neural)',
+    t4Compatible: true,
+    expectedT4LatencySec: '~0.02s on CPU',
+    measuredT4LatencySec: '0.0186s (enh_01) / 0.0178s (enh_02) on CPU (256->512)',
+    measuredPeakVramMib: 0.0,
+    safetyLimitations: 'Conventional Lanczos interpolation cannot reconstruct missing fine texture or eliminate stair-stepping aliasing on low-res curved edges; never labeled as neural super-resolution.',
+    verificationState: 'conventional_cpu_verified',
   },
   {
     id: 'real-esrgan-x2plus',
     repoId: 'xinntao/Real-ESRGAN',
-    pinnedRevision: 'pending_gpu_commit_hash_capture',
-    displayName: 'Real-ESRGAN (x2plus / x4plus Super-Resolution)',
+    pinnedRevision: 'unexecuted_stage_b',
+    displayName: 'Real-ESRGAN (Not Implemented / Not Executed in Stage B)',
     role: 'enhancement',
     parameterCount: '~16.7M (RRDBNet)',
     license: 'BSD 3-Clause License',
@@ -338,11 +379,124 @@ export const PHASE_3A2_MODEL_CATALOG: readonly GenerativeModelCandidate[] = Obje
     defaultSteps: 1,
     stepBounds: [1, 1],
     capabilities: ['enhance'],
-    quantizationSupport: 'FP16 tiled inference on T4',
+    quantizationSupport: 'Not yet implemented in runner',
     t4Compatible: true,
-    expectedT4LatencySec: '~0.8–2.5s (512px -> 1024/2048px)',
-    safetyLimitations: 'Hallucinates plausible fine textures rather than recovering ground-truth original details; must be disclosed clearly.',
-    verificationState: 'pending_gpu_benchmark',
+    expectedT4LatencySec: 'Not executed in Stage B',
+    safetyLimitations: 'Not implemented in runner and not executed during Stage B; cannot be claimed as verified.',
+    verificationState: 'skipped_or_unimplemented',
+  },
+]);
+
+export interface CapabilityReleaseGateRecord {
+  capability:
+    | 'xira_vision_non_generative'
+    | 'xira_imagine'
+    | 'xira_edit'
+    | 'xira_control'
+    | 'xira_enhance_conventional'
+    | 'xira_enhance_neural_sr';
+  provisionalDevBaseline: string | null;
+  infrastructureImplemented: boolean;
+  actualInferenceDemonstrated: boolean;
+  visualQualityEvaluated: boolean;
+  ownerHumanReviewCompleted: boolean;
+  experimentalCapability: boolean;
+  productionVerified: boolean;
+  unsupportedOrUnavailable: boolean;
+  blockers: string[];
+}
+
+export const XIRA_VISION_CAPABILITY_GATES: readonly CapabilityReleaseGateRecord[] = Object.freeze([
+  {
+    capability: 'xira_vision_non_generative',
+    provisionalDevBaseline: 'Phase 2D deterministic renderers + Phase 3A.1 live YouTube/Wikimedia/NASA/Openverse',
+    infrastructureImplemented: true,
+    actualInferenceDemonstrated: true,
+    visualQualityEvaluated: true,
+    ownerHumanReviewCompleted: true,
+    experimentalCapability: false,
+    productionVerified: true,
+    unsupportedOrUnavailable: false,
+    blockers: [],
+  },
+  {
+    capability: 'xira_imagine',
+    provisionalDevBaseline: 'sdxl-turbo (stabilityai/sdxl-turbo @ 71153311d3db, 512x512)',
+    infrastructureImplemented: true,
+    actualInferenceDemonstrated: true,
+    visualQualityEvaluated: true,
+    ownerHumanReviewCompleted: false,
+    experimentalCapability: true,
+    productionVerified: false,
+    unsupportedOrUnavailable: false,
+    blockers: [
+      'No authorized zero-cost sustainable production GPU host verified (Colab is experimentation only)',
+      'Only 2 dev smoke tasks executed; full 75-task benchmark & SDXL Base 1.0 remain incomplete',
+      'Requires external multimodal image-output safety classifier before user-facing enablement',
+      'Stability AI Community License commercial cap (<$1M annual revenue) & pending owner human review',
+    ],
+  },
+  {
+    capability: 'xira_edit',
+    provisionalDevBaseline: 'instruct-pix2pix (timbrooks/instruct-pix2pix @ 31519b5cb02a, 512x512)',
+    infrastructureImplemented: true,
+    actualInferenceDemonstrated: true,
+    visualQualityEvaluated: true,
+    ownerHumanReviewCompleted: false,
+    experimentalCapability: true,
+    productionVerified: false,
+    unsupportedOrUnavailable: false,
+    blockers: [
+      'Visual audit found foreground color leakage/bleaching and weak background fidelity on synthetic inputs',
+      'Stage B ran with safety_checker=None (re-enabled in Stage C.5 runner, pending future GPU verification)',
+      'Mask-preserving SDXL Inpainting not yet executed on GPU',
+      'No authorized sustainable production GPU host verified',
+    ],
+  },
+  {
+    capability: 'xira_control',
+    provisionalDevBaseline: 'controlnet-canny-sdxl (diffusers/controlnet-canny-sdxl-1.0 @ eb115a19a10d, 768x768, partial)',
+    infrastructureImplemented: true,
+    actualInferenceDemonstrated: true,
+    visualQualityEvaluated: true,
+    ownerHumanReviewCompleted: false,
+    experimentalCapability: true,
+    productionVerified: false,
+    unsupportedOrUnavailable: false,
+    blockers: [
+      'Partial Stage 10 verification only (1/2 tasks saved before exit code -9; status: partial_success_with_subprocess_termination)',
+      'Visual audit observed sphere/cube material attribute swap in ctrl_01 despite strong silhouette adherence',
+      '49.7s latency per 768x768 image on T4 & no authorized production GPU host',
+    ],
+  },
+  {
+    capability: 'xira_enhance_conventional',
+    provisionalDevBaseline: 'enhance-lanczos-baseline (Pillow Lanczos + UnsharpMask, CPU)',
+    infrastructureImplemented: true,
+    actualInferenceDemonstrated: true,
+    visualQualityEvaluated: true,
+    ownerHumanReviewCompleted: false,
+    experimentalCapability: true,
+    productionVerified: false,
+    unsupportedOrUnavailable: false,
+    blockers: [
+      'Conventional interpolation only (cannot reconstruct fine textures or remove stair-stepping aliasing)',
+      'Must always be explicitly labeled as conventional interpolation, never neural super-resolution',
+    ],
+  },
+  {
+    capability: 'xira_enhance_neural_sr',
+    provisionalDevBaseline: null,
+    infrastructureImplemented: false,
+    actualInferenceDemonstrated: false,
+    visualQualityEvaluated: false,
+    ownerHumanReviewCompleted: false,
+    experimentalCapability: false,
+    productionVerified: false,
+    unsupportedOrUnavailable: true,
+    blockers: [
+      'Real-ESRGAN was NOT implemented in the runner and NOT executed during Stage B',
+    ],
   },
 ]);
 
