@@ -21,7 +21,7 @@ const ABSTRACT_LOW_VISUAL_RE =
   /\b(deontology|existentialism|epistemology|ethics|philosophy|metaphysics|utilitarianism|stoicism|justice|moral|rhetoric|hermeneutics|ontology|jurisprudence)\b/i;
 
 const DETERMINISTIC_MATH_RE =
-  /\b(calculus|derivative|integral|quadratic|parabola|polynomial|trigonometr|sine|cosine|unit circle|probability|normal distribution|binomial|poisson|regression|linear equation|matrix|eigenvalue|logarithm|exponential|gradient descent|activation function|confusion matrix|bayes|statistics|fourier|limit)\b/i;
+  /\b(calculus|derivative|integral|quadratic|parabola|polynomial|trigonometr|sine|cosine|unit circle|probability|normal distribution|binomial|poisson|regression|linear equation|matrix|eigenvalue|logarithm|exponential|gradient descent|activation functions?|confusion matrix|bayes|statistics|fourier|limit)\b/i;
 
 const INTERACTIVE_SIM_RE =
   /\b(projectile|pendulum|wave interference|doppler|sorting|bubble sort|merge sort|quicksort|binary search|stack|queue|bfs|dfs|graph traversal|circuit|ohm|kirchhoff|faraday|electromagnetic induction|gear|torque|newton'?s law|forward propagation|backpropagation|pendulum|harmonic|refraction|lens|optics)\b/i;
@@ -33,13 +33,13 @@ const MOTION_ANIMATION_RE =
   /\b(blood circulation|heart|cardiac|photosynthesis|mitosis|meiosis|dna replication|transcription|translation|cell division|internal combustion|engine|piston|four-stroke|doppler|wave|electromagnetic|induction|orbit|planetary|eclipse|plate tectonics|water cycle|carbon cycle|nitrogen cycle|sorting|traversal|propagation|robotics|kinematics|oscillation|resonance)\b/i;
 
 const THREE_D_STRUCTURE_RE =
-  /\b(molecule|molecular|h2o|water molecule|methane|co2|covalent|ionic|chemical bonding|vsepr|atomic structure|atom|orbital|crystal|lattice|dna|double helix|solar system|planet|saturn|earth|solar|cell structure|organelle|heart anatomy|brain|skeleton|robot arm|gearbox|turbine)\b/i;
+  /\b(molecule|molecular|h2o|water molecule|methane|co2|covalent|ionic|chemical bonding|vsepr|atomic structure|atom|orbital|crystal|lattice|dna|double helix|solar system|planet|saturn|jupiter|cell structure|organelle|heart anatomy|brain|skeleton|robot arm|gearbox|turbine)\b/i;
 
 const SPACE_ASTRONOMY_RE =
   /\b(astronomy|space|planet|solar system|galaxy|nebula|black hole|exoplanet|saturn|jupiter|mars|moon|lunar|eclipse|asteroid|comet|rocket|satellite|iss|hubble|james webb|telescope|supernova|star|constellation|orbit|spacecraft|apollo|cosmos|universe|earth from space|climate satellite)\b/i;
 
 const HISTORY_GEOGRAPHY_RE =
-  /\b(history|revolution|empire|civilization|ancient|medieval|renaissance|treaty|war|monument|architecture|geography|mountain|river|delta|desert|rainforest|tectonic|biome|climate|continent|glacier|volcano|ecosystem|deforestation|pollution|renewable energy|watershed)\b/i;
+  /\b(history|revolution|empire|civilization|ancient|medieval|renaissance|treaty|war|monument|historical architecture|geography|mountain|river|delta|desert|rainforest|tectonic|biome|climate|continent|glacier|volcano|ecosystem|deforestation|pollution|renewable energy|watershed|monsoon|karst|ocean acidification|coral)\b/i;
 
 const CS_ARCHITECTURE_RE =
   /\b(operating system|virtual memory|paging|deadlock|cpu|scheduler|process|thread|tcp|http|dns|networking|database|sql|b-tree|hash table|compiler|neural network|transformer|attention|blockchain|cryptography|encryption|kubernetes|docker|distributed system|cache|pipeline)\b/i;
@@ -77,13 +77,15 @@ export function classifyMultimediaIntent(input: MultimediaIntentInput): Multimed
 
   const isAbstractOrLowVisual = ABSTRACT_LOW_VISUAL_RE.test(enriched) && !HISTORY_GEOGRAPHY_RE.test(enriched);
   const deterministicMathRequired = DETERMINISTIC_MATH_RE.test(enriched);
-  const interactiveSimulationBest = INTERACTIVE_SIM_RE.test(enriched) || stage === 'interact' || stage === 'practice';
-  const realWorldDemoBeneficial = REAL_WORLD_EXPERIMENT_RE.test(enriched) || SPACE_ASTRONOMY_RE.test(enriched) || HISTORY_GEOGRAPHY_RE.test(enriched);
+  const isSpace = SPACE_ASTRONOMY_RE.test(enriched);
+  const isCsArch = CS_ARCHITECTURE_RE.test(enriched);
+  const isHistoryGeo = !isCsArch && HISTORY_GEOGRAPHY_RE.test(enriched);
+  const isLabExperiment = REAL_WORLD_EXPERIMENT_RE.test(enriched);
+  const interactiveSimulationBest =
+    (!isSpace && INTERACTIVE_SIM_RE.test(enriched)) || stage === 'interact' || stage === 'practice';
+  const realWorldDemoBeneficial = isLabExperiment || isSpace || isHistoryGeo;
   const motionRequired = MOTION_ANIMATION_RE.test(enriched);
   const is3DStructure = THREE_D_STRUCTURE_RE.test(enriched);
-  const isSpace = SPACE_ASTRONOMY_RE.test(enriched);
-  const isHistoryGeo = HISTORY_GEOGRAPHY_RE.test(enriched);
-  const isCsArch = CS_ARCHITECTURE_RE.test(enriched);
 
   const preferredMediaTypes: MultimediaMediaType[] = [];
   const preferredProviders: MultimediaProviderId[] = [];
@@ -110,7 +112,7 @@ export function classifyMultimediaIntent(input: MultimediaIntentInput): Multimed
     }
 
     // 2. Step-stage & phenomenon-specific ordering
-    if (stage === 'introduce' && realWorldDemoBeneficial && !isMastered) {
+    if (stage === 'introduce' && isLabExperiment && !isMastered) {
       pushType('experiment_video');
       pushType('educational_video');
       pushType('gif_animation');
@@ -137,10 +139,10 @@ export function classifyMultimediaIntent(input: MultimediaIntentInput): Multimed
       reasonCodes.push('motion_or_process_animation_helpful');
     }
 
-    if (realWorldDemoBeneficial) {
+    if (isLabExperiment) {
       pushType('experiment_video');
       pushType('static_image');
-      reasonCodes.push('real_world_reference_beneficial');
+      reasonCodes.push('real_world_experiment_beneficial');
     }
 
     if (isCsArch) {
@@ -150,10 +152,10 @@ export function classifyMultimediaIntent(input: MultimediaIntentInput): Multimed
       reasonCodes.push('cs_system_diagram_preferred');
     }
 
-    if (isHistoryGeo) {
+    if (isSpace || isHistoryGeo) {
       pushType('static_image');
       pushType('educational_illustration');
-      reasonCodes.push('historical_or_geographic_reference_photo');
+      reasonCodes.push(isSpace ? 'space_astronomy_reference_imagery' : 'historical_or_geographic_reference_photo');
     }
 
     // Provider selection order based on subject & media needs

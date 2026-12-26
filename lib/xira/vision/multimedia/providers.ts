@@ -84,12 +84,6 @@ const WIKIMEDIA_ALLOWED_MIMES = new Set([
 export async function searchWikimediaMultimedia(ctx: ProviderSearchContext): Promise<ProviderSearchOutput> {
   if (!ctx.allowNetwork) return { provider: 'wikimedia_commons', status: 'empty', resources: [] };
 
-  const wantsMotion =
-    ctx.intent.motionRequired ||
-    ctx.intent.preferredMediaTypes.includes('gif_animation') ||
-    ctx.intent.preferredMediaTypes.includes('experiment_video');
-
-  const fileFilter = wantsMotion ? 'filetype:bitmap|drawing|video' : 'filetype:bitmap|drawing';
   const apiUrl =
     'https://commons.wikimedia.org/w/api.php?' +
     new URLSearchParams({
@@ -98,7 +92,7 @@ export async function searchWikimediaMultimedia(ctx: ProviderSearchContext): Pro
       generator: 'search',
       gsrnamespace: '6',
       gsrlimit: '8',
-      gsrsearch: `${ctx.query} ${fileFilter}`,
+      gsrsearch: ctx.query,
       prop: 'imageinfo',
       iiprop: 'url|mime|size|extmetadata',
       iiurlwidth: '960',
@@ -117,6 +111,15 @@ export async function searchWikimediaMultimedia(ctx: ProviderSearchContext): Pro
       status: fetched.error === 'timeout' ? 'timeout' : 'error',
       resources: [],
       error: fetched.error,
+    };
+  }
+
+  if (fetched.data?.error) {
+    return {
+      provider: 'wikimedia_commons',
+      status: 'error',
+      resources: [],
+      error: String(fetched.data.error.code || fetched.data.error.info || 'wikimedia_api_error'),
     };
   }
 
