@@ -1,6 +1,6 @@
 # XPEDITION Phase 4A.3-R — Realistic 3D Settlement Asset Manifest
 
-- **Machine-Readable Manifest:** `public/world3d/manifest.json` (`schemaVersion: 2.0.0`)
+- **Machine-Readable Manifests:** `public/world3d/manifest.json` (`schemaVersion: 2.0.0`, 11 Ch.1 core assets) + `public/world3d/kingdom_manifest.json` (`schemaVersion: 2.1.0`, 21 Ch.1–10 modular building families & 3 tier-upgrade kits, `8.37 MB` lazy-loaded)
 - **CC0 PBR & HDRI Provenance Manifest:** `assets-src/world3d/cc0_manifest.json`
 - **Generator Pipeline:** `tools/blender/fetch_cc0_pbr_assets.mjs` + `tools/blender/generate_settlement_assets.py` (Seed `42041`)
 - **Blender Version:** `4.5.10 LTS`

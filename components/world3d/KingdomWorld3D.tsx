@@ -7,14 +7,21 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Environment, Sky, useGLTF } from '@react-three/drei';
 import {
   Activity,
+  ArrowUpCircle,
+  Award,
   Camera,
+  Coins,
   Compass,
   ExternalLink,
   Flame,
+  Gem,
+  HelpCircle,
   Layers,
+  Map as MapIcon,
   RotateCcw,
+  ScrollText,
   ShieldAlert,
-  Sparkles,
+  Sliders,
   Trophy,
   X,
 } from 'lucide-react';
@@ -22,7 +29,6 @@ import { getStoreData } from '@/lib/store';
 import {
   CAMERA_PRESETS,
   GRAPHICS_PRESETS,
-  WORLD_TAGLINE,
   WORLD_TITLE,
   detectInitialGraphicsQuality,
 } from '@/lib/world3d/config';
@@ -30,8 +36,33 @@ import {
   KINGDOM_BUILDINGS,
   getBuildingById,
   getBuildingWorldPosition,
+  getNextUpgradeSpec,
+  type BuildingTier,
   type KingdomBuildingDefinition,
 } from '@/lib/world3d/buildings';
+import {
+  cumulativeXpForLevel,
+  resolvePlayerLevelFromXp,
+} from '@/lib/world3d/progression';
+import {
+  evaluateMissionProgress,
+  type PlayerActivityCounters,
+} from '@/lib/world3d/rewards';
+import { evaluateUnlockedAchievements } from '@/lib/world3d/streaks';
+import {
+  resolveEnvironmentLighting,
+  type TimeOfDayMode,
+  type WeatherMode,
+} from '@/lib/world3d/environment';
+import {
+  WorldAudioEngine,
+  type WorldAudioPreferences,
+} from '@/lib/world3d/audio';
+import {
+  loadCachedKingdomSnapshot,
+  saveCachedKingdomSnapshot,
+  type CachedKingdomSnapshot,
+} from '@/lib/world3d/syncStore';
 import type {
   CameraPresetId,
   GraphicsQuality,
@@ -41,14 +72,21 @@ import { TerrainAndWater3D } from './TerrainAndWater3D';
 import { ForestInstanced3D } from './ForestInstanced3D';
 import { SettlementBuildings3D } from './SettlementBuildings3D';
 import { AnimatedVillagers3D } from './AnimatedVillagers3D';
+import { LivingWorldAnimations3D } from './LivingWorldAnimations3D';
+import { WeatherEffects3D } from './WeatherEffects3D';
 import { CameraRig3D, type CameraGoal } from './CameraRig3D';
+import {
+  WorldHudDrawer,
+  WorldOnboardingModal,
+  type WorldDrawerTab,
+} from './WorldHudPanels';
 
+// Preload ONLY Chapter-1 core + lightweight LOD1 forest GLBs (Chapters 2–10 lazy-load on unlock!)
 useGLTF.preload('/world3d/models/academy_hall.glb');
 useGLTF.preload('/world3d/models/craftsman_workshop.glb');
 useGLTF.preload('/world3d/models/scholar_cottage.glb');
 useGLTF.preload('/world3d/models/stone_arch_bridge.glb');
 useGLTF.preload('/world3d/models/villager_scholar.glb');
-// Preload lightweight LOD1 forest GLBs so switching to LOW has zero Suspense hitch
 useGLTF.preload('/world3d/models/tree_oak_broadleaf_lod1.glb');
 useGLTF.preload('/world3d/models/tree_birch_golden_lod1.glb');
 useGLTF.preload('/world3d/models/tree_alpine_pine_lod1.glb');
@@ -67,7 +105,6 @@ function detectWebGLAvailable(): boolean {
   }
 }
 
-/** Sunlit floating golden forest pollen motes (enabled selectively on HIGH / ULTRA) */
 function SunlitAtmosphereMotes({ count, reducedMotion }: { count: number; reducedMotion: boolean }) {
   const pointsRef = useRef<THREE.Points>(null);
   const geom = useMemo(() => {
@@ -96,11 +133,9 @@ function SunlitAtmosphereMotes({ count, reducedMotion }: { count: number; reduce
     []
   );
 
-  useEffect(() => {
-    return () => {
-      geom.dispose();
-      mat.dispose();
-    };
+  useEffect(() => () => {
+    geom.dispose();
+    mat.dispose();
   }, [geom, mat]);
 
   useFrame((state) => {
@@ -120,14 +155,38 @@ export default function KingdomWorld3D() {
   const [tabHidden, setTabHidden] = useState<boolean>(false);
   const [quality, setQuality] = useState<GraphicsQuality>('medium');
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
-  const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false); // Strictly hidden by default!
+  const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false); // Strictly hidden by default
   const [selectedBuilding, setSelectedBuilding] = useState<KingdomBuildingDefinition | null>(null);
   const [activePreset, setActivePreset] = useState<CameraPresetId>('aerial');
   const [diagnostics, setDiagnostics] = useState<World3DDiagnostics | null>(null);
-  const [learnerStats, setLearnerStats] = useState({ level: 1, xp: 0, streak: 0 });
+  const [activeDrawer, setActiveDrawer] = useState<WorldDrawerTab>(null);
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
+  const [upgradingBuildingId, setUpgradingBuildingId] = useState<string | null>(null);
+  const [celebrating, setCelebrating] = useState<boolean>(false);
+
+  // Kingdom state (hydrated from cached snapshot + verified XPEDITION learning store)
+  const [kingdom, setKingdom] = useState<CachedKingdomSnapshot>(() => loadCachedKingdomSnapshot());
+  const [counters, setCounters] = useState<PlayerActivityCounters>({
+    lessons_completed: 0,
+    assessments_passed: 0,
+    concepts_mastered: 0,
+    reviews_completed: 0,
+    misconceptions_resolved: 0,
+    distinct_subjects: 0,
+    buildings_upgraded: 0,
+    chapter_challenges: 0,
+  });
+
+  const audioRef = useRef<WorldAudioEngine | null>(null);
+  const [audioPrefs, setAudioPrefs] = useState<WorldAudioPreferences>({
+    masterVolume: 0.7,
+    musicVolume: 0.35,
+    effectsVolume: 0.75,
+    ambientVolume: 0.65,
+    muted: false,
+  });
 
   const primaryVillagerPosRef = useRef<[number, number, number]>([0.2, 2.22, 1.8]);
-
   const [cameraGoal, setCameraGoal] = useState<CameraGoal>({
     position: CAMERA_PRESETS.aerial.position,
     target: CAMERA_PRESETS.aerial.target,
@@ -137,6 +196,10 @@ export default function KingdomWorld3D() {
   useEffect(() => {
     setWebglSupported(detectWebGLAvailable());
     setQuality(detectInitialGraphicsQuality());
+
+    const engine = new WorldAudioEngine();
+    audioRef.current = engine;
+    setAudioPrefs(engine.getPreferences());
 
     if (typeof window !== 'undefined') {
       const isMobile = window.innerWidth < 768;
@@ -152,25 +215,82 @@ export default function KingdomWorld3D() {
       if (mq?.matches) setReducedMotion(true);
     }
 
+    // Hydrate verified learning progress from existing XPEDITION store
     try {
       const store = getStoreData();
       const verifiedAttempts = (store?.attempts ?? []).filter((a) => a.isCorrect && !a.isVoid);
-      const xp = verifiedAttempts.length * 50;
-      const level = Math.max(1, Math.floor(xp / 200) + 1);
+      const earnedXp = verifiedAttempts.length * 50;
+      const earnedCoins = Math.max(120, verifiedAttempts.length * 20);
       const uniqueDays = new Set(
         verifiedAttempts.map((a) => new Date(a.timestamp).toISOString().slice(0, 10))
       ).size;
-      setLearnerStats({ level, xp, streak: uniqueDays });
+      const uniqueConcepts = new Set(verifiedAttempts.map((a) => a.conceptId)).size;
+
+      setCounters((prev) => ({
+        ...prev,
+        lessons_completed: Math.max(prev.lessons_completed, uniqueConcepts),
+        assessments_passed: Math.max(prev.assessments_passed, verifiedAttempts.length),
+        concepts_mastered: Math.max(prev.concepts_mastered, Math.floor(uniqueConcepts / 2)),
+        distinct_subjects: Math.max(prev.distinct_subjects, uniqueConcepts > 0 ? 1 : 0),
+      }));
+
+      setKingdom((prev) => ({
+        ...prev,
+        totalXp: Math.max(prev.totalXp, earnedXp),
+        coins: Math.max(prev.coins, earnedCoins),
+        currentStreak: Math.max(prev.currentStreak, uniqueDays),
+        longestStreak: Math.max(prev.longestStreak, uniqueDays),
+      }));
     } catch {
-      // Keep defaults
+      // Keep cached defaults
     }
 
     const onVisibility = () => setTabHidden(document.visibilityState === 'hidden');
     document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      engine.dispose();
+      audioRef.current = null;
+    };
   }, []);
 
+  // Persist local preferences/cache cleanly
+  useEffect(() => {
+    saveCachedKingdomSnapshot(kingdom);
+  }, [kingdom]);
+
+  // Sync audio atmosphere with timeOfDay & weather
+  useEffect(() => {
+    audioRef.current?.setEnvironment(kingdom.timeOfDay, kingdom.weather);
+  }, [kingdom.timeOfDay, kingdom.weather]);
+
   const presetConfig = useMemo(() => GRAPHICS_PRESETS[quality], [quality]);
+  const envLighting = useMemo(
+    () => resolveEnvironmentLighting(kingdom.timeOfDay, kingdom.weather, presetConfig),
+    [kingdom.timeOfDay, kingdom.weather, presetConfig]
+  );
+  const levelSnap = useMemo(() => resolvePlayerLevelFromXp(kingdom.totalXp), [kingdom.totalXp]);
+  const missions = useMemo(
+    () => evaluateMissionProgress(counters, new Set(kingdom.claimedMissions), levelSnap.chapter.chapter),
+    [counters, kingdom.claimedMissions, levelSnap.chapter.chapter]
+  );
+  const achievementEval = useMemo(
+    () =>
+      evaluateUnlockedAchievements(
+        {
+          counters,
+          level: levelSnap.level,
+          chapter: levelSnap.chapter.chapter,
+          longestStreak: kingdom.longestStreak,
+        },
+        new Set(kingdom.claimedAchievements)
+      ),
+    [counters, levelSnap.level, levelSnap.chapter.chapter, kingdom.longestStreak, kingdom.claimedAchievements]
+  );
+
+  const handleFirstGestureAudio = useCallback(() => {
+    audioRef.current?.unlock();
+  }, []);
 
   const applyCameraPreset = useCallback((id: CameraPresetId) => {
     setActivePreset(id);
@@ -193,6 +313,7 @@ export default function KingdomWorld3D() {
 
   const handleSelectBuilding = useCallback((building: KingdomBuildingDefinition) => {
     setSelectedBuilding(building);
+    setActiveDrawer(null);
     const [bx, by, bz] = getBuildingWorldPosition(building);
     const [fx, fy, fz] = building.focusOffset;
     const [tx, ty, tz] = building.focusTargetOffset;
@@ -203,12 +324,43 @@ export default function KingdomWorld3D() {
     }));
   }, []);
 
+  const handleUpgradeBuilding = useCallback(
+    (building: KingdomBuildingDefinition) => {
+      const currentTier = (kingdom.buildingTiers[building.id] ?? 1) as BuildingTier;
+      const next = getNextUpgradeSpec(building, currentTier);
+      if (!next) return;
+      if (kingdom.coins < next.coinCost || kingdom.knowledgeCrystals < next.crystalCost) return;
+      if (levelSnap.level < next.minPlayerLevel) return;
+
+      audioRef.current?.playUpgradeSfx();
+      setUpgradingBuildingId(building.id);
+      setCelebrating(true);
+      setTimeout(() => {
+        setUpgradingBuildingId(null);
+        setCelebrating(false);
+      }, 2200);
+
+      setKingdom((prev) => ({
+        ...prev,
+        coins: prev.coins - next.coinCost,
+        knowledgeCrystals: prev.knowledgeCrystals - next.crystalCost,
+        buildingTiers: {
+          ...prev.buildingTiers,
+          [building.id]: next.tier,
+        },
+      }));
+      setCounters((prev) => ({ ...prev, buildings_upgraded: prev.buildings_upgraded + 1 }));
+    },
+    [kingdom.buildingTiers, kingdom.coins, kingdom.knowledgeCrystals, levelSnap.level]
+  );
+
   const cycleMobileView = useCallback(() => {
     const idx = VIEWPOINT_ORDER.indexOf(activePreset);
     const next = VIEWPOINT_ORDER[(idx + 1) % VIEWPOINT_ORDER.length];
     applyCameraPreset(next);
   }, [activePreset, applyCameraPreset]);
 
+  // Automated Playwright QA bridge (programmatic only; zero unauthorized UI buttons!)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     (window as unknown as Record<string, unknown>).__xpeditionWorld3D = {
@@ -228,6 +380,25 @@ export default function KingdomWorld3D() {
       },
       toggleDiagnostics: (visible: boolean) => setShowDiagnostics(visible),
       setReducedMotion: (rm: boolean) => setReducedMotion(rm),
+      setTimeOfDay: (t: TimeOfDayMode) => setKingdom((prev) => ({ ...prev, timeOfDay: t })),
+      setWeather: (w: WeatherMode) => setKingdom((prev) => ({ ...prev, weather: w })),
+      openDrawer: (tab: WorldDrawerTab) => {
+        setSelectedBuilding(null);
+        setActiveDrawer(tab);
+      },
+      setPreviewLevel: (lvl: number) => {
+        const xp = cumulativeXpForLevel(Math.max(1, Math.min(100, lvl)));
+        setKingdom((prev) => ({
+          ...prev,
+          totalXp: xp,
+          coins: Math.max(prev.coins, 2500),
+          knowledgeCrystals: Math.max(prev.knowledgeCrystals, 20),
+        }));
+      },
+      upgradeBuilding: (buildingId: string) => {
+        const b = getBuildingById(buildingId);
+        if (b) handleUpgradeBuilding(b);
+      },
       getState: () => ({
         quality,
         activePreset,
@@ -235,18 +406,29 @@ export default function KingdomWorld3D() {
         diagnostics,
         webglSupported,
         contextLost,
+        level: levelSnap.level,
+        chapter: levelSnap.chapter.chapter,
+        timeOfDay: kingdom.timeOfDay,
+        weather: kingdom.weather,
+        buildingTiers: kingdom.buildingTiers,
         villagerPos: primaryVillagerPosRef.current,
       }),
     };
   }, [
     applyCameraPreset,
     handleSelectBuilding,
+    handleUpgradeBuilding,
     quality,
     activePreset,
     selectedBuilding,
     diagnostics,
     webglSupported,
     contextLost,
+    levelSnap.level,
+    levelSnap.chapter.chapter,
+    kingdom.timeOfDay,
+    kingdom.weather,
+    kingdom.buildingTiers,
   ]);
 
   if (!webglSupported) {
@@ -258,8 +440,7 @@ export default function KingdomWorld3D() {
           </div>
           <h1 className="text-lg font-bold text-white">Real-Time 3D WebGL Required</h1>
           <p className="text-sm text-slate-300 leading-relaxed">
-            {WORLD_TITLE} renders genuine real-time 3D geometry and requires WebGL support. Please enable
-            hardware acceleration or open XPEDITION in a WebGL-capable browser.
+            {WORLD_TITLE} renders genuine real-time 3D geometry and requires WebGL support.
           </p>
           <div className="pt-2 flex justify-center gap-3">
             <Link href="/learn" className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
@@ -274,14 +455,25 @@ export default function KingdomWorld3D() {
     );
   }
 
+  const selectedTier = selectedBuilding
+    ? ((kingdom.buildingTiers[selectedBuilding.id] ?? 1) as BuildingTier)
+    : 1;
+  const nextUpgrade = selectedBuilding ? getNextUpgradeSpec(selectedBuilding, selectedTier) : null;
+  const canAffordUpgrade =
+    Boolean(nextUpgrade) &&
+    kingdom.coins >= (nextUpgrade?.coinCost ?? Infinity) &&
+    kingdom.knowledgeCrystals >= (nextUpgrade?.crystalCost ?? Infinity) &&
+    levelSnap.level >= (nextUpgrade?.minPlayerLevel ?? 1);
+
   return (
     <div
-      className="relative w-full h-[calc(100dvh-3.75rem)] min-h-[540px] bg-[#96c7ea] overflow-hidden select-none"
+      className="relative w-full h-[calc(100dvh-3.75rem)] min-h-[540px] bg-[#7fb2de] overflow-hidden select-none"
       data-testid="xpedition-world-3d"
       data-quality={quality}
+      onPointerDown={handleFirstGestureAudio}
     >
       {/* =====================================================================
-          GENUINE REAL-TIME 3D WEBGL CANVAS (CC0 Sky HDRI IBL + Multi-Layer PBR)
+          GENUINE REAL-TIME 3D WEBGL CANVAS (All 4 Presets Genuine 3D!)
           ===================================================================== */}
       <Canvas
         shadows={presetConfig.shadowsEnabled ? 'percentage' : false}
@@ -291,7 +483,7 @@ export default function KingdomWorld3D() {
           position: CAMERA_PRESETS.aerial.position,
           fov: 45,
           near: 0.2,
-          far: 240,
+          far: 260,
         }}
         gl={{
           antialias: quality !== 'low',
@@ -311,49 +503,51 @@ export default function KingdomWorld3D() {
           );
           dom.addEventListener('webglcontextrestored', () => setContextLost(false), false);
         }}
-        onPointerMissed={() => setSelectedBuilding(null)}
+        onPointerMissed={() => {
+          setSelectedBuilding(null);
+        }}
       >
-        {/* Warm Clear Afternoon Sky & Subtle Distant Aerial Perspective (Reference 5 — Zero Chalky Washout!) */}
-        <color attach="background" args={['#7fb2de']} />
-        <fog attach="fog" args={['#b4cfe4', presetConfig.fogNear, presetConfig.fogFar]} />
-        <Sky
-          distance={450}
-          sunPosition={[42, 24, 24]}
-          inclination={0.44}
-          azimuth={0.22}
-          turbidity={4.2}
-          rayleigh={1.35}
-          mieCoefficient={0.0045}
-          mieDirectionalG={0.82}
-        />
+        <color attach="background" args={[envLighting.backgroundHex]} />
+        <fog attach="fog" args={[envLighting.fogHex, envLighting.fogNear, envLighting.fogFar]} />
 
-        {/* Balanced CC0 Poly Haven Daylight Sky IBL (Natural shadow tint & metal reflections without overexposure!) */}
+        {kingdom.timeOfDay !== 'night' && (
+          <Sky
+            distance={450}
+            sunPosition={envLighting.sunPosition}
+            inclination={0.44}
+            azimuth={0.22}
+            turbidity={envLighting.skyTurbidity}
+            rayleigh={envLighting.skyRayleigh}
+            mieCoefficient={0.0045}
+            mieDirectionalG={0.82}
+          />
+        )}
+
         <Suspense fallback={null}>
           <Environment
             files="/world3d/env/kingdom_daylight_1k.hdr"
             background={false}
-            environmentIntensity={presetConfig.envIntensity}
+            environmentIntensity={envLighting.envIntensity}
           />
         </Suspense>
 
-        {/* Cinematic Golden-Afternoon Sun + Controlled Forest Hemisphere Fill for Rich Grounded Shadows */}
-        <hemisphereLight args={['#a6c8ea', '#2c4224', 0.38]} />
+        <hemisphereLight args={[envLighting.hemiSky, envLighting.hemiGround, envLighting.hemiIntensity]} />
         <directionalLight
-          position={[38, 25, 22]}
-          intensity={2.45}
-          color="#ffdfa8"
+          position={envLighting.sunPosition}
+          intensity={envLighting.sunIntensity}
+          color={envLighting.sunColor}
           castShadow={presetConfig.shadowsEnabled}
           shadow-mapSize={[presetConfig.shadowMapSize, presetConfig.shadowMapSize]}
-          shadow-camera-left={-38}
-          shadow-camera-right={38}
-          shadow-camera-top={38}
-          shadow-camera-bottom={-38}
+          shadow-camera-left={-42}
+          shadow-camera-right={42}
+          shadow-camera-top={42}
+          shadow-camera-bottom={-42}
           shadow-camera-near={4}
-          shadow-camera-far={125}
+          shadow-camera-far={135}
           shadow-bias={-0.00025}
           shadow-normalBias={0.022}
         />
-        <directionalLight position={[-26, 16, -20]} intensity={0.18} color="#8cb6e8" />
+        <directionalLight position={[-26, 16, -20]} intensity={envLighting.rimIntensity} color={envLighting.rimColor} />
 
         <Suspense fallback={null}>
           <TerrainAndWater3D preset={presetConfig} reducedMotion={reducedMotion} />
@@ -362,13 +556,33 @@ export default function KingdomWorld3D() {
             selectedId={selectedBuilding?.id ?? null}
             onSelect={handleSelectBuilding}
             preset={presetConfig}
+            playerLevel={Math.max(5, levelSnap.level)}
+            buildingTiers={kingdom.buildingTiers}
+            nightGlowFactor={envLighting.nightGlowFactor}
+            upgradingBuildingId={upgradingBuildingId}
+            reducedMotion={reducedMotion}
           />
           <AnimatedVillagers3D
             shadowsEnabled={presetConfig.shadowsEnabled}
             reducedMotion={reducedMotion}
             primaryVillagerPosRef={primaryVillagerPosRef}
+            playerLevel={Math.max(5, levelSnap.level)}
+            maxVillagers={presetConfig.id === 'low' ? 3 : 6}
+            celebrating={celebrating}
+            isNight={kingdom.timeOfDay === 'night'}
           />
-          {presetConfig.enableAtmosphereMotes && (
+          <LivingWorldAnimations3D
+            preset={presetConfig}
+            reducedMotion={reducedMotion}
+            celebrationActive={celebrating}
+            playerLevel={levelSnap.level}
+          />
+          <WeatherEffects3D
+            rainDropCount={envLighting.rainDropCount}
+            showStars={envLighting.showStars}
+            reducedMotion={reducedMotion}
+          />
+          {presetConfig.enableAtmosphereMotes && kingdom.weather === 'clear' && (
             <SunlitAtmosphereMotes
               count={presetConfig.id === 'ultra' ? 140 : 80}
               reducedMotion={reducedMotion}
@@ -390,69 +604,129 @@ export default function KingdomWorld3D() {
       )}
 
       {/* =====================================================================
-          UNIFIED NON-OVERLAPPING TOP BAR (Flex Space-Between -> Zero Overlap at Any Width!)
+          UNIFIED NON-OVERLAPPING TOP BAR (Zero Truncation & Zero Overlap!)
           ===================================================================== */}
       <div className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 z-20 flex items-start justify-between gap-2">
-        {/* Top-Left Compact Kingdom Badge */}
         <div
           data-hud="kingdom-badge"
-          className="pointer-events-auto rounded-xl bg-slate-950/85 backdrop-blur-md border border-amber-300/30 px-3 py-1.5 sm:px-3.5 sm:py-2 text-white shadow-lg min-w-0 max-w-full sm:max-w-[340px]"
+          className="pointer-events-auto rounded-xl bg-slate-950/85 backdrop-blur-md border border-amber-300/30 px-3 py-1.5 sm:px-3.5 sm:py-2 text-white shadow-lg min-w-0 max-w-full sm:max-w-[440px]"
         >
           <div className="flex items-center justify-between sm:justify-start gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
               <Compass className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 shrink-0" />
-              <span className="text-[11px] sm:text-xs font-bold tracking-wide text-amber-100 truncate">
-                THE KINGDOM OF KNOWLEDGE
+              <span className="text-[11px] sm:text-xs font-bold tracking-wide text-amber-100 whitespace-nowrap">
+                KINGDOM OF KNOWLEDGE
               </span>
             </div>
             <div className="flex items-center gap-1 text-[10px] font-medium shrink-0">
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-200">
-                <Trophy className="w-2.5 h-2.5" /> Lv.{learnerStats.level}
+                <Trophy className="w-2.5 h-2.5" /> Lv.{levelSnap.level}
               </span>
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-200">
-                <Sparkles className="w-2.5 h-2.5" /> {learnerStats.xp}
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-yellow-500/15 border border-yellow-400/30 text-yellow-200">
+                <Coins className="w-2.5 h-2.5" /> {kingdom.coins}
+              </span>
+              <span className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-200">
+                <Gem className="w-2.5 h-2.5" /> {kingdom.knowledgeCrystals}
               </span>
               <span className="hidden lg:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-200">
-                <Flame className="w-2.5 h-2.5" /> {learnerStats.streak}d
+                <Flame className="w-2.5 h-2.5" /> {kingdom.currentStreak}d
               </span>
             </div>
           </div>
-          <p className="hidden md:block text-[10px] text-slate-300 mt-0.5 truncate">{WORLD_TAGLINE}</p>
+          <div className="hidden sm:flex items-center gap-2 mt-1">
+            <span className="text-[10px] text-slate-300 whitespace-nowrap">
+              Ch.{levelSnap.chapter.chapter}: {levelSnap.chapter.theme}
+            </span>
+            <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden min-w-[70px]">
+              <div
+                className="h-full bg-gradient-to-r from-amber-400 to-sky-400"
+                style={{ width: `${levelSnap.progressPercent}%` }}
+              />
+            </div>
+            <span className="text-[9px] font-mono text-slate-400">
+              {levelSnap.isMaxMainLevel
+                ? levelSnap.prestigeRank
+                : `${levelSnap.xpIntoCurrentLevel}/${levelSnap.xpForNextLevel} XP`}
+            </span>
+          </div>
         </div>
 
-        {/* Desktop Top-Right Quality Controls + Optional Diagnostics (Hidden on Mobile -> Unified Bottom Bar) */}
+        {/* Desktop Top-Right Quality + Expandable Menu Pills */}
         <div className="hidden sm:flex flex-col items-end gap-1.5 shrink-0">
-          <div
-            data-hud="quality-bar"
-            className="pointer-events-auto flex items-center gap-1 rounded-xl bg-slate-950/85 backdrop-blur-md border border-white/20 p-1 shadow-lg"
-          >
-            <Layers className="w-3.5 h-3.5 text-sky-300 ml-1.5 mr-0.5" />
-            {(['low', 'medium', 'high', 'ultra'] as GraphicsQuality[]).map((q) => (
-              <button
-                key={q}
-                type="button"
-                onClick={() => setQuality(q)}
-                className={`px-2 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
-                  quality === q
-                    ? 'bg-sky-500 text-white shadow'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                }`}
-                title={GRAPHICS_PRESETS[q].description}
-              >
-                {q === 'medium' ? 'MED' : q.toUpperCase()}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setShowDiagnostics((v) => !v)}
-              className={`ml-0.5 p-1.5 rounded-lg transition-colors cursor-pointer ${
-                showDiagnostics ? 'bg-amber-500/30 text-amber-200' : 'text-slate-400 hover:bg-white/10 hover:text-white'
-              }`}
-              title="Developer 3D Diagnostics"
-              aria-label="Toggle 3D Diagnostics"
+          <div className="flex items-center gap-1.5">
+            <div
+              data-hud="menu-bar"
+              className="pointer-events-auto flex items-center gap-0.5 rounded-xl bg-slate-950/85 backdrop-blur-md border border-white/20 p-1 shadow-lg"
             >
-              <Activity className="w-3.5 h-3.5" />
-            </button>
+              {(
+                [
+                  ['missions', 'Missions', ScrollText],
+                  ['map', 'Map', MapIcon],
+                  ['achievements', 'Badges', Award],
+                  ['settings', 'World', Sliders],
+                ] as const
+              ).map(([tab, label, Icon]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => {
+                    setSelectedBuilding(null);
+                    setActiveDrawer((cur) => (cur === tab ? null : tab));
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer ${
+                    activeDrawer === tab
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'text-slate-200 hover:bg-white/10'
+                  }`}
+                  title={label}
+                >
+                  <Icon className="w-3 h-3" />
+                  <span className="hidden xl:inline">{label}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setShowOnboarding(true)}
+                className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
+                title="Kingdom Guide & Help"
+                aria-label="Open Kingdom Guide"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div
+              data-hud="quality-bar"
+              className="pointer-events-auto flex items-center gap-1 rounded-xl bg-slate-950/85 backdrop-blur-md border border-white/20 p-1 shadow-lg"
+            >
+              <Layers className="w-3.5 h-3.5 text-sky-300 ml-1 mr-0.5" />
+              {(['low', 'medium', 'high', 'ultra'] as GraphicsQuality[]).map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => setQuality(q)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
+                    quality === q
+                      ? 'bg-sky-500 text-white shadow'
+                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                  title={GRAPHICS_PRESETS[q].description}
+                >
+                  {q === 'medium' ? 'MED' : q.toUpperCase()}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setShowDiagnostics((v) => !v)}
+                className={`ml-0.5 p-1.5 rounded-lg transition-colors cursor-pointer ${
+                  showDiagnostics ? 'bg-amber-500/30 text-amber-200' : 'text-slate-400 hover:bg-white/10 hover:text-white'
+                }`}
+                title="Developer 3D Diagnostics"
+                aria-label="Toggle 3D Diagnostics"
+              >
+                <Activity className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           {showDiagnostics && diagnostics && (
@@ -495,9 +769,42 @@ export default function KingdomWorld3D() {
         </div>
       </div>
 
-      {/* =====================================================================
-          DESKTOP BOTTOM-LEFT VIEWPOINT BAR (Zero Top-Edge Crowding, Zero Overlap with Info Panel!)
-          ===================================================================== */}
+      {/* Expandable Kingdom HUD Drawer (Missions / Map / Achievements / Atmosphere & Audio) */}
+      <WorldHudDrawer
+        activeTab={activeDrawer}
+        onClose={() => setActiveDrawer(null)}
+        levelSnap={levelSnap}
+        coins={kingdom.coins}
+        crystals={kingdom.knowledgeCrystals}
+        streak={kingdom.currentStreak}
+        longestStreak={kingdom.longestStreak}
+        streakFreezes={1}
+        buildingTiers={kingdom.buildingTiers}
+        missions={missions}
+        unlockedAchievements={achievementEval.unlocked}
+        timeOfDay={kingdom.timeOfDay}
+        weather={kingdom.weather}
+        audioPrefs={audioPrefs}
+        onChangeTimeOfDay={(mode) => setKingdom((p) => ({ ...p, timeOfDay: mode }))}
+        onChangeWeather={(mode) => setKingdom((p) => ({ ...p, weather: mode }))}
+        onChangeAudio={(patch) => {
+          audioRef.current?.unlock();
+          const updated = audioRef.current?.setPreferences(patch);
+          if (updated) setAudioPrefs(updated);
+        }}
+        onFocusBuilding={handleSelectBuilding}
+      />
+
+      {/* Interactive 7-Step New-Player Onboarding Guide */}
+      <WorldOnboardingModal
+        open={showOnboarding}
+        onClose={() => {
+          setShowOnboarding(false);
+          setKingdom((p) => ({ ...p, onboardingCompleted: true }));
+        }}
+      />
+
+      {/* Desktop Bottom-Left Viewpoint Bar */}
       <div className="hidden sm:flex pointer-events-none absolute bottom-3 left-3 z-20 flex-col items-start gap-1.5">
         <div
           data-hud="viewpoint-bar"
@@ -533,11 +840,8 @@ export default function KingdomWorld3D() {
         </div>
       </div>
 
-      {/* =====================================================================
-          MOBILE UNIFIED SINGLE-ROW BOTTOM TOOLBAR (Safely Above Bottom Nav!)
-          Zero overlap, zero clipping on 390px viewports.
-          ===================================================================== */}
-      {!selectedBuilding && (
+      {/* Mobile Unified Single-Row Bottom Toolbar (Safely Above Bottom Nav) */}
+      {!selectedBuilding && !activeDrawer && (
         <div className="sm:hidden pointer-events-none absolute bottom-16 left-2.5 right-2.5 z-20 flex items-center justify-between gap-1.5">
           <div className="pointer-events-auto flex items-center gap-0.5 rounded-xl bg-slate-950/85 backdrop-blur-md border border-white/20 p-1 shadow-lg">
             {(['low', 'medium', 'high', 'ultra'] as GraphicsQuality[]).map((q) => (
@@ -545,7 +849,7 @@ export default function KingdomWorld3D() {
                 key={q}
                 type="button"
                 onClick={() => setQuality(q)}
-                className={`px-2 py-1 rounded-lg text-[10px] font-semibold uppercase cursor-pointer ${
+                className={`px-1.5 py-1 rounded-lg text-[10px] font-semibold uppercase cursor-pointer ${
                   quality === q ? 'bg-sky-500 text-white' : 'text-slate-300'
                 }`}
               >
@@ -553,28 +857,46 @@ export default function KingdomWorld3D() {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={cycleMobileView}
-            className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-[11px] font-bold shadow-lg cursor-pointer"
-          >
-            <Camera className="w-3.5 h-3.5" />
-            <span>{CAMERA_PRESETS[activePreset]?.label || 'View'}</span>
-          </button>
+          <div className="pointer-events-auto flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveDrawer('missions')}
+              className="p-2 rounded-xl bg-slate-950/85 border border-white/20 text-amber-300 shadow-lg cursor-pointer"
+              aria-label="Missions"
+            >
+              <ScrollText className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveDrawer('settings')}
+              className="p-2 rounded-xl bg-slate-950/85 border border-white/20 text-sky-300 shadow-lg cursor-pointer"
+              aria-label="Atmosphere & Audio"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={cycleMobileView}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-[10px] font-bold shadow-lg cursor-pointer"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>{CAMERA_PRESETS[activePreset]?.label || 'View'}</span>
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Building Information Panel (Selected 3D Landmark) */}
+      {/* Building Inspection & Architectural Upgrade Panel */}
       {selectedBuilding && (
         <aside
           data-hud="building-panel"
-          className="absolute bottom-16 sm:bottom-3 left-2.5 right-2.5 sm:left-auto sm:right-3 sm:w-[340px] z-30 rounded-2xl bg-slate-950/90 backdrop-blur-md border border-amber-300/45 p-4 text-slate-100 shadow-2xl space-y-2.5"
+          className="absolute bottom-16 sm:bottom-3 left-2.5 right-2.5 sm:left-auto sm:right-3 sm:w-[350px] z-30 rounded-2xl bg-slate-950/90 backdrop-blur-md border border-amber-300/45 p-4 text-slate-100 shadow-2xl space-y-2.5"
           aria-label="Selected Building Information"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
               <span className="inline-block text-[10px] font-mono uppercase tracking-wider text-amber-300 font-semibold">
-                {selectedBuilding.subtitle}
+                {selectedBuilding.subtitle} • Tier {selectedTier}/{selectedBuilding.maxTier}
               </span>
               <h2 className="text-base font-bold text-white leading-tight mt-0.5">
                 {selectedBuilding.name}
@@ -591,10 +913,31 @@ export default function KingdomWorld3D() {
           </div>
           <p className="text-xs text-slate-200 leading-relaxed">{selectedBuilding.description}</p>
           <div className="rounded-lg bg-white/5 border border-white/10 px-2.5 py-2 text-[11px] text-slate-300">
-            <span className="text-sky-300 font-semibold">Architectural Tier 1/{selectedBuilding.maxTier}: </span>
-            {selectedBuilding.tiers[0]?.architecturalChanges}
+            <span className="text-sky-300 font-semibold">
+              {nextUpgrade ? `Next Upgrade (Tier ${nextUpgrade.tier} ${nextUpgrade.label}): ` : 'Max Architectural Tier Reached: '}
+            </span>
+            {nextUpgrade
+              ? nextUpgrade.architecturalChanges
+              : selectedBuilding.tiers[selectedBuilding.tiers.length - 1]?.architecturalChanges}
           </div>
           <div className="pt-1 flex items-center gap-2">
+            {nextUpgrade && (
+              <button
+                type="button"
+                disabled={!canAffordUpgrade}
+                onClick={() => handleUpgradeBuilding(selectedBuilding)}
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl font-semibold text-xs transition-colors ${
+                  canAffordUpgrade
+                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer'
+                    : 'bg-white/10 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                <ArrowUpCircle className="w-3.5 h-3.5" />
+                <span>
+                  Upgrade ({nextUpgrade.coinCost}c{nextUpgrade.crystalCost > 0 ? ` + ${nextUpgrade.crystalCost}💎` : ''})
+                </span>
+              </button>
+            )}
             <Link
               href={selectedBuilding.learningRoute}
               className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-xs transition-colors"
@@ -602,13 +945,6 @@ export default function KingdomWorld3D() {
               <span>{selectedBuilding.learningActionLabel}</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </Link>
-            <button
-              type="button"
-              onClick={() => applyCameraPreset('aerial')}
-              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-medium transition-colors cursor-pointer"
-            >
-              Overview
-            </button>
           </div>
         </aside>
       )}
