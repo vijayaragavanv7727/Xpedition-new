@@ -148,15 +148,15 @@ def build_kingdom_materials() -> dict:
         uv_scale=0.65,
     )
 
-    # 2. Weathered River / Foundation Cobble & Cliff Stone (Poly Haven cliff_side — CC0)
+    # 2. Weathered Alpine Granite & Cliff Stone (Poly Haven cliff_side granite-graded — CC0)
     mats["stone_mossy"] = _make_pbr_material(
         "Mat_StoneCliff_PBR",
-        "terrain_rock_diff.png",
+        "terrain_rock_granite_diff.png",
         "terrain_rock_nor.png",
         "terrain_rock_rough.png",
-        roughness_default=0.86,
-        normal_strength=1.0,
-        uv_scale=0.55,
+        roughness_default=0.88,
+        normal_strength=1.05,
+        uv_scale=0.58,
     )
 
     # 3. Cobblestone Bridge Deck (Poly Haven cobblestone_02 — CC0)
@@ -203,27 +203,27 @@ def build_kingdom_materials() -> dict:
         uv_scale=0.55,
     )
 
-    # 7. Royal Blue Glazed Medieval Roof Tiles (Poly Haven grey_roof_tiles_02 royal-blue tinted — CC0)
+    # 7. Rich Royal Sapphire Medieval Roof Tiles (Poly Haven grey_roof_tiles_02 royal-blue graded — CC0)
     mats["roof_royal_blue"] = _make_pbr_material(
         "Mat_RoofRoyalBlue_PBR",
         "arch_roof_royal_blue_diff.png",
         "arch_roof_tiles_nor.png",
         "arch_roof_tiles_rough.png",
-        roughness_default=0.42,
+        roughness_default=0.58,
         metallic=0.06,
-        normal_strength=1.05,
-        uv_scale=0.75,
+        normal_strength=1.1,
+        uv_scale=0.78,
     )
 
-    # 8. Slate Blue-Grey Workshop Roof Tiles (Poly Haven grey_roof_tiles_02 slate tinted — CC0)
+    # 8. Deep Slate-Indigo Workshop Roof Tiles (Poly Haven grey_roof_tiles_02 slate graded — CC0)
     mats["roof_slate"] = _make_pbr_material(
         "Mat_RoofSlate_PBR",
         "arch_roof_slate_diff.png",
         "arch_roof_tiles_nor.png",
         "arch_roof_tiles_rough.png",
-        roughness_default=0.55,
-        normal_strength=1.0,
-        uv_scale=0.75,
+        roughness_default=0.64,
+        normal_strength=1.05,
+        uv_scale=0.78,
     )
 
     # 9. Furrowed Forest Tree Bark (Poly Haven bark_brown_02 — CC0)
@@ -248,23 +248,24 @@ def build_kingdom_materials() -> dict:
         uv_scale=1.1,
     )
 
-    # 11. Botanical Alpha-Cutout Foliage Cards (Original XPEDITION SVG -> 512px RGBA)
-    mats["foliage_oak"] = _make_foliage_alpha_material("Mat_FoliageOak_Alpha", "foliage_oak_cluster.png", roughness=0.68)
-    mats["foliage_birch"] = _make_foliage_alpha_material("Mat_FoliageBirch_Alpha", "foliage_birch_cluster.png", roughness=0.66)
-    mats["foliage_pine"] = _make_foliage_alpha_material("Mat_FoliagePine_Alpha", "foliage_pine_bough.png", roughness=0.72)
-    mats["foliage_fern"] = _make_foliage_alpha_material("Mat_FoliageFern_Alpha", "foliage_fern_frond.png", roughness=0.65)
-    mats["foliage_bush"] = _make_foliage_alpha_material("Mat_FoliageBush_Alpha", "foliage_bush_flower.png", roughness=0.68)
+    # 11. Botanical Alpha-Cutout Foliage Cards (Original XPEDITION SVG -> 512px RGBA, matte leaf shading)
+    mats["foliage_oak"] = _make_foliage_alpha_material("Mat_FoliageOak_Alpha", "foliage_oak_cluster.png", roughness=0.86)
+    mats["foliage_birch"] = _make_foliage_alpha_material("Mat_FoliageBirch_Alpha", "foliage_birch_cluster.png", roughness=0.84)
+    mats["foliage_pine"] = _make_foliage_alpha_material("Mat_FoliagePine_Alpha", "foliage_pine_bough.png", roughness=0.88)
+    mats["foliage_fern"] = _make_foliage_alpha_material("Mat_FoliageFern_Alpha", "foliage_fern_frond.png", roughness=0.82)
+    mats["foliage_bush"] = _make_foliage_alpha_material("Mat_FoliageBush_Alpha", "foliage_bush_flower.png", roughness=0.84)
 
-    # 12. Architectural Metals, Glowing Glass & Villager Clothing
-    mats["gold_trim"] = _make_solid_pbr("Mat_GoldTrim", (0.91, 0.72, 0.24), roughness=0.24, metallic=0.90)
-    mats["iron_wrought"] = _make_solid_pbr("Mat_IronWrought", (0.18, 0.19, 0.22), roughness=0.42, metallic=0.85)
+    # 12. Architectural Metals, Reflective Leaded Daytime Glass & Villager Clothing
+    mats["gold_trim"] = _make_solid_pbr("Mat_GoldTrim", (0.83, 0.61, 0.16), roughness=0.28, metallic=0.88)
+    mats["iron_wrought"] = _make_solid_pbr("Mat_IronWrought", (0.16, 0.17, 0.20), roughness=0.44, metallic=0.85)
+    # Dark reflective medieval leaded glass (NO unrealistic blinding white daytime window glow!)
     mats["glass_warm"] = _make_solid_pbr(
         "Mat_GlassWarm",
-        (1.0, 0.88, 0.56),
-        roughness=0.15,
-        metallic=0.05,
-        emission_color=(1.0, 0.80, 0.38),
-        emission_strength=1.5,
+        (0.08, 0.13, 0.21),
+        roughness=0.12,
+        metallic=0.24,
+        emission_color=(0.95, 0.68, 0.28),
+        emission_strength=0.06,
     )
     mats["forge_ember"] = _make_solid_pbr(
         "Mat_ForgeEmber",

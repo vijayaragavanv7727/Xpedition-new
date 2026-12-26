@@ -22,7 +22,8 @@ import path from 'path';
 
 const PORT = 3143;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
-const OUT_DIR = path.resolve('test/artifacts/phase4a_refined/screenshots');
+const OUT_ROOT = path.resolve(process.env.XP_QA_OUT || 'test/artifacts/phase4a_refined');
+const OUT_DIR = path.join(OUT_ROOT, 'screenshots');
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 async function waitForServer(url, timeoutMs = 25000) {
@@ -66,7 +67,7 @@ async function run() {
 
     const report = {
       timestamp: new Date().toISOString(),
-      milestone: 'Phase 4A.3-R Visual Quality Refinement',
+      milestone: process.env.XP_QA_MILESTONE || 'Phase 4A.3-R Visual Quality Refinement',
       viewportDesktop: '1280x800',
       viewportMobileSimulation: '390x844 (Desktop Chromium simulation — NOT physical Android device)',
       shots: {},
@@ -99,6 +100,26 @@ async function run() {
     // Verify developer diagnostics panel is HIDDEN by default
     const diagHiddenByDefault = !(await page.locator('text=FPS / Avg:').isVisible());
     report.interactions.diagnosticsHiddenByDefault = diagHiddenByDefault;
+
+    // HUD overlap audit: no two visible HUD panels may intersect (desktop 1280x800)
+    const hudBoxes = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('[data-hud]'))
+        .map((el) => ({ id: el.getAttribute('data-hud'), r: el.getBoundingClientRect() }))
+        .filter((b) => b.r.width > 0 && b.r.height > 0)
+        .map((b) => ({ id: b.id, x: b.r.x, y: b.r.y, w: b.r.width, h: b.r.height }))
+    );
+    const overlaps = [];
+    for (let i = 0; i < hudBoxes.length; i++) {
+      for (let j = i + 1; j < hudBoxes.length; j++) {
+        const a = hudBoxes[i];
+        const b = hudBoxes[j];
+        if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) {
+          overlaps.push(`${a.id}<->${b.id}`);
+        }
+      }
+    }
+    report.interactions.desktopHudPanels = hudBoxes.map((b) => b.id);
+    report.interactions.desktopHudOverlaps = overlaps;
 
     // 1. Aerial Settlement View (HIGH quality, clean uncluttered UI)
     await page.evaluate(() => {
@@ -167,11 +188,12 @@ async function run() {
 
     // 7a. LOW Quality Comparison (wait for LOD1 GLB Suspense + steady-state telemetry)
     await page.evaluate(() => {
+      window.__xpeditionWorld3D.selectBuilding(null);
       window.__xpeditionWorld3D.setQuality('low');
       window.__xpeditionWorld3D.setCameraPreset('aerial');
       window.__xpeditionWorld3D.toggleDiagnostics(true);
     });
-    await page.waitForTimeout(4200);
+    await page.waitForTimeout(6500);
     report.qualityBenchmarks.low = (await page.evaluate(() => window.__xpeditionWorld3D.getState())).diagnostics;
     await page.screenshot({ path: path.join(OUT_DIR, '07a_low_quality.png') });
     report.shots.lowQuality = '07a_low_quality.png';
@@ -230,7 +252,7 @@ async function run() {
     await browser.close();
 
     fs.writeFileSync(
-      path.resolve('test/artifacts/phase4a_refined/world3d_qa_results.json'),
+      path.join(OUT_ROOT, 'world3d_qa_results.json'),
       JSON.stringify(report, null, 2),
       'utf8'
     );
@@ -244,6 +266,7 @@ async function run() {
     if (mobileState.overflowX) failures.push('Mobile horizontal overflow detected');
     if (!diagHiddenByDefault) failures.push('Developer diagnostics must be hidden by default');
     if (!panelVisible) failures.push('Building info panel did not appear on selection');
+    if (overlaps.length > 0) failures.push(`Desktop HUD panel overlap: ${overlaps.join(', ')}`);
     const failedAssets = report.assetRequests.filter((r) => r.status !== 200);
     if (failedAssets.length > 0) failures.push(`Failed 3D assets: ${JSON.stringify(failedAssets)}`);
 

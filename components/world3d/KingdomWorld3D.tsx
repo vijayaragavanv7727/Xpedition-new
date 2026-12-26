@@ -44,6 +44,11 @@ useGLTF.preload('/world3d/models/craftsman_workshop.glb');
 useGLTF.preload('/world3d/models/scholar_cottage.glb');
 useGLTF.preload('/world3d/models/stone_arch_bridge.glb');
 useGLTF.preload('/world3d/models/villager_scholar.glb');
+// Preload lightweight LOD1 forest GLBs so switching to LOW has zero Suspense hitch
+useGLTF.preload('/world3d/models/tree_oak_broadleaf_lod1.glb');
+useGLTF.preload('/world3d/models/tree_birch_golden_lod1.glb');
+useGLTF.preload('/world3d/models/tree_alpine_pine_lod1.glb');
+useGLTF.preload('/world3d/models/mossy_boulder_cluster_lod1.glb');
 
 function detectWebGLAvailable(): boolean {
   if (typeof window === 'undefined') return true;
@@ -79,9 +84,9 @@ function SunlitAtmosphereMotes({ count, reducedMotion }: { count: number; reduce
     () =>
       new THREE.PointsMaterial({
         color: '#ffe9a8',
-        size: 0.14,
+        size: 0.05,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.35,
         depthWrite: false,
       }),
     []
@@ -288,7 +293,7 @@ export default function KingdomWorld3D() {
           antialias: quality !== 'low',
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.12,
+          toneMappingExposure: 0.94,
         }}
         onCreated={({ gl }) => {
           const dom = gl.domElement;
@@ -304,21 +309,21 @@ export default function KingdomWorld3D() {
         }}
         onPointerMissed={() => setSelectedBuilding(null)}
       >
-        {/* Warm Clear Afternoon Sky & Subtle Distant Aerial Perspective (No Chalky White Fog!) */}
-        <color attach="background" args={['#93c6ea']} />
-        <fog attach="fog" args={['#c8dff2', presetConfig.fogNear, presetConfig.fogFar]} />
+        {/* Warm Clear Afternoon Sky & Subtle Distant Aerial Perspective (Reference 5 — Zero Chalky Washout!) */}
+        <color attach="background" args={['#7fb2de']} />
+        <fog attach="fog" args={['#b4cfe4', presetConfig.fogNear, presetConfig.fogFar]} />
         <Sky
           distance={450}
-          sunPosition={[46, 36, 26]}
-          inclination={0.47}
+          sunPosition={[42, 24, 24]}
+          inclination={0.44}
           azimuth={0.22}
-          turbidity={3.4}
-          rayleigh={1.1}
-          mieCoefficient={0.004}
-          mieDirectionalG={0.80}
+          turbidity={4.2}
+          rayleigh={1.35}
+          mieCoefficient={0.0045}
+          mieDirectionalG={0.82}
         />
 
-        {/* Real CC0 Poly Haven Daylight Sky IBL (Eliminates Pitch-Black Shadow Sides!) */}
+        {/* Balanced CC0 Poly Haven Daylight Sky IBL (Natural shadow tint & metal reflections without overexposure!) */}
         <Suspense fallback={null}>
           <Environment
             files="/world3d/env/kingdom_daylight_1k.hdr"
@@ -327,24 +332,24 @@ export default function KingdomWorld3D() {
           />
         </Suspense>
 
-        {/* Balanced Golden-Afternoon Sunlight + Soft Forest Hemisphere Fill */}
-        <hemisphereLight args={['#d8eeff', '#537242', 0.92]} />
+        {/* Cinematic Golden-Afternoon Sun + Controlled Forest Hemisphere Fill for Rich Grounded Shadows */}
+        <hemisphereLight args={['#a6c8ea', '#2c4224', 0.38]} />
         <directionalLight
-          position={[32, 36, 24]}
-          intensity={2.05}
-          color="#fff2d6"
+          position={[38, 25, 22]}
+          intensity={2.45}
+          color="#ffdfa8"
           castShadow={presetConfig.shadowsEnabled}
           shadow-mapSize={[presetConfig.shadowMapSize, presetConfig.shadowMapSize]}
-          shadow-camera-left={-36}
-          shadow-camera-right={36}
-          shadow-camera-top={36}
-          shadow-camera-bottom={-36}
+          shadow-camera-left={-38}
+          shadow-camera-right={38}
+          shadow-camera-top={38}
+          shadow-camera-bottom={-38}
           shadow-camera-near={4}
-          shadow-camera-far={115}
-          shadow-bias={-0.0004}
-          shadow-normalBias={0.035}
+          shadow-camera-far={125}
+          shadow-bias={-0.00025}
+          shadow-normalBias={0.022}
         />
-        <directionalLight position={[-26, 18, -22]} intensity={0.55} color="#b4d6f8" />
+        <directionalLight position={[-26, 16, -20]} intensity={0.18} color="#8cb6e8" />
 
         <Suspense fallback={null}>
           <TerrainAndWater3D preset={presetConfig} reducedMotion={reducedMotion} />
@@ -381,10 +386,14 @@ export default function KingdomWorld3D() {
       )}
 
       {/* =====================================================================
-          TOP-LEFT COMPACT KINGDOM BADGE (Max Viewport Space, Zero Overlap)
+          UNIFIED NON-OVERLAPPING TOP BAR (Flex Space-Between -> Zero Overlap at Any Width!)
           ===================================================================== */}
-      <div className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 sm:right-auto z-20 flex items-start">
-        <div className="pointer-events-auto rounded-xl bg-slate-950/85 backdrop-blur-md border border-amber-300/30 px-3 py-1.5 sm:px-3.5 sm:py-2 text-white shadow-lg w-full sm:w-auto">
+      <div className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 z-20 flex items-start justify-between gap-2">
+        {/* Top-Left Compact Kingdom Badge */}
+        <div
+          data-hud="kingdom-badge"
+          className="pointer-events-auto rounded-xl bg-slate-950/85 backdrop-blur-md border border-amber-300/30 px-3 py-1.5 sm:px-3.5 sm:py-2 text-white shadow-lg min-w-0 max-w-full sm:max-w-[340px]"
+        >
           <div className="flex items-center justify-between sm:justify-start gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
               <Compass className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 shrink-0" />
@@ -392,57 +401,104 @@ export default function KingdomWorld3D() {
                 THE KINGDOM OF KNOWLEDGE
               </span>
             </div>
-            <div className="flex items-center gap-1.5 text-[10px] font-medium shrink-0">
+            <div className="flex items-center gap-1 text-[10px] font-medium shrink-0">
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-200">
                 <Trophy className="w-2.5 h-2.5" /> Lv.{learnerStats.level}
               </span>
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-200">
                 <Sparkles className="w-2.5 h-2.5" /> {learnerStats.xp}
               </span>
-              <span className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-200">
+              <span className="hidden lg:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-200">
                 <Flame className="w-2.5 h-2.5" /> {learnerStats.streak}d
               </span>
             </div>
           </div>
-          <p className="hidden sm:block text-[10px] text-slate-300 mt-0.5">{WORLD_TAGLINE}</p>
+          <p className="hidden md:block text-[10px] text-slate-300 mt-0.5 truncate">{WORLD_TAGLINE}</p>
+        </div>
+
+        {/* Desktop Top-Right Quality Controls + Optional Diagnostics (Hidden on Mobile -> Unified Bottom Bar) */}
+        <div className="hidden sm:flex flex-col items-end gap-1.5 shrink-0">
+          <div
+            data-hud="quality-bar"
+            className="pointer-events-auto flex items-center gap-1 rounded-xl bg-slate-950/85 backdrop-blur-md border border-white/20 p-1 shadow-lg"
+          >
+            <Layers className="w-3.5 h-3.5 text-sky-300 ml-1.5 mr-0.5" />
+            {(['low', 'medium', 'high', 'ultra'] as GraphicsQuality[]).map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => setQuality(q)}
+                className={`px-2 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
+                  quality === q
+                    ? 'bg-sky-500 text-white shadow'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+                title={GRAPHICS_PRESETS[q].description}
+              >
+                {q === 'medium' ? 'MED' : q.toUpperCase()}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setShowDiagnostics((v) => !v)}
+              className={`ml-0.5 p-1.5 rounded-lg transition-colors cursor-pointer ${
+                showDiagnostics ? 'bg-amber-500/30 text-amber-200' : 'text-slate-400 hover:bg-white/10 hover:text-white'
+              }`}
+              title="Developer 3D Diagnostics"
+              aria-label="Toggle 3D Diagnostics"
+            >
+              <Activity className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {showDiagnostics && diagnostics && (
+            <div className="pointer-events-auto rounded-xl bg-slate-950/90 backdrop-blur-md border border-sky-400/35 px-3 py-2 text-[10px] font-mono text-sky-100 space-y-0.5 shadow-xl min-w-[215px]">
+              <div className="flex justify-between">
+                <span className="text-slate-400">FPS / Avg:</span>
+                <span className="text-emerald-300 font-bold">
+                  {diagnostics.fps} FPS ({diagnostics.avgFrameMs} ms)
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">p50 / p95:</span>
+                <span>
+                  {diagnostics.p50FrameMs} ms / {diagnostics.p95FrameMs} ms
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Draw / Tris:</span>
+                <span>
+                  {diagnostics.drawCalls} calls / {diagnostics.triangles.toLocaleString()}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Geom / Tex:</span>
+                <span>
+                  {diagnostics.geometries} / {diagnostics.textures}
+                </span>
+              </div>
+              {diagnostics.jsHeapMb !== null && (
+                <div className="flex justify-between">
+                  <span className="text-slate-400">JS Heap:</span>
+                  <span>{diagnostics.jsHeapMb} MB</span>
+                </div>
+              )}
+              <div className="text-[9px] text-slate-400 truncate max-w-[235px]" title={diagnostics.webglRenderer}>
+                GPU: {diagnostics.webglRenderer}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
       {/* =====================================================================
-          DESKTOP TOP-RIGHT CONTROLS (Hidden on Mobile -> Clean Unified Mobile Bar Below)
+          DESKTOP BOTTOM-LEFT VIEWPOINT BAR (Zero Top-Edge Crowding, Zero Overlap with Info Panel!)
           ===================================================================== */}
-      <div className="hidden sm:flex pointer-events-none absolute top-2.5 right-2.5 z-20 flex-col items-end gap-1.5">
-        <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-slate-950/85 backdrop-blur-md border border-white/20 p-1 shadow-lg">
-          <Layers className="w-3.5 h-3.5 text-sky-300 ml-1.5 mr-0.5" />
-          {(['low', 'medium', 'high', 'ultra'] as GraphicsQuality[]).map((q) => (
-            <button
-              key={q}
-              type="button"
-              onClick={() => setQuality(q)}
-              className={`px-2 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
-                quality === q
-                  ? 'bg-sky-500 text-white shadow'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
-              }`}
-              title={GRAPHICS_PRESETS[q].description}
-            >
-              {q === 'medium' ? 'MED' : q.toUpperCase()}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setShowDiagnostics((v) => !v)}
-            className={`ml-0.5 p-1.5 rounded-lg transition-colors cursor-pointer ${
-              showDiagnostics ? 'bg-amber-500/30 text-amber-200' : 'text-slate-400 hover:bg-white/10 hover:text-white'
-            }`}
-            title="Developer 3D Diagnostics"
-            aria-label="Toggle 3D Diagnostics"
-          >
-            <Activity className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-slate-950/85 backdrop-blur-md border border-white/20 p-1 shadow-lg">
+      <div className="hidden sm:flex pointer-events-none absolute bottom-3 left-3 z-20 flex-col items-start gap-1.5">
+        <div
+          data-hud="viewpoint-bar"
+          className="pointer-events-auto flex items-center gap-1 rounded-xl bg-slate-950/85 backdrop-blur-md border border-white/20 p-1 shadow-lg"
+        >
           <Camera className="w-3.5 h-3.5 text-amber-300 ml-1.5 mr-0.5" />
           {VIEWPOINT_ORDER.map((pid) => (
             <button
@@ -471,44 +527,6 @@ export default function KingdomWorld3D() {
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
         </div>
-
-        {showDiagnostics && diagnostics && (
-          <div className="pointer-events-auto rounded-xl bg-slate-950/90 backdrop-blur-md border border-sky-400/35 px-3 py-2 text-[10px] font-mono text-sky-100 space-y-0.5 shadow-xl min-w-[215px]">
-            <div className="flex justify-between">
-              <span className="text-slate-400">FPS / Avg:</span>
-              <span className="text-emerald-300 font-bold">
-                {diagnostics.fps} FPS ({diagnostics.avgFrameMs} ms)
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">p50 / p95:</span>
-              <span>
-                {diagnostics.p50FrameMs} ms / {diagnostics.p95FrameMs} ms
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Draw / Tris:</span>
-              <span>
-                {diagnostics.drawCalls} calls / {diagnostics.triangles.toLocaleString()}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Geom / Tex:</span>
-              <span>
-                {diagnostics.geometries} / {diagnostics.textures}
-              </span>
-            </div>
-            {diagnostics.jsHeapMb !== null && (
-              <div className="flex justify-between">
-                <span className="text-slate-400">JS Heap:</span>
-                <span>{diagnostics.jsHeapMb} MB</span>
-              </div>
-            )}
-            <div className="text-[9px] text-slate-400 truncate max-w-[235px]" title={diagnostics.webglRenderer}>
-              GPU: {diagnostics.webglRenderer}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* =====================================================================
@@ -542,17 +560,11 @@ export default function KingdomWorld3D() {
         </div>
       )}
 
-      {/* Desktop Subtle Bottom-Left Hint */}
-      {!selectedBuilding && (
-        <div className="hidden sm:block pointer-events-none absolute bottom-3 left-3 z-20 rounded-lg bg-slate-950/80 backdrop-blur-md border border-white/20 px-3 py-1.5 text-[11px] text-slate-100 shadow">
-          Drag to orbit 360° • Scroll to zoom • Click any 3D building to inspect
-        </div>
-      )}
-
       {/* Building Information Panel (Selected 3D Landmark) */}
       {selectedBuilding && (
         <aside
-          className="absolute bottom-16 sm:bottom-3 left-2.5 right-2.5 sm:left-auto sm:right-3 sm:w-[350px] z-30 rounded-2xl bg-slate-950/90 backdrop-blur-md border border-amber-300/45 p-4 text-slate-100 shadow-2xl space-y-2.5"
+          data-hud="building-panel"
+          className="absolute bottom-16 sm:bottom-3 left-2.5 right-2.5 sm:left-auto sm:right-3 sm:w-[340px] z-30 rounded-2xl bg-slate-950/90 backdrop-blur-md border border-amber-300/45 p-4 text-slate-100 shadow-2xl space-y-2.5"
           aria-label="Selected Building Information"
         >
           <div className="flex items-start justify-between gap-2">

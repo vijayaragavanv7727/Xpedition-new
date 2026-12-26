@@ -91,36 +91,38 @@ const RIVER_FRAGMENT_SHADER = /* glsl */ `
     float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
     fresnel = clamp(0.14 + fresnel * 0.78, 0.0, 0.92);
 
-    // Depth-based water absorption: sunlit pebble-turquoise shallows -> deep emerald-sapphire channel
+    // Depth-based water absorption: clear emerald-turquoise shallows -> deep forest-mirroring teal-sapphire
     float depthFactor = clamp(vDepth / 0.92, 0.0, 1.0);
-    vec3 shallowCol = vec3(0.24, 0.58, 0.56);
-    vec3 midCol = vec3(0.11, 0.41, 0.50);
-    vec3 deepCol = vec3(0.05, 0.24, 0.36);
-    vec3 waterBody = mix(shallowCol, midCol, smoothstep(0.0, 0.48, depthFactor));
-    waterBody = mix(waterBody, deepCol, smoothstep(0.45, 1.0, depthFactor));
+    vec3 shallowCol = vec3(0.14, 0.44, 0.40);
+    vec3 midCol = vec3(0.05, 0.26, 0.32);
+    vec3 deepCol = vec3(0.02, 0.14, 0.21);
+    vec3 waterBody = mix(shallowCol, midCol, smoothstep(0.0, 0.46, depthFactor));
+    waterBody = mix(waterBody, deepCol, smoothstep(0.44, 1.0, depthFactor));
 
-    // Sky reflection + warm afternoon sun specular glint
-    vec3 skyReflect = vec3(0.64, 0.84, 0.97);
-    vec3 col = mix(waterBody, skyReflect, fresnel * 0.62);
+    // Natural forest-bank reflection near shores + sky reflection across center channel (Reference 4)
+    float bankDist = abs(vUv.x - 0.5) * 2.0;
+    vec3 forestReflect = vec3(0.07, 0.18, 0.12);
+    vec3 skyReflect = vec3(0.46, 0.68, 0.84);
+    vec3 envReflect = mix(skyReflect, forestReflect, smoothstep(0.32, 0.88, bankDist));
+    vec3 col = mix(waterBody, envReflect, fresnel * 0.66);
 
     vec3 H = normalize(uSunDir + V);
-    float spec = pow(max(dot(N, H), 0.0), 76.0);
-    col += vec3(1.0, 0.94, 0.78) * spec * 0.95;
+    float spec = pow(max(dot(N, H), 0.0), 96.0);
+    col += vec3(1.0, 0.90, 0.68) * spec * 0.88;
 
     // Natural shoreline foam, bridge-pier ripples & waterfall plunge whitewater
-    float bankDist = abs(vUv.x - 0.5) * 2.0;
-    float shallowFoam = (1.0 - smoothstep(0.04, 0.24, vDepth)) * smoothstep(0.42, 0.76, h0);
+    float shallowFoam = (1.0 - smoothstep(0.03, 0.20, vDepth)) * smoothstep(0.46, 0.78, h0);
     float poolDist = length(vWorldPos.xz - vec2(${WATERFALL_CENTER_X.toFixed(1)}, ${(WATERFALL_POOL_Z + 0.3).toFixed(1)}));
-    float plungeChurn = (1.0 - smoothstep(1.2, 5.4, poolDist)) * smoothstep(0.22, 0.70, h0 + 0.22);
+    float plungeChurn = (1.0 - smoothstep(1.0, 4.6, poolDist)) * smoothstep(0.28, 0.74, h0 + 0.18);
     float bridgeDist = length((vWorldPos.xz - vec2(${BRIDGE_CENTER_X.toFixed(2)}, ${BRIDGE_CENTER_Z.toFixed(1)})) * vec2(0.35, 1.1));
-    float bridgeWake = (1.0 - smoothstep(1.0, 2.5, bridgeDist)) * smoothstep(0.48, 0.78, h0) * 0.45;
-    float foam = clamp(shallowFoam * 0.72 + plungeChurn * 1.15 + bridgeWake, 0.0, 1.0);
-    col = mix(col, vec3(0.93, 0.98, 1.0), foam);
+    float bridgeWake = (1.0 - smoothstep(0.9, 2.3, bridgeDist)) * smoothstep(0.50, 0.80, h0) * 0.38;
+    float foam = clamp(shallowFoam * 0.62 + plungeChurn * 0.92 + bridgeWake, 0.0, 1.0);
+    col = mix(col, vec3(0.88, 0.95, 0.98), foam);
 
     // Smooth shoreline alpha feathering (eliminates harsh polygon edges!)
     float edgeFade = 1.0 - smoothstep(0.84, 1.0, bankDist);
     float depthFade = smoothstep(-0.04, 0.14, vDepth);
-    float alpha = clamp((0.68 + depthFactor * 0.26 + foam * 0.25) * edgeFade * depthFade, 0.0, 0.96);
+    float alpha = clamp((0.72 + depthFactor * 0.24 + foam * 0.22) * edgeFade * depthFade, 0.0, 0.96);
     if (alpha < 0.02) discard;
     gl_FragColor = vec4(col, alpha);
   }
@@ -168,11 +170,11 @@ const WATERFALL_FRAGMENT_SHADER = /* glsl */ `
     float crestWhite = smoothstep(0.62, 0.88, vUv.y) * 0.55;
     float plungeWhite = (1.0 - smoothstep(0.0, 0.24, vUv.y)) * 0.72;
 
-    vec3 deepCascade = vec3(0.24, 0.62, 0.76);
-    vec3 aeratedFoam = vec3(0.95, 0.99, 1.0);
-    vec3 col = mix(deepCascade, aeratedFoam, clamp(froth * 0.88 + crestWhite + plungeWhite, 0.0, 1.0));
+    vec3 deepCascade = vec3(0.11, 0.36, 0.46);
+    vec3 aeratedFoam = vec3(0.89, 0.96, 0.99);
+    vec3 col = mix(deepCascade, aeratedFoam, clamp(froth * 0.85 + crestWhite * 0.85 + plungeWhite * 0.9, 0.0, 1.0));
 
-    float alpha = edgeFeather * topBlend * clamp(0.62 + froth * 0.38 + plungeWhite * 0.2, 0.0, 0.95);
+    float alpha = edgeFeather * topBlend * clamp(0.58 + froth * 0.36 + plungeWhite * 0.22, 0.0, 0.92);
     if (alpha < 0.03) discard;
     gl_FragColor = vec4(col, alpha);
   }
@@ -269,12 +271,13 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
   const terrainMaterial = useMemo(() => {
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.90,
-      metalness: 0.02,
+      roughness: 0.93,
+      metalness: 0.01,
+      envMapIntensity: 0.32,
     });
     const useNormals = preset.enableTerrainNormalMaps;
 
-    mat.customProgramCacheKey = () => `xp_terrain_pbr_splat_v2_${useNormals ? 'nor' : 'lite'}`;
+    mat.customProgramCacheKey = () => `xp_terrain_pbr_splat_v3_${useNormals ? 'nor' : 'lite'}`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uGrassDiff = { value: grassDiff };
       shader.uniforms.uCobbleDiff = { value: cobbleDiff };
@@ -291,13 +294,15 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
           `#include <common>
            attribute vec4 aSplat;
            varying vec4 vSplat;
-           varying vec3 vTerrainWorldPos;`
+           varying vec3 vTerrainWorldPos;
+           varying float vWorldNormalY;`
         )
         .replace(
           '#include <worldpos_vertex>',
           `#include <worldpos_vertex>
            vSplat = aSplat;
-           vTerrainWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+           vTerrainWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           vWorldNormalY = normalize(mat3(modelMatrix) * objectNormal).y;`
         );
 
       shader.fragmentShader = shader.fragmentShader
@@ -314,11 +319,14 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
            uniform sampler2D uRockNor;
            varying vec4 vSplat;
            varying vec3 vTerrainWorldPos;
+           varying float vWorldNormalY;
 
-           vec3 sampleAntiTile(sampler2D tex, vec2 uv) {
+           vec3 sampleAntiTileRot(sampler2D tex, vec2 uv) {
              vec3 a = texture2D(tex, uv).rgb;
-             vec3 b = texture2D(tex, uv * 0.37 + vec2(0.41, 0.27)).rgb;
-             return mix(a, b, 0.34);
+             // 37-degree rotated secondary sample breaks up grid repetition at all zoom levels
+             vec2 rotUv = vec2(uv.x * 0.7986 - uv.y * 0.6018, uv.x * 0.6018 + uv.y * 0.7986) * 0.43 + vec2(0.37, 0.21);
+             vec3 b = texture2D(tex, rotUv).rgb;
+             return mix(a, b, 0.42);
            }`
         )
         .replace(
@@ -326,12 +334,26 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
           `#include <color_fragment>
            vec4 sw = vSplat / max(vSplat.x + vSplat.y + vSplat.z + vSplat.w, 0.0001);
            vec2 wp = vTerrainWorldPos.xz;
-           vec3 cGrass = sampleAntiTile(uGrassDiff, wp * 0.22);
-           // Deepen and enrich into lush emerald sunlit medieval meadow grass
-           cGrass = pow(max(cGrass, vec3(0.001)), vec3(1.18)) * vec3(0.56, 0.92, 0.44);
-           vec3 cCobble = sampleAntiTile(uCobbleDiff, wp * 0.42) * vec3(0.92, 0.89, 0.84);
-           vec3 cSoil = sampleAntiTile(uSoilDiff, wp * 0.26) * vec3(0.84, 0.78, 0.68);
-           vec3 cRock = sampleAntiTile(uRockDiff, wp * 0.16) * vec3(0.88, 0.85, 0.80);
+           // Macro organic meadow/moss color variation so broad hillsides never look uniform
+           float macroVar = 0.5 + 0.5 * sin(wp.x * 0.13 + sin(wp.y * 0.17) * 1.6) * cos(wp.y * 0.11 - cos(wp.x * 0.15) * 1.4);
+
+           vec3 cGrass = sampleAntiTileRot(uGrassDiff, wp * 0.24);
+           cGrass = pow(max(cGrass, vec3(0.001)), vec3(1.32)) * mix(vec3(0.34, 0.66, 0.23), vec3(0.48, 0.76, 0.28), macroVar);
+
+           // Crisp weathered dark-slate medieval cobblestones (Reference 3)
+           vec3 cCobble = sampleAntiTileRot(uCobbleDiff, wp * 0.56);
+           cCobble = pow(max(cCobble, vec3(0.001)), vec3(1.22)) * vec3(0.68, 0.67, 0.64);
+
+           // Rich damp woodland humus & pebble soil
+           vec3 cSoil = sampleAntiTileRot(uSoilDiff, wp * 0.28);
+           cSoil = pow(max(cSoil, vec3(0.001)), vec3(1.18)) * vec3(0.60, 0.54, 0.42);
+
+           // Cool weathered alpine granite cliffs with natural moss growth on upper ledges (References 1 & 4)
+           vec3 cRock = sampleAntiTileRot(uRockDiff, wp * 0.18);
+           cRock = pow(max(cRock, vec3(0.001)), vec3(1.12)) * vec3(0.76, 0.80, 0.78);
+           float mossMask = smoothstep(0.62, 0.90, vWorldNormalY) * (0.45 + 0.55 * macroVar);
+           cRock = mix(cRock, vec3(0.16, 0.34, 0.13), mossMask * 0.55);
+
            vec3 splatAlbedo = cGrass * sw.x + cCobble * sw.y + cSoil * sw.z + cRock * sw.w;
            diffuseColor.rgb *= splatAlbedo;`
         );
@@ -342,13 +364,12 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
           `#include <normal_fragment_maps>
            vec4 swN = vSplat / max(vSplat.x + vSplat.y + vSplat.z + vSplat.w, 0.0001);
            vec2 wpN = vTerrainWorldPos.xz;
-           vec3 nG = texture2D(uGrassNor, wpN * 0.22).xyz * 2.0 - 1.0;
-           vec3 nC = texture2D(uCobbleNor, wpN * 0.42).xyz * 2.0 - 1.0;
-           vec3 nS = texture2D(uSoilNor, wpN * 0.26).xyz * 2.0 - 1.0;
-           vec3 nR = texture2D(uRockNor, wpN * 0.16).xyz * 2.0 - 1.0;
-           vec3 blendedN = normalize(nG * swN.x + nC * swN.y + nS * swN.z + nR * swN.w);
-           // Perturb view-space normal subtly for crisp stone & grass micro-relief
-           normal = normalize(normal + vec3(blendedN.x * 0.22, 0.0, blendedN.y * 0.22));`
+           vec3 nG = texture2D(uGrassNor, wpN * 0.24).xyz * 2.0 - 1.0;
+           vec3 nC = texture2D(uCobbleNor, wpN * 0.56).xyz * 2.0 - 1.0;
+           vec3 nS = texture2D(uSoilNor, wpN * 0.28).xyz * 2.0 - 1.0;
+           vec3 nR = texture2D(uRockNor, wpN * 0.18).xyz * 2.0 - 1.0;
+           vec3 blendedN = normalize(nG * swN.x + nC * swN.y * 1.45 + nS * swN.z + nR * swN.w * 1.25);
+           normal = normalize(normal + vec3(blendedN.x * 0.34, 0.0, blendedN.y * 0.34));`
         );
       }
     };
@@ -482,7 +503,7 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
         uniforms: {
           uTime: { value: 0 },
           uWaveDetail: { value: preset.waterWaveDetail * 0.45 },
-          uSunDir: { value: new THREE.Vector3(32, 34, 24).normalize() },
+          uSunDir: { value: new THREE.Vector3(38, 25, 22).normalize() },
         },
         vertexShader: RIVER_VERTEX_SHADER,
         fragmentShader: RIVER_FRAGMENT_SHADER,
@@ -505,17 +526,17 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
     []
   );
 
-  // Airy radial alpha-feathered mist & chimney smoke billboards (ZERO opaque grey balls!)
+  // Airy radial alpha-feathered mist & chimney smoke billboards (delicate spray — NEVER opaque white blob!)
   const mistRef = useRef<THREE.InstancedMesh>(null);
   const smokeRef = useRef<THREE.InstancedMesh>(null);
-  const billboardGeom = useMemo(() => new THREE.PlaneGeometry(1.8, 1.8), []);
+  const billboardGeom = useMemo(() => new THREE.PlaneGeometry(1.55, 1.55), []);
   const mistMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
         map: mistTex,
-        color: '#f2faff',
+        color: '#e8f4fc',
         transparent: true,
-        opacity: 0.52,
+        opacity: 0.24,
         depthWrite: false,
         side: THREE.DoubleSide,
       }),
@@ -525,9 +546,9 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
     () =>
       new THREE.MeshBasicMaterial({
         map: mistTex,
-        color: '#f3efe6',
+        color: '#ebe6dc',
         transparent: true,
-        opacity: 0.34,
+        opacity: 0.22,
         depthWrite: false,
         side: THREE.DoubleSide,
       }),
@@ -585,14 +606,14 @@ export function TerrainAndWater3D({ preset, reducedMotion }: TerrainAndWater3DPr
       for (let i = 0; i < count; i++) {
         const phase = (t * 0.44 + i * 0.173) % 1.0;
         const angle = i * 2.399;
-        const spread = 0.5 + phase * 2.9;
+        const spread = 0.4 + phase * 2.35;
         dummy.position.set(
           WATERFALL_CENTER_X + Math.cos(angle) * spread,
-          WATER_LEVEL + 0.35 + phase * 2.45,
-          WATERFALL_POOL_Z + Math.sin(angle) * spread * 0.72 + 0.5
+          WATER_LEVEL + 0.22 + phase * 1.85,
+          WATERFALL_POOL_Z + Math.sin(angle) * spread * 0.62 + 0.45
         );
         dummy.quaternion.copy(camQuat);
-        const sc = 0.65 + Math.sin(phase * Math.PI) * 1.65;
+        const sc = 0.52 + Math.sin(phase * Math.PI) * 1.15;
         dummy.scale.setScalar(sc);
         dummy.updateMatrix();
         mistRef.current.setMatrixAt(i, dummy.matrix);

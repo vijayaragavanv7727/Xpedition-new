@@ -2,11 +2,11 @@
   "schemaVersion": "2.0.0",
   "project": "XPEDITION WORLD \u2014 THE KINGDOM OF KNOWLEDGE",
   "milestone": "Stage 4A.3-R \u2014 Realistic 3D Visual Quality Refinement",
-  "generatedAtUtc": "2026-12-26T21:01:14.214181+00:00",
+  "generatedAtUtc": "2026-12-26T21:53:10.833748+00:00",
   "blenderVersion": "4.5.10",
   "seed": 42041,
   "assetCount": 11,
-  "totalLod0Bytes": 5603076,
+  "totalLod0Bytes": 5502596,
   "totalLod0Triangles": 24248,
   "assets": [
     {
@@ -25,13 +25,13 @@
         "z": 12.03
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 1466556,
-      "sha256": "e18b8f42049e26007e5541e27004235349d5f8b9e1a7ff9dd7aca34a5a10195a",
+      "runtimeFileSizeBytes": 1446824,
+      "sha256": "906570576278ca8bbdb220146fe61accfab724b6d7ec6f63e4f8e2649df36bb0",
       "lod1": {
         "runtimePath": "/world3d/models/academy_hall_lod1.glb",
         "triangles": 4536,
-        "fileSizeBytes": 965364,
-        "sha256": "d7c6f198162e9387244a17bc0ca335d938da274267adb3b3808042d715b34b75"
+        "fileSizeBytes": 953384,
+        "sha256": "df6f3662ddb6c322a32e61cd3ed1527a906c46b1c552c0840dbfb2b0d7f1dc93"
       },
       "hasAnimations": false,
       "animations": [],
@@ -53,13 +53,13 @@
         "z": 5.96
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 1227788,
-      "sha256": "b57fbab7b404b632c6503d9918cc8cd7e55c2a2c3fe6b06eb918dbdf1f5652ff",
+      "runtimeFileSizeBytes": 1199008,
+      "sha256": "6f4798b840bf6315493338efcc86c201d184f4f37a89e1d4660c70243a93619b",
       "lod1": {
         "runtimePath": "/world3d/models/craftsman_workshop_lod1.glb",
         "triangles": 1682,
-        "fileSizeBytes": 846648,
-        "sha256": "7e18c437d6ac1ecd3c591c00820d76850186756fd6a4eda2c648164e8bd40db0"
+        "fileSizeBytes": 828088,
+        "sha256": "d74ec119f9642d9f406c3e5fe831765d7561d000a9f450495dacd08be0a56acd"
       },
       "hasAnimations": false,
       "animations": [],
@@ -81,13 +81,13 @@
         "z": 5.6
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 963168,
-      "sha256": "0088a138cae460d07079d0b387c62133618f1a392c7408d5b59850a1b4939166",
+      "runtimeFileSizeBytes": 943440,
+      "sha256": "3a17c3167b8296464fc9e0fe1aee515bb3b566ff0fcf294c3488fc17ab3fd003",
       "lod1": {
         "runtimePath": "/world3d/models/scholar_cottage_lod1.glb",
         "triangles": 1338,
-        "fileSizeBytes": 658120,
-        "sha256": "273c5b7ffa0838241ad0e75ae0fc0c95057eaf20aa4e962ea063e606083f27d9"
+        "fileSizeBytes": 646140,
+        "sha256": "d90e324b437ab41dadabd6cd4877de198ff424eb89c1e24123076435a46023c5"
       },
       "hasAnimations": false,
       "animations": [],
@@ -109,13 +109,13 @@
         "z": 7.345
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 927808,
-      "sha256": "10b56c4c1aaaa6934c8b5fbf7d88b9e181da198757ab5f077183ef8a20603f5f",
+      "runtimeFileSizeBytes": 908504,
+      "sha256": "7a369e4333246a58cdad0411e838dce31d5c21fc307a545b80d22b9b003c1519",
       "lod1": {
         "runtimePath": "/world3d/models/stone_arch_bridge_lod1.glb",
         "triangles": 1982,
-        "fileSizeBytes": 637756,
-        "sha256": "caec8cc8eb58d69f2f5a92c41eaada8cf116cbea4f66f4a4ddaf2362a8fc986c"
+        "fileSizeBytes": 626016,
+        "sha256": "c00b903b9f74a7ad175465781a0ddd1341791e6356b4b2a99997d010c75dcffa"
       },
       "hasAnimations": false,
       "animations": [],
@@ -137,13 +137,13 @@
         "z": 7.046
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 248468,
-      "sha256": "c01f1a1dc8d9bacd4d317632d0969fe6d2073c573f6920a91c57075b9bca28a3",
+      "runtimeFileSizeBytes": 245964,
+      "sha256": "41a14a5153828b1a15f0e8bd2f8e917d08b9e20a99b045a504a891bf92a10a34",
       "lod1": {
         "runtimePath": "/world3d/models/tree_oak_broadleaf_lod1.glb",
         "triangles": 520,
-        "fileSizeBytes": 188628,
-        "sha256": "c471e1da5342ad88202d97ad357a1cab72e7f3268be240b013185366caef4aad"
+        "fileSizeBytes": 186320,
+        "sha256": "8c0b76007e6a7c0f0c35139f24b100157e59f8ed7d0fb8feb9510e5e62c438f4"
       },
       "hasAnimations": false,
       "animations": [],
@@ -165,13 +165,13 @@
         "z": 7.715
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 168768,
-      "sha256": "7fa28cfe7099d3a817d90565970d89a92079d75f68a56e18824be69f9caad92d",
+      "runtimeFileSizeBytes": 167964,
+      "sha256": "0b9ed6f93f14c83677def75f628bbce27b4c5e19499db86f11ed3a0b079bbd1c",
       "lod1": {
         "runtimePath": "/world3d/models/tree_birch_golden_lod1.glb",
         "triangles": 366,
-        "fileSizeBytes": 131084,
-        "sha256": "beb33cc4f57342827df4201b9ac6fdf0ceb2f051e15dfe811f2de252c5600bba"
+        "fileSizeBytes": 130712,
+        "sha256": "df24f7126818f162b13537b174cb779c26ac0ae89a9b474a108d2045065d8853"
       },
       "hasAnimations": false,
       "animations": [],
@@ -193,13 +193,13 @@
         "z": 7.9
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 235944,
-      "sha256": "9aa6c23067b27941fc8a3a7e75eacd6cc6d13c42695141228bbc44661debb1f5",
+      "runtimeFileSizeBytes": 233764,
+      "sha256": "b6fdcb963eacbdc23aab95bf6972da2a5b5682c372e03463421368f3ace72882",
       "lod1": {
         "runtimePath": "/world3d/models/tree_alpine_pine_lod1.glb",
         "triangles": 397,
-        "fileSizeBytes": 183084,
-        "sha256": "aec0752af52cd21aa6b6b978e5c7f17407fc0181bcbffa1604a6f9889d5a31dc"
+        "fileSizeBytes": 181280,
+        "sha256": "6c627aa8260b155fa1dc1b1c3c03630c83313c125c975f43623a2fc6e2b3473a"
       },
       "hasAnimations": false,
       "animations": [],
@@ -221,8 +221,8 @@
         "z": 1.318
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 34368,
-      "sha256": "45a7e70ea0718459f452cfec0d99e92c705b9a59ee4314d05529efd3e9bcb01f",
+      "runtimeFileSizeBytes": 31092,
+      "sha256": "03fc6501001ab8fda26c4d38eb79a504e3e1252bc172d6bd9fad3eea32025a24",
       "lod1": null,
       "hasAnimations": false,
       "animations": [],
@@ -244,8 +244,8 @@
         "z": 0.991
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 23936,
-      "sha256": "cf2afa91b6d12d82c518fd30aca3ebce96bfafe9b5449f3180553ec00c14aa89",
+      "runtimeFileSizeBytes": 23296,
+      "sha256": "08979ff0f95fcf72af86f8374f161c6a60b04cde575fea4c6823b843531cd693",
       "lod1": null,
       "hasAnimations": false,
       "animations": [],
@@ -267,13 +267,13 @@
         "z": 1.314
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 149108,
-      "sha256": "587cb0f40225d6975640bd5f7e58c763739420a37cf7c467ebf73745942d4180",
+      "runtimeFileSizeBytes": 145580,
+      "sha256": "488b53d501654bd54836c23a17688f614da1a148e27b8863ac446dce37df1a2c",
       "lod1": {
         "runtimePath": "/world3d/models/mossy_boulder_cluster_lod1.glb",
         "triangles": 460,
-        "fileSizeBytes": 98220,
-        "sha256": "c1218af4b3d6111913a3302a8ceb8060a94d3e27f74e0ef74af1dc4b53065f44"
+        "fileSizeBytes": 97972,
+        "sha256": "b3e54be36bb10f4486f550d727015aae16383131e17e5e07f02dcc333cfda720"
       },
       "hasAnimations": false,
       "animations": [],
@@ -295,8 +295,8 @@
         "z": 1.81
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 157164,
-      "sha256": "143760c2f296bc10a1125556b3af3eb9a1a52cebd3b7efd00e61aac7f4f868f1",
+      "runtimeFileSizeBytes": 157160,
+      "sha256": "b0bd2330479b5a6318e5a559fdc85de0c08972796514e6780fd41dc1db901498",
       "lod1": null,
       "hasAnimations": true,
       "animations": [

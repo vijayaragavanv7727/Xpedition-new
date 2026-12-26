@@ -195,10 +195,10 @@ export function sampleTerrainSplatWeights(
   // 1. Cliff / steep rocky granite slopes
   const rockW = smoothstep(0.36, 0.85, slope);
 
-  // 2. Riverbank pebbles / forest humus soil
-  const bankSoil = 1 - smoothstep(WATER_LEVEL + 0.08, WATER_LEVEL + 1.05, y);
-  const forestFloor = smoothstep(15.0, 30.0, Math.hypot(x + 2, z - 2)) * smoothstep(0.42, 0.78, macroNoise) * 0.55;
-  const soilW = Math.min(1, Math.max(bankSoil * 0.92, forestFloor)) * (1 - rockW * 0.7);
+  // 2. Riverbank pebbles / forest humus soil (tight natural bank transition so moss & grass reach the water!)
+  const bankSoil = 1 - smoothstep(WATER_LEVEL + 0.04, WATER_LEVEL + 0.62, y);
+  const forestFloor = smoothstep(16.0, 31.0, Math.hypot(x + 2, z - 2)) * smoothstep(0.46, 0.80, macroNoise) * 0.48;
+  const soilW = Math.min(1, Math.max(bankSoil * 0.88, forestFloor)) * (1 - rockW * 0.72);
 
   // 3. Medieval cobblestone pathways & central plaza
   const cobbleW = samplePathwayWeight(x, z) * (1 - bankSoil * 0.85) * (1 - rockW);
@@ -239,8 +239,15 @@ export const EXCLUSION_ZONES: ReadonlyArray<{ x: number; z: number; r: number }>
   { x: BRIDGE_CENTER_X + 6.4, z: BRIDGE_CENTER_Z, r: 3.8 }, // East Overlook
 ];
 
-function isClearForVegetation(x: number, z: number, extraRadius = 0): boolean {
+function isInAerialSightlineCorridor(x: number, z: number): boolean {
+  // Keeps tall tree crowns out of the south-west aerial camera corridor so the
+  // Academy, Guildhall Forge, Cottage, Plaza & Bridge stay 100% unobstructed (Reference 1).
+  return z > 10.5 && z < 26.5 && x > -16.8 && x < 5.5;
+}
+
+function isClearForVegetation(x: number, z: number, extraRadius = 0, isTallTree = false): boolean {
   if (Math.abs(x) > WORLD_HALF - 3.5 || Math.abs(z) > WORLD_HALF - 3.5) return false;
+  if (isTallTree && isInAerialSightlineCorridor(x, z)) return false;
   if (samplePathwayWeight(x, z) > 0.15) return false;
   if (distanceToRiverCenter(x, z) < riverHalfWidth(z) + 1.55 + extraRadius && z > WATERFALL_TOP_Z - 2) {
     return false;
@@ -282,11 +289,11 @@ export function generateEnvironmentPlacements(
 
   // 1. Broadleaf Oaks
   let guard = 0;
-  while (oaks.length < oakCount && guard < oakCount * 18) {
+  while (oaks.length < oakCount && guard < oakCount * 22) {
     guard++;
     const x = (rng() * 2 - 1) * (WORLD_HALF - 4.5);
     const z = (rng() * 2 - 1) * (WORLD_HALF - 4.5);
-    if (!isClearForVegetation(x, z, 1.0)) continue;
+    if (!isClearForVegetation(x, z, 1.0, true)) continue;
     const y = sampleTerrainHeight(x, z);
     if (y < WATER_LEVEL + 0.55 || y > 8.8) continue;
     if (allTrees.some((o) => Math.hypot(o.x - x, o.z - z) < 3.6)) continue;
@@ -295,13 +302,13 @@ export function generateEnvironmentPlacements(
     allTrees.push(inst);
   }
 
-  // 2. Golden-Green Woodland Birches (adds rich woodland color & species variety!)
+  // 2. Woodland Birches (natural green species variation!)
   guard = 0;
-  while (birches.length < birchCount && guard < birchCount * 18) {
+  while (birches.length < birchCount && guard < birchCount * 22) {
     guard++;
     const x = (rng() * 2 - 1) * (WORLD_HALF - 5.0);
     const z = (rng() * 2 - 1) * (WORLD_HALF - 5.0);
-    if (!isClearForVegetation(x, z, 0.8)) continue;
+    if (!isClearForVegetation(x, z, 0.8, true)) continue;
     const y = sampleTerrainHeight(x, z);
     if (y < WATER_LEVEL + 0.55 || y > 8.2) continue;
     if (allTrees.some((o) => Math.hypot(o.x - x, o.z - z) < 3.1)) continue;
@@ -312,11 +319,11 @@ export function generateEnvironmentPlacements(
 
   // 3. Tall Alpine Conifer Pines
   guard = 0;
-  while (pines.length < pineCount && guard < pineCount * 18) {
+  while (pines.length < pineCount && guard < pineCount * 22) {
     guard++;
     const x = (rng() * 2 - 1) * (WORLD_HALF - 4.0);
     const z = (rng() * 2 - 1) * (WORLD_HALF - 4.0);
-    if (!isClearForVegetation(x, z, 0.7)) continue;
+    if (!isClearForVegetation(x, z, 0.7, true)) continue;
     const y = sampleTerrainHeight(x, z);
     if (y < WATER_LEVEL + 0.65) continue;
     const radial = Math.hypot(x + 2, z - 2);
@@ -327,7 +334,28 @@ export function generateEnvironmentPlacements(
     allTrees.push(inst);
   }
 
-  // 4. Flowering Woodland Bushes (framing settlement edges, pathways & trees)
+  // 4. Flowering Woodland Bushes (dedicated lush riverbank & plunge-pool vegetation + village edges)
+  const riverbankBushes: Array<[number, number, number]> = [
+    [18.8, -8.5, 1.12],
+    [19.6, -5.8, 1.05],
+    [19.2, -3.2, 0.96],
+    [18.9, -0.4, 1.08],
+    [20.2, 6.4, 1.15],
+    [19.4, 9.6, 1.02],
+    [9.4, -7.8, 1.04],
+    [9.6, -4.6, 0.92],
+    [10.2, -1.6, 0.98],
+    [10.8, 7.6, 1.06],
+    [9.8, 11.4, 1.00],
+  ];
+  for (const [bx, bz, bs] of riverbankBushes) {
+    if (bushes.length < bushCount) {
+      const by = sampleTerrainHeight(bx, bz);
+      if (by >= WATER_LEVEL + 0.12) {
+        bushes.push({ x: bx, y: by - 0.08, z: bz, rotY: rng() * Math.PI * 2, scale: bs });
+      }
+    }
+  }
   guard = 0;
   while (bushes.length < bushCount && guard < bushCount * 12) {
     guard++;
@@ -335,12 +363,28 @@ export function generateEnvironmentPlacements(
     const z = (rng() * 2 - 1) * (WORLD_HALF - 6.0);
     if (!isClearForVegetation(x, z, -0.3)) continue;
     const y = sampleTerrainHeight(x, z);
-    if (y < WATER_LEVEL + 0.4 || y > 7.8) continue;
-    if (bushes.some((b) => Math.hypot(b.x - x, b.z - z) < 1.6)) continue;
+    if (y < WATER_LEVEL + 0.35 || y > 7.8) continue;
+    if (bushes.some((b) => Math.hypot(b.x - x, b.z - z) < 1.5)) continue;
     bushes.push({ x, y: y - 0.08, z, rotY: rng() * Math.PI * 2, scale: 0.72 + rng() * 0.58 });
   }
 
-  // 5. Arching Forest Ferns (lush understory near trees & riverbanks)
+  // 5. Arching Forest Ferns (lush riverbank & waterfall shore framing + woodland understory)
+  for (let iz = -13; iz <= 15; iz += 2) {
+    if (ferns.length >= Math.min(fernCount, 28)) break;
+    const rcx = riverCenterX(iz);
+    const rhw = riverHalfWidth(iz);
+    for (const side of [-1, 1]) {
+      if (ferns.length >= fernCount) break;
+      const fx = rcx + side * (rhw + 1.05 + rng() * 1.4);
+      const fz = iz + (rng() - 0.5) * 1.1;
+      if (samplePathwayWeight(fx, fz) > 0.14) continue;
+      if (Math.abs(fz - BRIDGE_CENTER_Z) < 2.2) continue;
+      const fy = sampleTerrainHeight(fx, fz);
+      if (fy >= WATER_LEVEL + 0.08 && fy <= 5.5) {
+        ferns.push({ x: fx, y: fy - 0.05, z: fz, rotY: rng() * Math.PI * 2, scale: 0.85 + rng() * 0.65 });
+      }
+    }
+  }
   guard = 0;
   while (ferns.length < fernCount && guard < fernCount * 12) {
     guard++;
@@ -349,7 +393,7 @@ export function generateEnvironmentPlacements(
     if (samplePathwayWeight(x, z) > 0.16) continue;
     if (EXCLUSION_ZONES.some((e) => Math.hypot(x - e.x, z - e.z) < e.r - 1.0)) continue;
     const y = sampleTerrainHeight(x, z);
-    if (y < WATER_LEVEL + 0.3 || y > 7.5) continue;
+    if (y < WATER_LEVEL + 0.22 || y > 7.5) continue;
     ferns.push({ x, y: y - 0.05, z, rotY: rng() * Math.PI * 2, scale: 0.65 + rng() * 0.65 });
   }
 

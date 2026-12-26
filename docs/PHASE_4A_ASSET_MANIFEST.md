@@ -5,8 +5,8 @@
 - **Generator Pipeline:** `tools/blender/fetch_cc0_pbr_assets.mjs` + `tools/blender/generate_settlement_assets.py` (Seed `42041`)
 - **Blender Version:** `4.5.10 LTS`
 - **Total 3D GLB Assets:** **11** (`+ 8` decimated LOD1 variants)
-- **Total Runtime LOD0 GLB Size:** **`5,603,076 bytes` (`5,471.8 KB` / `5.34 MB`)**
-- **Total Runtime `public/world3d/` Payload (All 19 GLBs + 13 WebP Textures + 1K Sky HDRI + Manifest):** **`10.95 MB`** (smaller than the legacy `13.1 MB` 2.5D PNG sprites)
+- **Total Runtime LOD0 GLB Size:** **`5,502,596 bytes` (`5,373.6 KB` / `5.25 MB`)**
+- **Total Runtime `public/world3d/` Payload (All 19 GLBs + 13 WebP Textures + 1K Sky HDRI + Manifest):** **`10.80 MB`** (smaller than the legacy `13.1 MB` 2.5D PNG sprites)
 - **Total Base LOD0 Triangles:** **`24,248`**
 - **Validation Status:** **11/11 `VALID`** (binary glTF 2.0 header + SHA-256 checksums + HDRI + 13 runtime WebP textures verified by `test/phase4aSettlement3d.test.ts`)
 

@@ -135,39 +135,28 @@ async function downloadPbrTexture(spec) {
     fs.writeFileSync(path.join(SRC_TEX_DIR, `${spec.outName}_rough.png`), roughPng);
   }
 
-  // Also produce a royal-blue glazed tint & slate-blue tint directly from the CC0 roof tiles!
+  // Also produce rich royal-sapphire blue & deep slate-indigo tints from the CC0 roof tiles
   if (spec.outName === 'arch_roof_tiles') {
-    const royalBlue = await sharp(diffRaw)
-      .resize(spec.size, spec.size)
-      .modulate({ brightness: 1.15, saturation: 0.25 })
-      .tint({ r: 36, g: 98, b: 204 })
-      .png({ compressionLevel: 7 })
-      .toBuffer();
-    const slateBlue = await sharp(diffRaw)
-      .resize(spec.size, spec.size)
-      .modulate({ brightness: 1.08, saturation: 0.2 })
-      .tint({ r: 72, g: 102, b: 142 })
-      .png({ compressionLevel: 7 })
-      .toBuffer();
-    fs.writeFileSync(path.join(SRC_TEX_DIR, 'arch_roof_royal_blue_diff.png'), royalBlue);
-    fs.writeFileSync(path.join(SRC_TEX_DIR, 'arch_roof_slate_diff.png'), slateBlue);
+    await generateRoofTints(diffRaw, spec.size);
   }
 
-  // Also brighten arch_plaster slightly into warm sunlit medieval cream stucco
+  // Also grade arch_plaster into warm medieval parchment-cream stucco (never cold gray!)
   if (spec.outName === 'arch_plaster') {
-    const warmCream = await sharp(diffRaw)
-      .resize(spec.size, spec.size)
-      .modulate({ brightness: 1.18, saturation: 0.72 })
-      .tint({ r: 244, g: 232, b: 208 })
-      .png({ compressionLevel: 7 })
-      .toBuffer();
-    fs.writeFileSync(path.join(SRC_TEX_DIR, 'arch_plaster_cream_diff.png'), warmCream);
+    await generatePlasterCream(diffRaw, spec.size);
+  }
+
+  // Also grade terrain_rock into weathered cool alpine granite gray (eliminates muddy brown cliffs/boulders)
+  if (spec.outName === 'terrain_rock') {
+    await generateGraniteRock(diffRaw, spec.size);
   }
 
   // Publish lightweight WebP terrain textures directly to public/world3d/textures/
   const publishedFiles = [];
   if (spec.publish) {
-    const diffWebp = await sharp(diffRaw).resize(spec.size, spec.size).webp({ quality: 82 }).toBuffer();
+    const diffWebp =
+      spec.outName === 'terrain_rock'
+        ? await sharp(path.join(SRC_TEX_DIR, 'terrain_rock_granite_diff.png')).webp({ quality: 82 }).toBuffer()
+        : await sharp(diffRaw).resize(spec.size, spec.size).webp({ quality: 82 }).toBuffer();
     const normWebp = await sharp(normRaw).resize(spec.size, spec.size).webp({ quality: 84 }).toBuffer();
     fs.writeFileSync(path.join(PUB_TEX_DIR, `${spec.outName}_diff.webp`), diffWebp);
     fs.writeFileSync(path.join(PUB_TEX_DIR, `${spec.outName}_nor.webp`), normWebp);
@@ -200,6 +189,52 @@ async function downloadPbrTexture(spec) {
   };
 }
 
+async function generateRoofTints(srcInput, size = 512) {
+  // Deep rich royal cobalt/sapphire medieval ceramic roof tiles (Reference 2)
+  const royalBlue = await sharp(srcInput)
+    .resize(size, size)
+    .modulate({ brightness: 0.74, saturation: 0.12 })
+    .linear(1.1, -6)
+    .tint({ r: 34, g: 66, b: 142 })
+    .png({ compressionLevel: 7 })
+    .toBuffer();
+  // Weathered deep slate-indigo workshop/bridge roof tiles
+  const slateBlue = await sharp(srcInput)
+    .resize(size, size)
+    .modulate({ brightness: 0.74, saturation: 0.16 })
+    .linear(1.08, -6)
+    .tint({ r: 52, g: 72, b: 106 })
+    .png({ compressionLevel: 7 })
+    .toBuffer();
+  fs.writeFileSync(path.join(SRC_TEX_DIR, 'arch_roof_royal_blue_diff.png'), royalBlue);
+  fs.writeFileSync(path.join(SRC_TEX_DIR, 'arch_roof_slate_diff.png'), slateBlue);
+}
+
+async function generatePlasterCream(srcInput, size = 512) {
+  // Warm sunlit medieval lime-parchment stucco (never cold cement gray in shadow!)
+  const warmCream = await sharp(srcInput)
+    .resize(size, size)
+    .modulate({ brightness: 1.06, saturation: 0.35 })
+    .tint({ r: 228, g: 208, b: 174 })
+    .png({ compressionLevel: 7 })
+    .toBuffer();
+  fs.writeFileSync(path.join(SRC_TEX_DIR, 'arch_plaster_cream_diff.png'), warmCream);
+}
+
+async function generateGraniteRock(srcInput, size = 512) {
+  // Cool weathered alpine granite gray with subtle earthy moss undertone (eliminates muddy orange-brown rock!)
+  const granitePng = await sharp(srcInput)
+    .resize(size, size)
+    .modulate({ brightness: 0.98, saturation: 0.22 })
+    .linear(1.1, -4)
+    .tint({ r: 150, g: 156, b: 150 })
+    .png({ compressionLevel: 7 })
+    .toBuffer();
+  fs.writeFileSync(path.join(SRC_TEX_DIR, 'terrain_rock_granite_diff.png'), granitePng);
+  const graniteWebp = await sharp(granitePng).webp({ quality: 84 }).toBuffer();
+  fs.writeFileSync(path.join(PUB_TEX_DIR, 'terrain_rock_diff.webp'), graniteWebp);
+}
+
 /** Deterministic PRNG for procedural botanical SVG generation */
 function makeRng(seed) {
   let s = seed >>> 0;
@@ -223,34 +258,33 @@ function makeRng(seed) {
 async function generateBotanicalAlphaTextures() {
   console.log('[XPEDITION Botanical] Generating crisp 512x512 RGBA alpha-cutout foliage textures...');
 
-  // 1. Broadleaf Oak Leaf Cluster
+  // 1. Broadleaf Oak Leaf Cluster — Deep Rich Medieval Forest Greens (Reference 3)
   {
     const rng = makeRng(1041);
     const parts = [];
     // Central wooden twigs
-    parts.push(`<path d="M256 490 Q254 340 256 120" stroke="#4a331d" stroke-width="11" fill="none" stroke-linecap="round"/>`);
-    parts.push(`<path d="M255 370 Q175 315 110 245" stroke="#513821" stroke-width="7" fill="none" stroke-linecap="round"/>`);
-    parts.push(`<path d="M256 340 Q335 285 405 225" stroke="#513821" stroke-width="7" fill="none" stroke-linecap="round"/>`);
-    parts.push(`<path d="M256 235 Q195 190 140 135" stroke="#593f26" stroke-width="5" fill="none" stroke-linecap="round"/>`);
-    parts.push(`<path d="M256 220 Q320 175 375 130" stroke="#593f26" stroke-width="5" fill="none" stroke-linecap="round"/>`);
+    parts.push(`<path d="M256 490 Q254 340 256 120" stroke="#362413" stroke-width="11" fill="none" stroke-linecap="round"/>`);
+    parts.push(`<path d="M255 370 Q175 315 110 245" stroke="#3d2916" stroke-width="7" fill="none" stroke-linecap="round"/>`);
+    parts.push(`<path d="M256 340 Q335 285 405 225" stroke="#3d2916" stroke-width="7" fill="none" stroke-linecap="round"/>`);
+    parts.push(`<path d="M256 235 Q195 190 140 135" stroke="#452f1a" stroke-width="5" fill="none" stroke-linecap="round"/>`);
+    parts.push(`<path d="M256 220 Q320 175 375 130" stroke="#452f1a" stroke-width="5" fill="none" stroke-linecap="round"/>`);
 
-    // 78 layered lobed oak leaves (inner darker shaded -> outer bright sunlit emerald/olive)
-    const palette = ['#2f5e24', '#397029', '#44822e', '#529335', '#64a33d', '#77b248'];
-    for (let i = 0; i < 78; i++) {
+    // 96 layered lobed oak leaves (deep shaded forest core -> rich sunlit emerald-moss tips; ZERO pale white!)
+    const palette = ['#143012', '#1b3e17', '#234e1d', '#2d5f23', '#396f29', '#498031'];
+    for (let i = 0; i < 96; i++) {
       const angle = rng() * Math.PI * 2;
-      const dist = 28 + Math.pow(rng(), 0.72) * 192;
+      const dist = 22 + Math.pow(rng(), 0.72) * 196;
       const cx = 256 + Math.cos(angle) * dist;
       const cy = 248 + Math.sin(angle) * dist * 0.96;
-      const rot = (angle * 180) / Math.PI + 90 + (rng() - 0.5) * 55;
-      const sc = 0.68 + rng() * 0.62;
-      // Outer/upper leaves receive warmer sunlit tones
-      const lightBias = Math.min(1, Math.max(0, (dist / 210) * 0.65 + ((480 - cy) / 480) * 0.45));
+      const rot = (angle * 180) / Math.PI + 90 + (rng() - 0.5) * 65;
+      const sc = 0.64 + rng() * 0.64;
+      const lightBias = Math.min(1, Math.max(0, (dist / 215) * 0.58 + ((480 - cy) / 480) * 0.42 + (rng() - 0.5) * 0.2));
       const colIdx = Math.min(palette.length - 1, Math.floor(lightBias * palette.length));
       const col = palette[colIdx];
       parts.push(
         `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${rot.toFixed(1)}) scale(${sc.toFixed(2)})">` +
-        `<path d="M0 -42 C14 -34 22 -24 16 -12 C28 -4 28 10 16 18 C22 28 12 40 0 46 C-12 40 -22 28 -16 18 C-28 10 -28 -4 -16 -12 C-22 -24 -14 -34 0 -42 Z" fill="${col}" stroke="#234519" stroke-width="1.2"/>` +
-        `<path d="M0 -34 L0 40" stroke="#85bd54" stroke-opacity="0.45" stroke-width="1.6"/>` +
+        `<path d="M0 -42 C14 -34 22 -24 16 -12 C28 -4 28 10 16 18 C22 28 12 40 0 46 C-12 40 -22 28 -16 18 C-28 10 -28 -4 -16 -12 C-22 -24 -14 -34 0 -42 Z" fill="${col}" stroke="#10250d" stroke-width="1.4"/>` +
+        `<path d="M0 -34 L0 40" stroke="#5c923c" stroke-opacity="0.32" stroke-width="1.4"/>` +
         `</g>`
       );
     }
@@ -258,28 +292,28 @@ async function generateBotanicalAlphaTextures() {
     await sharp(Buffer.from(svg)).png().toFile(path.join(SRC_TEX_DIR, 'foliage_oak_cluster.png'));
   }
 
-  // 2. Sunlit Birch / Golden-Green Woodland Leaf Cluster
+  // 2. Woodland Birch / Dappled Olive-Emerald Leaf Cluster (Natural forest variation — NEVER pale yellow-white!)
   {
     const rng = makeRng(2052);
     const parts = [];
-    parts.push(`<path d="M256 490 Q258 340 256 125" stroke="#5b4938" stroke-width="8" fill="none" stroke-linecap="round"/>`);
-    parts.push(`<path d="M256 355 Q175 295 112 225" stroke="#685543" stroke-width="5" fill="none"/>`);
-    parts.push(`<path d="M256 335 Q340 275 402 210" stroke="#685543" stroke-width="5" fill="none"/>`);
+    parts.push(`<path d="M256 490 Q258 340 256 125" stroke="#423426" stroke-width="8" fill="none" stroke-linecap="round"/>`);
+    parts.push(`<path d="M256 355 Q175 295 112 225" stroke="#4d3d2e" stroke-width="5" fill="none"/>`);
+    parts.push(`<path d="M256 335 Q340 275 402 210" stroke="#4d3d2e" stroke-width="5" fill="none"/>`);
 
-    const palette = ['#4f7e2b', '#639432', '#7baa39', '#94bd42', '#b3cc4c', '#cfcc52'];
-    for (let i = 0; i < 95; i++) {
+    const palette = ['#1e4218', '#29541f', '#356726', '#44792c', '#578b33', '#6c9c3a'];
+    for (let i = 0; i < 108; i++) {
       const angle = rng() * Math.PI * 2;
-      const dist = 24 + Math.pow(rng(), 0.7) * 195;
+      const dist = 20 + Math.pow(rng(), 0.7) * 198;
       const cx = 256 + Math.cos(angle) * dist;
       const cy = 245 + Math.sin(angle) * dist * 0.94;
-      const rot = (angle * 180) / Math.PI + 90 + (rng() - 0.5) * 60;
-      const sc = 0.56 + rng() * 0.52;
-      const lightBias = Math.min(1, Math.max(0, (dist / 205) * 0.6 + ((470 - cy) / 470) * 0.45));
+      const rot = (angle * 180) / Math.PI + 90 + (rng() - 0.5) * 65;
+      const sc = 0.54 + rng() * 0.54;
+      const lightBias = Math.min(1, Math.max(0, (dist / 210) * 0.55 + ((470 - cy) / 470) * 0.45 + (rng() - 0.5) * 0.2));
       const col = palette[Math.min(palette.length - 1, Math.floor(lightBias * palette.length))];
       parts.push(
         `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${rot.toFixed(1)}) scale(${sc.toFixed(2)})">` +
-        `<path d="M0 -34 C16 -18 20 8 0 34 C-20 8 -16 -18 0 -34 Z" fill="${col}" stroke="#395c1e" stroke-width="1"/>` +
-        `<path d="M0 -28 L0 28" stroke="#e4eb88" stroke-opacity="0.4" stroke-width="1.3"/>` +
+        `<path d="M0 -34 C16 -18 20 8 0 34 C-20 8 -16 -18 0 -34 Z" fill="${col}" stroke="#163011" stroke-width="1.2"/>` +
+        `<path d="M0 -28 L0 28" stroke="#8ab54f" stroke-opacity="0.28" stroke-width="1.2"/>` +
         `</g>`
       );
     }
@@ -287,13 +321,13 @@ async function generateBotanicalAlphaTextures() {
     await sharp(Buffer.from(svg)).png().toFile(path.join(SRC_TEX_DIR, 'foliage_birch_cluster.png'));
   }
 
-  // 3. Alpine Pine Needle Bough Fan
+  // 3. Alpine Pine Needle Bough Fan — Deep Rich Evergreen Spruce
   {
     const rng = makeRng(3063);
     const parts = [];
-    parts.push(`<path d="M256 495 L256 95" stroke="#452e1b" stroke-width="12" stroke-linecap="round"/>`);
+    parts.push(`<path d="M256 495 L256 95" stroke="#362313" stroke-width="12" stroke-linecap="round"/>`);
     const branchAngles = [-58, -42, -26, -12, 12, 26, 42, 58];
-    const needlePalette = ['#1d4628', '#255630', '#2f6838', '#3d7b42', '#4f8d4a'];
+    const needlePalette = ['#0d2916', '#13371e', '#1a4726', '#22582e', '#2d6a36'];
     for (let b = 0; b < branchAngles.length; b++) {
       const deg = branchAngles[b];
       const rad = ((deg - 90) * Math.PI) / 180;
@@ -301,8 +335,8 @@ async function generateBotanicalAlphaTextures() {
       const len = 185 + (4 - Math.abs(b - 3.5)) * 22;
       const ex = 256 + Math.cos(rad) * len;
       const ey = yStart + Math.sin(rad) * len;
-      parts.push(`<line x1="256" y1="${yStart}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="#4e341f" stroke-width="5"/>`);
-      for (let t = 0.1; t <= 1.0; t += 0.045) {
+      parts.push(`<line x1="256" y1="${yStart}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="#3e2817" stroke-width="5"/>`);
+      for (let t = 0.1; t <= 1.0; t += 0.042) {
         const bx = 256 + (ex - 256) * t;
         const by = yStart + (ey - yStart) * t;
         for (const side of [-1, 1]) {
@@ -311,32 +345,32 @@ async function generateBotanicalAlphaTextures() {
           const nx = bx + Math.cos(nAng) * nLen;
           const ny = by + Math.sin(nAng) * nLen;
           const col = needlePalette[Math.min(needlePalette.length - 1, Math.floor((t * 0.7 + rng() * 0.4) * needlePalette.length))];
-          parts.push(`<line x1="${bx.toFixed(1)}" y1="${by.toFixed(1)}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="${col}" stroke-width="4.2" stroke-linecap="round"/>`);
+          parts.push(`<line x1="${bx.toFixed(1)}" y1="${by.toFixed(1)}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="${col}" stroke-width="4.4" stroke-linecap="round"/>`);
         }
       }
     }
     // Center crown needles
-    for (let y = 100; y <= 440; y += 11) {
+    for (let y = 100; y <= 440; y += 10) {
       for (const side of [-1, 1]) {
         const ang = -Math.PI / 2 + side * (0.55 + rng() * 0.35);
         const len = 34 + rng() * 24;
         const col = needlePalette[Math.floor(rng() * needlePalette.length)];
-        parts.push(`<line x1="256" y1="${y}" x2="${(256 + Math.cos(ang) * len).toFixed(1)}" y2="${(y + Math.sin(ang) * len).toFixed(1)}" stroke="${col}" stroke-width="4.5" stroke-linecap="round"/>`);
+        parts.push(`<line x1="256" y1="${y}" x2="${(256 + Math.cos(ang) * len).toFixed(1)}" y2="${(y + Math.sin(ang) * len).toFixed(1)}" stroke="${col}" stroke-width="4.6" stroke-linecap="round"/>`);
       }
     }
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">${parts.join('')}</svg>`;
     await sharp(Buffer.from(svg)).png().toFile(path.join(SRC_TEX_DIR, 'foliage_pine_bough.png'));
   }
 
-  // 4. Forest Fern Frond
+  // 4. Forest Fern Frond — Rich Deep Emerald Understory
   {
     const parts = [];
-    parts.push(`<path d="M256 495 Q256 290 256 45" stroke="#3c6e26" stroke-width="7" fill="none" stroke-linecap="round"/>`);
+    parts.push(`<path d="M256 495 Q256 290 256 45" stroke="#224a18" stroke-width="7" fill="none" stroke-linecap="round"/>`);
     for (let i = 0; i < 18; i++) {
       const t = i / 17;
       const y = 460 - t * 400;
       const span = Math.sin(Math.pow(t, 0.75) * Math.PI) * 180 + 18;
-      const col = i > 11 ? '#5b9935' : i > 5 ? '#48822b' : '#356620';
+      const col = i > 11 ? '#3b7324' : i > 5 ? '#2b5b1c' : '#1d4414';
       for (const side of [-1, 1]) {
         parts.push(
           `<path d="M256 ${y.toFixed(1)} Q${(256 + side * span * 0.55).toFixed(1)} ${(y - 16).toFixed(1)} ${(256 + side * span).toFixed(1)} ${(y - 8).toFixed(1)} Q${(256 + side * span * 0.52).toFixed(1)} ${(y + 10).toFixed(1)} 256 ${(y + 8).toFixed(1)} Z" fill="${col}"/>`
@@ -347,34 +381,34 @@ async function generateBotanicalAlphaTextures() {
     await sharp(Buffer.from(svg)).png().toFile(path.join(SRC_TEX_DIR, 'foliage_fern_frond.png'));
   }
 
-  // 5. Flowering Woodland Bush Cluster (Emerald leaves + Royal Blue & Golden Wildflowers)
+  // 5. Flowering Woodland Bush Cluster (Deep Forest Leaves + Royal Blue & Burnished Gold Wildflowers)
   {
     const rng = makeRng(5077);
     const parts = [];
-    const greens = ['#2c5d22', '#39742a', '#4a8c32', '#5ea13b'];
-    for (let i = 0; i < 72; i++) {
+    const greens = ['#153813', '#1e4a18', '#2a5f21', '#38722a'];
+    for (let i = 0; i < 84; i++) {
       const ang = rng() * Math.PI * 2;
-      const dist = 20 + Math.pow(rng(), 0.72) * 185;
+      const dist = 18 + Math.pow(rng(), 0.72) * 188;
       const cx = 256 + Math.cos(ang) * dist;
       const cy = 262 + Math.sin(ang) * dist * 0.9;
       const rot = (ang * 180) / Math.PI + 90;
       const col = greens[Math.floor(rng() * greens.length)];
       parts.push(
         `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${rot.toFixed(1)})">` +
-        `<ellipse cx="0" cy="0" rx="18" ry="34" fill="${col}" stroke="#1f4418" stroke-width="1"/>` +
+        `<ellipse cx="0" cy="0" rx="18" ry="34" fill="${col}" stroke="#10290d" stroke-width="1.2"/>` +
         `</g>`
       );
     }
     // Delicate royal-blue & golden wildflower blossoms
-    const flowers = ['#f4c542', '#ffdf6b', '#4b8bf5', '#76a9fa', '#ffffff'];
-    for (let i = 0; i < 18; i++) {
+    const flowers = ['#e2ae2c', '#f0c446', '#2c64cc', '#4b82e6', '#eef3fa'];
+    for (let i = 0; i < 16; i++) {
       const ang = rng() * Math.PI * 2;
       const dist = 35 + rng() * 145;
       const cx = 256 + Math.cos(ang) * dist;
       const cy = 248 + Math.sin(ang) * dist * 0.85;
       const fcol = flowers[i % flowers.length];
-      parts.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="11" fill="${fcol}" stroke="#2f4a1c" stroke-width="1"/>`);
-      parts.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4" fill="#d97706"/>`);
+      parts.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" fill="${fcol}" stroke="#1a3412" stroke-width="1"/>`);
+      parts.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.5" fill="#b45309"/>`);
     }
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">${parts.join('')}</svg>`;
     await sharp(Buffer.from(svg)).png().toFile(path.join(SRC_TEX_DIR, 'foliage_bush_flower.png'));
@@ -398,6 +432,17 @@ async function generateBotanicalAlphaTextures() {
 }
 
 async function main() {
+  const localOnly = process.argv.includes('--local-regrade');
+  if (localOnly) {
+    console.log('[XPEDITION Local Re-Grade] Updating royal-blue roofs, warm parchment plaster, alpine granite rock & deep-green botanical textures from cached CC0 maps...');
+    await generateRoofTints(path.join(SRC_TEX_DIR, 'arch_roof_tiles_diff.png'), 512);
+    await generatePlasterCream(path.join(SRC_TEX_DIR, 'arch_plaster_diff.png'), 512);
+    await generateGraniteRock(path.join(SRC_TEX_DIR, 'terrain_rock_diff.png'), 512);
+    await generateBotanicalAlphaTextures();
+    console.log('DONE! Local re-grade & botanical regeneration complete (zero network used).');
+    return;
+  }
+
   const hdriEntry = await downloadHdri();
   const textureEntries = [];
   for (const spec of POLYHAVEN_TEXTURES) {

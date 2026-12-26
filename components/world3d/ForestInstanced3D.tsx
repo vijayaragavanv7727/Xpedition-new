@@ -46,13 +46,20 @@ function extractSceneSubMeshes(scene: THREE.Object3D): ExtractedSubMesh[] {
 
       if (isFoliage) {
         const std = mat as THREE.MeshStandardMaterial;
-        std.alphaTest = 0.42;
+        std.alphaTest = 0.44;
         std.transparent = false;
         std.side = THREE.DoubleSide;
         std.depthWrite = true;
-        std.roughness = 0.72;
+        std.roughness = 0.88;
         std.metalness = 0.0;
+        std.envMapIntensity = 0.24;
         std.needsUpdate = true;
+      } else {
+        const std = mat as THREE.MeshStandardMaterial;
+        if (std.isMeshStandardMaterial) {
+          std.envMapIntensity = 0.36;
+          std.needsUpdate = true;
+        }
       }
 
       items.push({
@@ -70,10 +77,14 @@ function InstancedGlbGroup({
   subMeshes,
   transforms,
   castShadow,
+  foliagePalette,
+  subtleTilt = false,
 }: {
   subMeshes: ExtractedSubMesh[];
   transforms: InstanceTransform[];
   castShadow: boolean;
+  foliagePalette?: string[];
+  subtleTilt?: boolean;
 }) {
   const refs = useRef<Array<THREE.InstancedMesh | null>>([]);
 
@@ -84,6 +95,7 @@ function InstancedGlbGroup({
     const quat = new THREE.Quaternion();
     const scl = new THREE.Vector3();
     const euler = new THREE.Euler();
+    const color = new THREE.Color();
 
     subMeshes.forEach((sub, subIdx) => {
       const inst = refs.current[subIdx];
@@ -91,17 +103,31 @@ function InstancedGlbGroup({
       for (let i = 0; i < transforms.length; i++) {
         const t = transforms[i];
         pos.set(t.x, t.y, t.z);
-        euler.set(0, t.rotY, 0);
+        const tiltX = subtleTilt ? Math.sin(t.x * 1.37 + i) * 0.045 : 0;
+        const tiltZ = subtleTilt ? Math.cos(t.z * 1.19 + i) * 0.045 : 0;
+        euler.set(tiltX, t.rotY, tiltZ);
         quat.setFromEuler(euler);
         scl.setScalar(t.scale);
         parentMat.compose(pos, quat, scl);
         finalMat.multiplyMatrices(parentMat, sub.localMatrix);
         inst.setMatrixAt(i, finalMat);
+
+        // Per-instance natural shade & species variation so neighboring trees never look cloned
+        if (foliagePalette && foliagePalette.length > 0 && (sub.isFoliage || !subtleTilt)) {
+          const h = Math.abs(Math.sin(t.x * 12.9898 + t.z * 78.233 + i * 3.17));
+          const pIdx = Math.floor(h * foliagePalette.length) % foliagePalette.length;
+          color.set(foliagePalette[pIdx]);
+          inst.setColorAt(i, color);
+        } else {
+          color.set('#ffffff');
+          inst.setColorAt(i, color);
+        }
       }
       inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
       inst.computeBoundingSphere();
     });
-  }, [subMeshes, transforms]);
+  }, [subMeshes, transforms, foliagePalette, subtleTilt]);
 
   useEffect(() => {
     return () => {
@@ -211,14 +237,15 @@ export function ForestInstanced3D({ preset, reducedMotion }: ForestInstanced3DPr
     ]
   );
 
-  // 3D Swaying Meadow Grass Tufts
+  // 3D Swaying Meadow Grass Tufts (deep natural forest emerald + per-instance moss variation)
   const grassRef = useRef<THREE.InstancedMesh>(null);
   const grassGeom = useMemo(() => create3DGrassTuftGeometry(), []);
   const grassMat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#528f34',
-        roughness: 0.80,
+        color: '#ffffff',
+        roughness: 0.88,
+        envMapIntensity: 0.25,
         side: THREE.DoubleSide,
       }),
     []
@@ -234,14 +261,19 @@ export function ForestInstanced3D({ preset, reducedMotion }: ForestInstanced3DPr
 
   useEffect(() => {
     if (!grassRef.current) return;
+    const grassPalette = ['#264f1a', '#2e5d20', '#386b25', '#42772b', '#2b541c'];
+    const c = new THREE.Color();
     placements.grass.forEach((g, idx) => {
       dummy.position.set(g.x, g.y, g.z);
       dummy.rotation.set(0, g.rotY, 0);
       dummy.scale.setScalar(g.scale);
       dummy.updateMatrix();
       grassRef.current!.setMatrixAt(idx, dummy.matrix);
+      c.set(grassPalette[idx % grassPalette.length]);
+      grassRef.current!.setColorAt(idx, c);
     });
     grassRef.current.instanceMatrix.needsUpdate = true;
+    if (grassRef.current.instanceColor) grassRef.current.instanceColor.needsUpdate = true;
     grassRef.current.computeBoundingSphere();
   }, [placements.grass, dummy]);
 
@@ -265,14 +297,21 @@ export function ForestInstanced3D({ preset, reducedMotion }: ForestInstanced3DPr
     grassRef.current.instanceMatrix.needsUpdate = true;
   });
 
+  const oakTints = useMemo(() => ['#e6f2dd', '#d2e6c5', '#eef0d4', '#c5ddb8', '#dce8cc'], []);
+  const birchTints = useMemo(() => ['#e8f0cf', '#d6e6bc', '#f0e9c2', '#cde0b2'], []);
+  const pineTints = useMemo(() => ['#d5e8d8', '#c2dbc8', '#e0ecd8', '#bad4c0'], []);
+  const bushTints = useMemo(() => ['#e2f0d8', '#cee3c2', '#eaf0d2', '#c3d9b8'], []);
+  const fernTints = useMemo(() => ['#dcedce', '#c6deba', '#e8f0ca', '#bdd6b0'], []);
+  const boulderTints = useMemo(() => ['#f4f7f4', '#e6ece8', '#eef1e8', '#dfe6e1'], []);
+
   return (
     <group name="ForestEnvironment3D">
-      <InstancedGlbGroup subMeshes={oakSubMeshes} transforms={placements.oaks} castShadow={preset.shadowsEnabled} />
-      <InstancedGlbGroup subMeshes={birchSubMeshes} transforms={placements.birches} castShadow={preset.shadowsEnabled} />
-      <InstancedGlbGroup subMeshes={pineSubMeshes} transforms={placements.pines} castShadow={preset.shadowsEnabled} />
-      <InstancedGlbGroup subMeshes={bushSubMeshes} transforms={placements.bushes} castShadow={preset.id !== 'low'} />
-      <InstancedGlbGroup subMeshes={fernSubMeshes} transforms={placements.ferns} castShadow={false} />
-      <InstancedGlbGroup subMeshes={boulderSubMeshes} transforms={placements.boulders} castShadow={preset.shadowsEnabled} />
+      <InstancedGlbGroup subMeshes={oakSubMeshes} transforms={placements.oaks} castShadow={preset.shadowsEnabled} foliagePalette={oakTints} subtleTilt />
+      <InstancedGlbGroup subMeshes={birchSubMeshes} transforms={placements.birches} castShadow={preset.shadowsEnabled} foliagePalette={birchTints} subtleTilt />
+      <InstancedGlbGroup subMeshes={pineSubMeshes} transforms={placements.pines} castShadow={preset.shadowsEnabled} foliagePalette={pineTints} subtleTilt />
+      <InstancedGlbGroup subMeshes={bushSubMeshes} transforms={placements.bushes} castShadow={preset.id !== 'low'} foliagePalette={bushTints} />
+      <InstancedGlbGroup subMeshes={fernSubMeshes} transforms={placements.ferns} castShadow={false} foliagePalette={fernTints} />
+      <InstancedGlbGroup subMeshes={boulderSubMeshes} transforms={placements.boulders} castShadow={preset.shadowsEnabled} foliagePalette={boulderTints} />
       {placements.grass.length > 0 && (
         <instancedMesh
           ref={grassRef}
