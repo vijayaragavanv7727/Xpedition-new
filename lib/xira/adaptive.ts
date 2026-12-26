@@ -8,7 +8,47 @@
  * state into shared educational cache keys.
  */
 
+import { defaultAdaptiveLearningService } from '../adaptive/adaptiveService';
+import type { LearnerPersonalizationOverlay } from '../adaptive/types';
 import type { XiraAdaptiveGuidance, XiraAdaptiveProfile } from './types';
+
+export { defaultAdaptiveLearningService } from '../adaptive/adaptiveService';
+export type { LearnerPersonalizationOverlay } from '../adaptive/types';
+
+/**
+ * Builds privacy-preserving adaptive guidance combining optional explicit profile hints
+ * with the authenticated learner's server-side BKT mastery, prerequisite gaps,
+ * active misconceptions, and due revision schedule — strictly isolated from shared caches.
+ */
+export function computePersonalizedGuidanceForConcept(params: {
+  userId: string;
+  conceptSlug: string;
+  profile?: XiraAdaptiveProfile;
+  requestedDifficulty?: 'beginner' | 'intermediate' | 'advanced';
+  nowIso?: string;
+}): XiraAdaptiveGuidance & { overlay: LearnerPersonalizationOverlay } {
+  const overlay = defaultAdaptiveLearningService.buildPersonalizationOverlay({
+    userId: params.userId,
+    conceptSlug: params.conceptSlug,
+    requestedDifficulty: params.requestedDifficulty ?? params.profile?.preferredDifficulty,
+    nowIso: params.nowIso,
+  });
+
+  const base = computeAdaptiveGuidance(params.profile, overlay.effectiveDifficulty);
+  const combinedDirectives = [overlay.promptDirective, base.promptDirective].filter(Boolean).join(' ');
+
+  return {
+    effectiveDifficulty: overlay.effectiveDifficulty,
+    explanationDepth: overlay.explanationDepth,
+    includeExtraAnalogy: overlay.includeExtraAnalogy || base.includeExtraAnalogy,
+    emphasizePrerequisites: overlay.emphasizePrerequisites || base.emphasizePrerequisites,
+    suggestedReviewConcepts: Array.from(
+      new Set([...overlay.missingPrerequisiteSlugs, ...base.suggestedReviewConcepts])
+    ).slice(0, 4),
+    promptDirective: combinedDirectives,
+    overlay,
+  };
+}
 
 export function computeAdaptiveGuidance(
   profile: XiraAdaptiveProfile | undefined,

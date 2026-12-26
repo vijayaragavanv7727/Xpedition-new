@@ -17,7 +17,12 @@ import { understandConceptQuery, type AcademicDifficulty, type ConceptUnderstand
 import { UniversalLessonPipeline, type GenerateLessonOutput } from '../lessonEngine/generationPipeline';
 import { defaultLessonRepository, type UniversalLessonRepository } from '../lessonEngine/lessonRepository';
 import { scrubPii, UNTRUSTED_INPUT_SECURITY_RULE, wrapUntrustedInput } from '../security/piiScrubber';
-import { computeAdaptiveGuidance } from './adaptive';
+import {
+  computeAdaptiveGuidance,
+  computePersonalizedGuidanceForConcept,
+  defaultAdaptiveLearningService,
+} from './adaptive';
+import type { AdaptiveLearningService } from '../adaptive/adaptiveService';
 import { defaultXiraKnowledgeEngine, type KnowledgeRetrievalResult, type XiraKnowledgeEngine } from './knowledge/ragEngine';
 import { defaultXiraMemoryStore, type XiraMemoryStore } from './memory';
 import {
@@ -48,6 +53,7 @@ export class XiraCoreEngine {
   readonly knowledge: XiraKnowledgeEngine;
   readonly memory: XiraMemoryStore;
   readonly slmAdapter: XiraSlmInferenceAdapter;
+  readonly adaptive: AdaptiveLearningService;
 
   constructor(deps?: {
     orchestrator?: AiOrchestrator;
@@ -56,6 +62,7 @@ export class XiraCoreEngine {
     knowledge?: XiraKnowledgeEngine;
     memory?: XiraMemoryStore;
     slmAdapter?: XiraSlmInferenceAdapter;
+    adaptive?: AdaptiveLearningService;
   }) {
     this.orchestrator = deps?.orchestrator ?? defaultAiOrchestrator;
     this.slmAdapter = deps?.slmAdapter ?? new XiraSlmInferenceAdapter();
@@ -63,6 +70,7 @@ export class XiraCoreEngine {
     this.vision = deps?.vision ?? defaultXiraVisualOrchestrator;
     this.knowledge = deps?.knowledge ?? defaultXiraKnowledgeEngine;
     this.memory = deps?.memory ?? defaultXiraMemoryStore;
+    this.adaptive = deps?.adaptive ?? defaultAdaptiveLearningService;
   }
 
   selectRouteForCapability(
@@ -83,7 +91,7 @@ export class XiraCoreEngine {
       };
     }
 
-    if (capability === 'visual-plan' || capability === 'knowledge' || capability === 'narration' || capability === 'status' || capability === 'models') {
+    if (capability === 'visual-plan' || capability === 'knowledge' || capability === 'narration' || capability === 'adaptive' || capability === 'status' || capability === 'models') {
       return {
         capability,
         complexityTier: 'deterministic',
@@ -136,26 +144,41 @@ export class XiraCoreEngine {
     bypassCache?: boolean;
   }): Promise<XiraResponseEnvelope<GenerateLessonOutput>> {
     const t0 = Date.now();
-    const guidance = computeAdaptiveGuidance(params.adaptiveProfile, params.difficulty);
+    const initialUnderstanding = this.understand(params.query, params.difficulty);
+    const personalized = computePersonalizedGuidanceForConcept({
+      userId: params.userId,
+      conceptSlug: initialUnderstanding.normalizedSlug || params.query,
+      profile: params.adaptiveProfile,
+      requestedDifficulty: params.difficulty,
+    });
     const out = await this.pipeline.run({
       query: params.query,
       userId: params.userId,
-      difficulty: guidance.effectiveDifficulty,
+      difficulty: personalized.effectiveDifficulty,
       language: params.language,
       skipClarification: params.skipClarification,
       allowNetworkGrounding: params.allowNetworkGrounding,
       bypassCache: params.bypassCache,
     });
 
+    // Apply user-scoped personalization overlay on a shallow copy AFTER shared cache lookup
+    // so personalized state NEVER contaminates shared public lesson caches.
+    const personalizedOut: GenerateLessonOutput = out.classroomLesson
+      ? {
+          ...out,
+          classroomLesson: this.adaptive.applyOverlayToLessonCopy(out.classroomLesson, personalized.overlay),
+        }
+      : out;
+
     return {
-      ok: out.status === 'ready' || out.status === 'curated' || out.status === 'needs_clarification',
-      data: out,
-      ...(out.status === 'rejected' || out.status === 'unavailable'
+      ok: personalizedOut.status === 'ready' || personalizedOut.status === 'curated' || personalizedOut.status === 'needs_clarification',
+      data: personalizedOut,
+      ...(personalizedOut.status === 'rejected' || personalizedOut.status === 'unavailable'
         ? {
             error: {
-              code: out.errorCode || 'GENERATION_FAILED',
-              message: out.errorMessage || 'Lesson generation unavailable.',
-              retryable: out.status === 'unavailable',
+              code: personalizedOut.errorCode || 'GENERATION_FAILED',
+              message: personalizedOut.errorMessage || 'Lesson generation unavailable.',
+              retryable: personalizedOut.status === 'unavailable',
             },
           }
         : {}),
@@ -164,9 +187,9 @@ export class XiraCoreEngine {
         version: XIRA_PRODUCT_INFO.version,
         apiVersion: XIRA_PRODUCT_INFO.apiVersion,
         capability: 'lesson',
-        provider: out.lesson?.generationMeta.provider || (out.status === 'curated' ? 'curated' : 'orchestrator'),
-        modelUsed: out.lesson?.generationMeta.modelUsed,
-        cached: Boolean(out.cached),
+        provider: personalizedOut.lesson?.generationMeta.provider || (personalizedOut.status === 'curated' ? 'curated' : 'orchestrator'),
+        modelUsed: personalizedOut.lesson?.generationMeta.modelUsed,
+        cached: Boolean(personalizedOut.cached),
         latencyMs: Date.now() - t0,
       },
     };
@@ -284,7 +307,14 @@ export class XiraCoreEngine {
     const conceptSlug = params.stepContext?.conceptSlug || 'general_inquiry';
     const conceptName = params.stepContext?.conceptName || cleanMessage.slice(0, 60);
     const routing = this.selectRouteForCapability(params.capability, { query: cleanMessage });
-    const guidance = computeAdaptiveGuidance(params.adaptiveProfile);
+    const guidance =
+      params.stepContext?.conceptSlug
+        ? computePersonalizedGuidanceForConcept({
+            userId: params.userId,
+            conceptSlug: params.stepContext.conceptSlug,
+            profile: params.adaptiveProfile,
+          })
+        : computeAdaptiveGuidance(params.adaptiveProfile);
 
     // 1. Check deterministic Reason engine first for math/equations/derivatives
     const mathAttempt = reasonAboutQuery(cleanMessage);

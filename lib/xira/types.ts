@@ -30,6 +30,7 @@ export type XiraCapability =
   | 'assessment'
   | 'narration'
   | 'reason'
+  | 'adaptive'
   | 'status'
   | 'models';
 

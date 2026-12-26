@@ -47,6 +47,7 @@ const VALID_POST_CAPABILITIES = new Set<XiraCapability>([
   'assessment',
   'narration',
   'reason',
+  'adaptive',
 ]);
 
 function jsonWithHeaders(body: unknown, status = 200) {
@@ -287,6 +288,125 @@ export async function POST(
         });
         const status = env.ok ? 200 : env.error?.code === 'REJECTED_QUERY' ? 400 : 503;
         return jsonWithHeaders(env, status);
+      }
+
+      case 'adaptive': {
+        const t0 = Date.now();
+        const action = String(body.action || '').trim().toLowerCase();
+        const wrapAdaptive = (ok: boolean, data: unknown, error?: { code: string; message: string }, status = 200) =>
+          jsonWithHeaders(
+            {
+              ok,
+              ...(ok ? { data } : { error: { code: error?.code || 'ADAPTIVE_ERROR', message: error?.message || 'Adaptive request failed', retryable: false } }),
+              meta: {
+                product: XIRA_PRODUCT_INFO.productName,
+                version: XIRA_PRODUCT_INFO.version,
+                apiVersion: XIRA_PRODUCT_INFO.apiVersion,
+                capability: 'adaptive',
+                provider: 'deterministic',
+                modelUsed: 'xira-adaptive-bkt-v0.1',
+                cached: false,
+                latencyMs: Date.now() - t0,
+                deterministicVerified: true,
+              },
+            },
+            status
+          );
+
+        switch (action) {
+          case 'ingest_evidence': {
+            const res = defaultXiraCore.adaptive.ingestClientEvidence(user.id, body as any);
+            if (!res.ok) {
+              return wrapAdaptive(false, undefined, { code: res.errorCode || 'INVALID_EVIDENCE', message: res.errorMessage || 'Invalid learning evidence' }, 400);
+            }
+            return wrapAdaptive(true, res, undefined, 200);
+          }
+          case 'get_mastery': {
+            const slug = String(body.conceptSlug || '').trim();
+            if (!slug) return wrapAdaptive(false, undefined, { code: 'MISSING_CONCEPT', message: 'conceptSlug is required' }, 400);
+            return wrapAdaptive(true, defaultXiraCore.adaptive.getConceptMastery(user.id, slug), undefined, 200);
+          }
+          case 'list_mastery': {
+            return wrapAdaptive(true, defaultXiraCore.adaptive.listLearnerMastery(user.id), undefined, 200);
+          }
+          case 'check_prerequisites': {
+            const slug = String(body.conceptSlug || '').trim();
+            if (!slug) return wrapAdaptive(false, undefined, { code: 'MISSING_CONCEPT', message: 'conceptSlug is required' }, 400);
+            return wrapAdaptive(true, defaultXiraCore.adaptive.checkPrerequisites(user.id, slug), undefined, 200);
+          }
+          case 'next_question': {
+            const slug = String(body.conceptSlug || '').trim();
+            if (!slug) return wrapAdaptive(false, undefined, { code: 'MISSING_CONCEPT', message: 'conceptSlug is required' }, 400);
+            const q = defaultXiraCore.adaptive.getNextQuestion({
+              userId: user.id,
+              conceptSlug: slug,
+              excludeQuestionIds: Array.isArray(body.excludeQuestionIds) ? body.excludeQuestionIds.slice(0, 50).map(String) : undefined,
+            });
+            if (!q) return wrapAdaptive(false, undefined, { code: 'NO_VERIFIED_QUESTIONS', message: `No verified adaptive assessment items available yet for "${slug}".` }, 404);
+            return wrapAdaptive(true, q, undefined, 200);
+          }
+          case 'request_hint': {
+            const slug = String(body.conceptSlug || '').trim();
+            const qid = String(body.questionId || '').trim();
+            const ik = String(body.idempotencyKey || `hint_${qid}_${Date.now()}`).trim();
+            const out = defaultXiraCore.adaptive.requestHint({ userId: user.id, conceptSlug: slug, questionId: qid, idempotencyKey: ik });
+            if (!out.ok) return wrapAdaptive(false, undefined, { code: 'HINT_UNAVAILABLE', message: out.errorMessage || 'Hint unavailable' }, 404);
+            return wrapAdaptive(true, out, undefined, 200);
+          }
+          case 'submit_answer': {
+            const qid = String(body.questionId || '').trim();
+            const ik = String(body.idempotencyKey || '').trim();
+            if (!qid || !ik) {
+              return wrapAdaptive(false, undefined, { code: 'MISSING_FIELDS', message: 'questionId and idempotencyKey are required' }, 400);
+            }
+            const graded = defaultXiraCore.adaptive.submitAssessmentAnswer({
+              userId: user.id,
+              questionId: qid,
+              submittedAnswer: body.submittedAnswer,
+              idempotencyKey: ik,
+              hintsUsed: typeof body.hintsUsed === 'number' ? body.hintsUsed : 0,
+              responseTimeMs: typeof body.responseTimeMs === 'number' ? body.responseTimeMs : undefined,
+            });
+            if (!graded.ok) {
+              return wrapAdaptive(false, undefined, { code: graded.errorCode || 'GRADING_FAILED', message: graded.errorMessage || 'Grading failed' }, 400);
+            }
+            return wrapAdaptive(true, graded, undefined, 200);
+          }
+          case 'revision_queue': {
+            const cap = typeof body.dailyCap === 'number' ? body.dailyCap : undefined;
+            return wrapAdaptive(true, defaultXiraCore.adaptive.getRevisionQueue(user.id, undefined, cap), undefined, 200);
+          }
+          case 'get_recommendations': {
+            const recs = defaultXiraCore.adaptive.getRecommendations({
+              userId: user.id,
+              targetGoalConceptSlug: typeof body.targetGoalConceptSlug === 'string' ? body.targetGoalConceptSlug : undefined,
+              preferredSubjects: Array.isArray(body.preferredSubjects) ? body.preferredSubjects.slice(0, 8).map(String) : undefined,
+              recentShownConceptSlugs: Array.isArray(body.recentShownConceptSlugs) ? body.recentShownConceptSlugs.slice(0, 12).map(String) : undefined,
+              limit: typeof body.limit === 'number' ? body.limit : 5,
+            });
+            return wrapAdaptive(true, { recommendations: recs }, undefined, 200);
+          }
+          case 'personalization_overlay': {
+            const slug = String(body.conceptSlug || '').trim();
+            if (!slug) return wrapAdaptive(false, undefined, { code: 'MISSING_CONCEPT', message: 'conceptSlug is required' }, 400);
+            const overlay = defaultXiraCore.adaptive.buildPersonalizationOverlay({
+              userId: user.id,
+              conceptSlug: slug,
+              requestedDifficulty: ['beginner', 'intermediate', 'advanced'].includes(body.difficulty) ? body.difficulty : undefined,
+            });
+            return wrapAdaptive(true, overlay, undefined, 200);
+          }
+          default:
+            return wrapAdaptive(
+              false,
+              undefined,
+              {
+                code: 'INVALID_ADAPTIVE_ACTION',
+                message: 'Supported actions: ingest_evidence, get_mastery, list_mastery, check_prerequisites, next_question, request_hint, submit_answer, revision_queue, get_recommendations, personalization_overlay.',
+              },
+              400
+            );
+        }
       }
 
       case 'chat':
