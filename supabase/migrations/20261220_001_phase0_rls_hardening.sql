@@ -178,16 +178,22 @@ CREATE POLICY "Authenticated users can submit bounded feedback" ON public.feedba
 
 -- -----------------------------------------------------------------------------
 -- 6. Add owner-only DELETE policies on classroom_telemetry & generation_jobs
---    (Enables complete learner data erasure via /api/user/delete while keeping
---     generation_jobs UPDATE denied.)
+--    (Guarded with to_regclass so additive rollout succeeds when optional tables are absent.)
 -- -----------------------------------------------------------------------------
-DROP POLICY IF EXISTS "Users can delete own classroom telemetry" ON public.classroom_telemetry;
-CREATE POLICY "Users can delete own classroom telemetry" ON public.classroom_telemetry
-  FOR DELETE USING (auth.uid() = user_id);
+DO $$
+BEGIN
+  IF to_regclass('public.classroom_telemetry') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Users can delete own classroom telemetry" ON public.classroom_telemetry;
+    CREATE POLICY "Users can delete own classroom telemetry" ON public.classroom_telemetry
+      FOR DELETE USING (auth.uid() = user_id);
+  END IF;
 
-DROP POLICY IF EXISTS "Users can delete own generation jobs" ON public.generation_jobs;
-CREATE POLICY "Users can delete own generation jobs" ON public.generation_jobs
-  FOR DELETE USING (auth.uid() = user_id);
+  IF to_regclass('public.generation_jobs') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Users can delete own generation jobs" ON public.generation_jobs;
+    CREATE POLICY "Users can delete own generation jobs" ON public.generation_jobs
+      FOR DELETE USING (auth.uid() = user_id);
+  END IF;
+END $$;
 
 -- -----------------------------------------------------------------------------
 -- 7. Support up to 24-hour (86400s) free-tier daily quota windows in xp_rate_limit_hit
