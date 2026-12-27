@@ -38,9 +38,9 @@ export interface PassportBookProps {
   onShare: () => void;
 }
 
-const INK = '#2A2418';
-const MUTED = '#6B5E48';
-const GREEN = '#1F5A45';
+const INK = '#142033';
+const MUTED = '#52606D';
+const GREEN = '#14543D';
 
 const LEVEL_LABEL: Record<EvidenceLevel, string> = {
   none: 'No evidence yet',
@@ -73,7 +73,7 @@ function barPattern(id: string): number[] {
 // Pieces (paper-document style: rules and figures, not dashboard cards)
 // ---------------------------------------------------------------------------
 
-const RULE = '#CDBE9E';
+const RULE = '#D8D3C6';
 
 const PageTitle: React.FC<{ title: string; note: string }> = ({ title, note }) => (
   <div className="mb-2.5 max-[399px]:mb-2">

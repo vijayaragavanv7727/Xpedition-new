@@ -117,10 +117,10 @@ export default function AppLayout({
     return <>{children}</>;
   }
 
-  // Passport is a light, paper page: it sits in the same shell as Home and Profile.
-  if (isPassportPage) {
+  // Passport and XIRA are light, calm cream pages: they sit in the same shell as Home, Learn and Profile.
+  if (isPassportPage || pathname === '/xira') {
     return (
-      <div className="flex h-[100dvh] overflow-hidden bg-[#F6F3EC] text-slate-900 selection:bg-[#184E38] selection:text-white">
+      <div className="flex h-[100dvh] overflow-hidden bg-[#F8F7F2] text-[#142033] selection:bg-[#14543D] selection:text-white">
         <HomeDesktopSidebar />
         <main className="relative z-0 flex-1 min-w-0 min-h-0 overflow-y-auto">
           <div className="w-full max-w-[1100px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-5 pb-24 md:pb-6">

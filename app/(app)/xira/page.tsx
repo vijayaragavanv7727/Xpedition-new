@@ -252,25 +252,25 @@ export default function XiraPage() {
   ];
 
   return (
-    <div className="space-y-4 max-w-3xl mx-auto pb-10 font-sans select-none flex flex-col min-h-[calc(100dvh-8.5rem-56px)] md:min-h-[calc(100dvh-8.75rem)]">
+    <div className="space-y-4 max-w-3xl mx-auto pb-10 font-sans select-none flex flex-col min-h-[calc(100dvh-8.5rem-56px)] md:min-h-[calc(100dvh-8.75rem)] text-[#142033]">
       {/* =========================================================================
-          1. XIRA HEADER (Clean, Calm, Simple)
+          1. XIRA HEADER (Clean, Calm, Cream & Forest-Green)
           ========================================================================= */}
-      <div className="flex items-center justify-between border-b border-white/[0.06] pb-3 shrink-0">
+      <div className="flex items-center justify-between border-b border-[#E6E2D8] pb-3 shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-cyan-300 shrink-0">
-            <Sparkles className="w-4 h-4 text-cyan-400" />
+          <div className="w-9 h-9 rounded-xl bg-[#E3ECE5] border border-[#C6DBC9] flex items-center justify-center text-[#14543D] shrink-0">
+            <Sparkles className="w-4 h-4 text-[#14543D]" />
           </div>
           <div>
-            <h1 className="font-sans font-bold text-lg text-white leading-tight">XIRA</h1>
-            <p className="font-sans text-xs text-slate-400">Your learning companion</p>
+            <h1 className="font-serif font-black text-xl text-[#142033] leading-tight">XIRA</h1>
+            <p className="font-sans text-xs text-slate-600">Your contextual AI learning companion</p>
           </div>
         </div>
 
         {activeConceptId && (
-          <Link href={`/tutor/${activeConceptId}`} className="shrink-0">
-            <Button variant="outline" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
-              Tutor Lesson
+          <Link href={`/class/${activeConceptId}`} className="shrink-0">
+            <Button variant="outline" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />} className="!bg-white !border-[#D4CFC3] !text-[#14543D] hover:!bg-[#E3ECE5]">
+              Open Classroom
             </Button>
           </Link>
         )}
@@ -279,31 +279,31 @@ export default function XiraPage() {
       {/* =========================================================================
           2. CONTEXT CARD (Reliable Existing Data)
           ========================================================================= */}
-      <Card variant="default" className="p-3.5 sm:p-4 border-white/[0.07] bg-[#141826]/90 shrink-0">
+      <Card variant="default" className="p-3.5 sm:p-4 border-[#E6E2D8] bg-white shadow-2xs shrink-0">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="font-mono text-[10px] font-bold text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
-              <Compass className="w-3 h-3 text-cyan-400" />
+            <div className="font-mono text-[10px] font-bold text-[#14543D] uppercase tracking-wider flex items-center gap-1.5">
+              <Compass className="w-3 h-3 text-[#14543D]" />
               LEARNING {goalTitle.toUpperCase()}
             </div>
             {activeConceptName ? (
               <div>
-                <p className="font-sans text-xs sm:text-sm text-slate-200 truncate">
-                  Current focus: <span className="font-bold text-white">{activeConceptName}</span>
+                <p className="font-sans text-xs sm:text-sm text-slate-700 truncate">
+                  Current focus: <span className="font-bold text-[#142033]">{activeConceptName}</span>
                   {nextAction?.action && (
-                    <span className="text-cyan-300 font-mono text-[11px] ml-1.5">
+                    <span className="text-[#14543D] font-mono text-[11px] ml-1.5">
                       • {formatActionTitle(nextAction, activeConceptName)}
                     </span>
                   )}
                 </p>
                 {nextAction?.reason && (
-                  <p className="font-sans text-[11px] text-slate-400 line-clamp-1 mt-0.5">
+                  <p className="font-sans text-[11px] text-slate-500 line-clamp-1 mt-0.5">
                     {nextAction.reason}
                   </p>
                 )}
               </div>
             ) : (
-              <p className="font-sans text-xs text-slate-400">
+              <p className="font-sans text-xs text-slate-600">
                 Ask XIRA anything about your learning journey.
               </p>
             )}
@@ -314,7 +314,7 @@ export default function XiraPage() {
               <Badge
                 variant="indigo"
                 size="sm"
-                className="cursor-pointer hover:bg-indigo-500/30 transition-colors py-1 px-2.5"
+                className="cursor-pointer !bg-[#E3ECE5] !text-[#14543D] !border-[#C6DBC9] hover:!bg-[#d5e4d8] transition-colors py-1 px-2.5"
               >
                 {getActionCtaLabel(nextAction)} →
               </Badge>
@@ -333,7 +333,7 @@ export default function XiraPage() {
             type="button"
             onClick={() => handleSendMessage(action.prompt)}
             disabled={isLoading}
-            className="px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.07] hover:border-cyan-400/40 hover:bg-white/[0.08] text-slate-300 hover:text-white whitespace-nowrap transition-all text-xs font-sans disabled:opacity-50 disabled:pointer-events-none"
+            className="px-3 py-1.5 rounded-xl bg-white border border-[#E2DDD1] hover:border-[#14543D] hover:bg-[#E3ECE5] text-[#142033] hover:text-[#14543D] whitespace-nowrap transition-all text-xs font-sans font-medium disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
           >
             {action.label}
           </button>
@@ -345,28 +345,25 @@ export default function XiraPage() {
           ========================================================================= */}
       <Card
         variant="default"
-        className="flex-1 p-3.5 sm:p-4 overflow-y-auto space-y-3 min-h-[320px] max-h-[520px] bg-[#0F121C]/90 border-white/[0.07] flex flex-col justify-between"
+        className="flex-1 p-3.5 sm:p-5 overflow-y-auto space-y-3 min-h-[320px] max-h-[520px] bg-white border-[#E6E2D8] shadow-2xs flex flex-col justify-between"
       >
         {messages.length === 0 ? (
-          /* =====================================================================
-             7. EMPTY STATE (When no conversation yet)
-             ===================================================================== */
           <div className="my-auto py-6 flex flex-col items-center text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-cyan-300">
-              <MessageSquare className="w-6 h-6 text-cyan-400" />
+            <div className="w-12 h-12 rounded-2xl bg-[#E3ECE5] border border-[#C6DBC9] flex items-center justify-center text-[#14543D]">
+              <MessageSquare className="w-6 h-6 text-[#14543D]" />
             </div>
             <div className="space-y-1 max-w-sm">
-              <h3 className="font-sans font-bold text-sm text-white">
+              <h3 className="font-serif font-black text-base text-[#142033]">
                 Ask XIRA anything about what you&apos;re learning
               </h3>
-              <p className="font-sans text-xs text-slate-400 leading-relaxed">
+              <p className="font-sans text-xs text-slate-600 leading-relaxed">
                 {activeConceptName
                   ? `Get guidance, analogies, and quick practice for ${activeConceptName}.`
                   : `Your companion for questions, hints, and practice along ${goalTitle}.`}
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full max-w-lg pt-2 text-left">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-lg pt-2 text-left">
               {emptyStatePrompts.map((p) => {
                 const IconComponent = p.icon;
                 return (
@@ -375,14 +372,14 @@ export default function XiraPage() {
                     type="button"
                     onClick={() => handleSendMessage(p.prompt)}
                     disabled={isLoading}
-                    className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06] hover:border-cyan-400/30 hover:bg-white/[0.06] transition-all group flex items-start gap-2.5 text-left"
+                    className="p-3 rounded-2xl bg-[#F8F7F2] border border-[#E6E2D8] hover:border-[#14543D] hover:bg-[#E3ECE5]/70 transition-all group flex items-start gap-2.5 text-left cursor-pointer"
                   >
-                    <IconComponent className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5 group-hover:text-cyan-300" />
+                    <IconComponent className="w-4 h-4 text-[#14543D] shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
-                      <div className="font-sans font-semibold text-xs text-white group-hover:text-cyan-200 truncate">
+                      <div className="font-sans font-bold text-xs text-[#142033] group-hover:text-[#14543D] truncate">
                         {p.title}
                       </div>
-                      <div className="font-sans text-[11px] text-slate-400 truncate">
+                      <div className="font-sans text-[11px] text-slate-600 truncate">
                         {p.desc}
                       </div>
                     </div>
@@ -401,7 +398,7 @@ export default function XiraPage() {
                   className={`flex gap-2.5 ${isXira ? 'justify-start' : 'justify-end'}`}
                 >
                   {isXira && (
-                    <div className="w-7 h-7 rounded-lg bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-cyan-300 shrink-0 mt-0.5">
+                    <div className="w-7 h-7 rounded-lg bg-[#E3ECE5] border border-[#C6DBC9] flex items-center justify-center text-[#14543D] shrink-0 mt-0.5">
                       <Bot className="w-4 h-4" />
                     </div>
                   )}
@@ -409,36 +406,34 @@ export default function XiraPage() {
                   <div
                     className={`p-3 sm:p-3.5 rounded-2xl max-w-[88%] sm:max-w-[78%] space-y-2 text-xs sm:text-sm leading-relaxed ${
                       isXira
-                        ? 'bg-[#1A1F32] border border-white/[0.07] text-slate-200'
-                        : 'bg-indigo-600 text-white rounded-br-xs'
+                        ? 'bg-[#F8F7F2] border border-[#E6E2D8] text-[#142033]'
+                        : 'bg-[#14543D] text-white rounded-br-xs'
                     }`}
                   >
                     <p className="whitespace-pre-wrap">{msg.text}</p>
 
-                    {/* After-Answer Actions & Audio */}
                     {isXira && (
-                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06] text-[11px]">
-                        {/* Lightweight After-Answer Action */}
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#E6E2D8] text-[11px]">
                         <div className="flex items-center gap-1.5">
                           <Link href="/quest">
                             <button
                               type="button"
-                              className="text-cyan-400 hover:text-cyan-300 font-mono text-[10px] hover:underline flex items-center gap-1"
+                              className="text-[#14543D] hover:underline font-mono text-[10px] font-bold flex items-center gap-1 cursor-pointer"
                             >
                               Practice quest →
                             </button>
                           </Link>
                         </div>
 
-                        {/* Read Aloud Button */}
                         <button
                           type="button"
                           onClick={() => handleSpeak(msg.id, msg.text)}
-                          className="text-slate-400 hover:text-cyan-300 p-1 transition-colors"
+                          className="text-slate-500 hover:text-[#14543D] p-1 transition-colors cursor-pointer"
+                          aria-label={speakingId === msg.id ? 'Stop reading' : 'Read aloud'}
                           title={speakingId === msg.id ? 'Stop reading' : 'Read aloud'}
                         >
                           {speakingId === msg.id ? (
-                            <VolumeX className="w-3.5 h-3.5 text-cyan-300" />
+                            <VolumeX className="w-3.5 h-3.5 text-[#14543D]" />
                           ) : (
                             <Volume2 className="w-3.5 h-3.5" />
                           )}
@@ -451,8 +446,8 @@ export default function XiraPage() {
             })}
 
             {isLoading && (
-              <div className="flex gap-2.5 justify-start items-center text-slate-400 font-mono text-xs pt-1">
-                <div className="w-7 h-7 rounded-lg bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-cyan-300 shrink-0">
+              <div className="flex gap-2.5 justify-start items-center text-slate-600 font-mono text-xs pt-1">
+                <div className="w-7 h-7 rounded-lg bg-[#E3ECE5] border border-[#C6DBC9] flex items-center justify-center text-[#14543D] shrink-0">
                   <Sparkles className="w-3.5 h-3.5 animate-spin" />
                 </div>
                 <span>XIRA is formulating explanation...</span>
@@ -482,7 +477,7 @@ export default function XiraPage() {
               ? `Ask about ${activeConceptName}...`
               : `Ask XIRA about ${goalTitle}...`
           }
-          className="flex-1 h-11 sm:h-12 px-3.5 sm:px-4 rounded-xl bg-[#141826] border border-white/[0.1] text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition-all font-sans"
+          className="flex-1 h-11 sm:h-12 px-3.5 sm:px-4 rounded-xl bg-white border border-[#D4CFC3] text-xs sm:text-sm text-[#142033] placeholder-slate-400 focus:outline-none focus:border-[#14543D] transition-all font-sans"
         />
         <Button
           type="submit"
@@ -490,7 +485,7 @@ export default function XiraPage() {
           size="md"
           disabled={!input.trim() || isLoading}
           leftIcon={<Send className="w-4 h-4" />}
-          className="h-11 sm:h-12 px-4"
+          className="h-11 sm:h-12 px-4 !bg-[#14543D] hover:!bg-[#104230] !text-white"
         >
           Send
         </Button>

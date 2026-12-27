@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { Home, BookOpen, Globe, Award, User, Crown } from 'lucide-react';
+import { Home, BookOpen, Globe, Award, User } from 'lucide-react';
 import { XpeditionLogo } from '@/components/XpeditionLogo';
 
 export interface NavItem {
@@ -17,11 +17,10 @@ export interface NavItem {
 
 export const HOME_PRIMARY_NAV_ITEMS: NavItem[] = [
   { label: 'Home', href: '/home', icon: Home, matchPrefixes: ['/home'] },
-  { label: 'Learn / Class', mobileLabel: 'Learn', href: '/learn', icon: BookOpen, matchPrefixes: ['/class', '/learn', '/tutor'] },
+  { label: 'Learn / Class', mobileLabel: 'Learn', href: '/learn', icon: BookOpen, matchPrefixes: ['/class', '/learn', '/tutor', '/xira'] },
   { label: 'World', href: '/world', icon: Globe, matchPrefixes: ['/world'] },
   { label: 'Passports', href: '/passport', icon: Award, matchPrefixes: ['/passport'] },
   { label: 'Profile', href: '/profile', icon: User, matchPrefixes: ['/profile'] },
-  { label: 'Premium', href: '/premium', icon: Crown, matchPrefixes: ['/premium'] },
 ];
 
 export const HomeDesktopSidebar: React.FC = () => {
@@ -29,7 +28,7 @@ export const HomeDesktopSidebar: React.FC = () => {
 
   return (
     <aside
-      className="hidden md:flex flex-col justify-between w-[210px] lg:w-[230px] shrink-0 border-r border-[#EBE7DF] bg-[#FAF8F5] min-h-screen sticky top-0 h-screen select-none z-30"
+      className="hidden md:flex flex-col justify-between w-[210px] lg:w-[230px] shrink-0 border-r border-[#E6E2D8] bg-[#F8F7F2] min-h-screen sticky top-0 h-screen select-none z-30"
       aria-label="Desktop Primary Navigation"
     >
       {/* Top Section: Logo & 5 Navigation Links */}
@@ -59,11 +58,11 @@ export const HomeDesktopSidebar: React.FC = () => {
                 href={item.href}
                 className={`flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl font-sans text-sm font-semibold transition-all duration-150 ${
                   isActive
-                    ? 'bg-[#E3EBE5] text-[#184E38] shadow-sm'
-                    : 'text-slate-700 hover:text-slate-900 hover:bg-[#F0ECE1]'
+                    ? 'bg-[#E3ECE5] text-[#14543D] shadow-sm'
+                    : 'text-[#142033]/80 hover:text-[#142033] hover:bg-[#EFECE3]'
                 }`}
               >
-                <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-[#184E38]' : 'text-slate-600'}`} />
+                <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-[#14543D]' : 'text-slate-600'}`} />
                 <span>{item.label}</span>
               </Link>
             );

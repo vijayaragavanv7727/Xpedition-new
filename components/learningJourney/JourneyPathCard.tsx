@@ -143,11 +143,11 @@ export const JourneyPathCard: React.FC<JourneyPathCardProps> = ({ data, onExplor
 
         {/* Desktop Grid Layout: Map (Left) + Current Lesson (Right) | Mobile Stack */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 sm:gap-3 pt-1.5 sm:pt-2 items-stretch">
-          {/* Interactive trail built from the learner's own pathway (all widths; the
-              former phone picture had fixed "Completed" statuses painted into it). */}
-          <div className="xp-journey-map flex lg:col-span-7 xl:col-span-8 relative h-[230px] sm:h-[255px] md:min-h-[275px] rounded-xl sm:rounded-2xl overflow-hidden bg-gradient-to-b from-[#EBF4EE] via-[#FAF9F5] to-[#F3EDE2] border border-[#EBE7DF] p-3 sm:p-4 flex-col justify-between">
-            {/* Soft illustrated landscape terrain background */}
-            <div className="absolute inset-0 opacity-25 pointer-events-none">
+          {/* Learning Expedition: Dynamic Adventure Checkpoint Cards with Trail Connectors
+              Replaces the cramped absolute SVG map; scales cleanly to ANY subject & lesson count */}
+          <div className="xp-journey-map flex lg:col-span-7 xl:col-span-8 relative rounded-xl sm:rounded-2xl overflow-hidden bg-gradient-to-b from-[#EEF5F0] via-[#F8F7F2] to-[#F3EFE6] border border-[#E3DFD3] p-3 sm:p-4 flex-col">
+            {/* Subtle mountain horizon backdrop */}
+            <div className="absolute inset-0 opacity-15 pointer-events-none">
               <Image
                 src="/images/learning-journey/learning-journey-bg.jpg"
                 alt=""
@@ -156,118 +156,103 @@ export const JourneyPathCard: React.FC<JourneyPathCardProps> = ({ data, onExplor
               />
             </div>
 
-            {/* SVG Trail Curve Vector connecting all 10 roadmap nodes */}
-            <svg
-              className="absolute inset-0 w-full h-full pointer-events-none"
-              viewBox="0 0 500 400"
-              preserveAspectRatio="none"
-              fill="none"
-            >
-              <defs>
-                <linearGradient id="trailRibbon" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#DDEBE2" />
-                  <stop offset="50%" stopColor="#D5E5DB" />
-                  <stop offset="100%" stopColor="#E6E1D5" />
-                </linearGradient>
-              </defs>
-              <polyline
-                points={data.nodes.map((node) => node.coords.x * 5 + ',' + node.coords.y * 4).join(' ')}
-                stroke="url(#trailRibbon)"
-                strokeWidth="18"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <polyline
-                points={data.nodes.map((node) => node.coords.x * 5 + ',' + node.coords.y * 4).join(' ')}
-                stroke="#0F5132"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray="6 7" className="xp-journey-trail"
-              />
-              <g transform="translate(402, 296)">
-                <line x1="0" y1="20" x2="0" y2="0" stroke="#B48332" strokeWidth="2" strokeLinecap="round" />
-                <polygon points="0,0 13,4 0,8" fill="#D4AF37" />
-              </g>
-            </svg>
+            <div className="relative z-10 flex items-center justify-between mb-2.5">
+              <span className="text-[11px] font-sans font-bold uppercase tracking-wider text-[#14543D]">
+                Expedition Checkpoints ({data.nodes.length} stops)
+              </span>
+              <span className="text-[11px] font-sans text-slate-600">
+                Click any unlocked stop to inspect or start
+              </span>
+            </div>
 
-            {/* 10 Roadmap Nodes Positioned on the Trail */}
-            <div className="relative w-full h-full min-h-[205px] sm:min-h-[225px] md:min-h-[245px]">
-              {data.nodes.map((node) => {
+            {/* Internally scrollable checkpoint grid with clear trail progression & zero label overlap */}
+            <div className="relative z-10 grid grid-cols-1 xl:grid-cols-2 gap-2.5 max-h-[310px] sm:max-h-[330px] overflow-y-auto pr-1">
+              {data.nodes.map((node, idx) => {
                 const isCompleted = node.status === 'completed';
                 const isCurrent = node.status === 'current';
                 const isLocked = node.status === 'locked';
                 const isOpen = node.status === 'open';
 
                 return (
-                  <div
+                  <button
                     key={node.id}
-                    role="button"
-                    tabIndex={0}
+                    type="button"
                     aria-label={`Concept ${node.stepNumber}: ${node.title} - ${node.status}`}
                     onClick={() => handleNodeClick(node)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleNodeClick(node);
-                      }
-                    }}
-                    className="absolute transform -translate-x-1/2 -translate-y-1/2 cursor-pointer group transition-transform hover:scale-105 xp-journey-node focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F5132] focus-visible:ring-offset-2 rounded-full"
-                    style={{ left: `${node.coords.x}%`, top: `${node.coords.y}%` }}
+                    className={`group relative flex items-start gap-3 p-3 rounded-2xl border text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14543D] cursor-pointer ${
+                      isCurrent
+                        ? 'bg-[#E3ECE5] border-[#14543D] shadow-sm ring-1 ring-[#14543D]/20'
+                        : isCompleted
+                        ? 'bg-white border-[#B9D8C4] hover:border-[#14543D]/60 shadow-2xs'
+                        : isOpen
+                        ? 'bg-white border-[#DFDBD0] hover:border-[#14543D]/50 hover:bg-[#FAF9F5]'
+                        : 'bg-[#F8F7F2]/85 border-[#E6E2D8] opacity-75 hover:opacity-95'
+                    }`}
                   >
-                    {/* Node Badge Avatar */}
-                    <div className="relative flex flex-col items-center">
-                      {/* Current Node Beacon Flag */}
-                      {isCurrent && (
-                        <div className="absolute -top-11 flex flex-col items-center animate-bounce duration-[2000ms] pointer-events-none z-20">
-                          <div className="px-2.5 py-0.5 rounded-full bg-[#0F5132] text-white text-[10px] font-sans font-bold shadow-md whitespace-nowrap flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-ping" />
-                            <span>Current Lesson</span>
-                          </div>
-                          <div className="w-1.5 h-1.5 bg-[#0F5132] rotate-45 -mt-0.5" />
-                        </div>
-                      )}
-
-                      {/* Node Circle */}
+                    {/* Step Trail Connector Badge */}
+                    <div className="flex flex-col items-center shrink-0 pt-0.5">
                       <div
-                        className={`relative w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center font-sans font-bold text-sm shadow-sm transition-all ${
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center font-sans font-bold text-xs transition-colors ${
                           isCompleted
-                            ? 'bg-[#0F5132] text-white ring-4 ring-[#E8F5EE] group-hover:ring-[#C5E6D2]'
+                            ? 'bg-[#14543D] text-white'
                             : isCurrent
-                            ? 'bg-[#0F5132] text-white ring-4 ring-[#0F5132]/30 ring-offset-2 animate-pulse'
+                            ? 'bg-[#14543D] text-white shadow-sm'
                             : isOpen
-                            ? 'bg-white text-[#0F5132] border-2 border-[#0F5132]/45 group-hover:border-[#0F5132]'
-                            : 'bg-[#FAF8F5] text-slate-400 border border-slate-300 group-hover:border-slate-400'
+                            ? 'bg-[#E3ECE5] text-[#14543D]'
+                            : 'bg-[#ECE9E0] text-slate-500'
                         }`}
                       >
                         {isCompleted ? (
                           <Check className="w-4 h-4 stroke-[3]" />
-                        ) : isCurrent || isOpen ? (
-                          <span>{node.stepNumber}</span>
+                        ) : isLocked ? (
+                          <Lock className="w-3.5 h-3.5" />
                         ) : (
-                          <Lock className="w-3.5 h-3.5 text-slate-400" />
+                          <span>{node.stepNumber}</span>
                         )}
                       </div>
+                      {idx < data.nodes.length - 1 && (
+                        <div
+                          className={`w-0.5 h-3 mt-1 rounded-full ${
+                            isCompleted ? 'bg-[#14543D]/50' : 'bg-[#D5D0C3]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
 
-                      {/* Node Text Label Card */}
-                      <div className="mt-1 text-center pointer-events-none max-w-[95px] md:max-w-[120px]">
+                    {/* Checkpoint Title, Subtitle & Clear State Pill */}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
                         <p
-                          className={`text-xs font-sans font-bold leading-tight ${
+                          className={`text-xs sm:text-[13px] font-sans font-bold leading-snug truncate ${
                             isCurrent
-                              ? 'text-[#0F5132]'
-                              : isCompleted
-                              ? 'text-slate-800'
-                              : 'text-slate-500'
+                              ? 'text-[#14543D]'
+                              : isLocked
+                              ? 'text-slate-500'
+                              : 'text-[#142033]'
                           }`}
                         >
                           {node.title}
                         </p>
-                        <p className="text-[10px] font-sans text-slate-400 mt-0.5 font-medium leading-none">
-                          {node.subtitle}
-                        </p>
+                        <span
+                          className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9.5px] font-bold uppercase tracking-wide ${
+                            isCurrent
+                              ? 'bg-[#14543D] text-white'
+                              : isCompleted
+                              ? 'bg-[#E3ECE5] text-[#14543D]'
+                              : isOpen
+                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                              : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {isCurrent ? 'Current' : isCompleted ? 'Done' : isOpen ? 'Ready' : 'Locked'}
+                        </span>
                       </div>
+                      <p className="text-[11px] font-sans text-slate-600 mt-0.5 line-clamp-1">
+                        {node.subtitle}
+                      </p>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>

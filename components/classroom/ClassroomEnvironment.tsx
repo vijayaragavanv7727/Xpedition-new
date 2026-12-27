@@ -88,36 +88,43 @@ export interface ClassroomEnvironmentProps {
   accent?: string;
 }
 
-export const ClassroomEnvironment: React.FC<ClassroomEnvironmentProps> = React.memo(({ accent = '#38BDF8' }) => (
+export const ClassroomEnvironment: React.FC<ClassroomEnvironmentProps> = React.memo(({ accent = '#14543D' }) => (
   <div data-testid="classroom-environment" aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden z-0 select-none">
-    {/* Back wall */}
-    <div className="absolute inset-0 bg-[linear-gradient(180deg,#081027_0%,#060B1F_52%,#03060F_100%)]" />
+    {/* Sunlit Cream & Sage Study Room Back Wall */}
+    <div className="absolute inset-0 bg-[linear-gradient(180deg,#F8F7F2_0%,#F1F4EE_58%,#E5ECE5_100%)]" />
 
-    {/* Reused room render: ambient colour and depth only (low resolution source). */}
+    {/* Subtle architectural wood-trim panel lines */}
     <div
-      className="absolute inset-0 bg-cover bg-center opacity-[0.16]"
-      style={{ backgroundImage: 'url(/images/classroom/classroom-interior-clean.png)' }}
-    />
-
-    {/* Wall panels */}
-    <div
-      className="absolute inset-x-0 top-0 h-[78%] opacity-[0.35]"
+      className="absolute inset-x-0 top-0 h-[78%] opacity-[0.45]"
       style={{
-        backgroundImage: 'linear-gradient(90deg, rgba(148,163,184,0.10) 1px, transparent 1px)',
+        backgroundImage: 'linear-gradient(90deg, rgba(20,84,61,0.06) 1px, transparent 1px)',
         backgroundSize: '180px 100%',
       }}
     />
 
-    {/* Ceiling light strips */}
-    <div className="absolute inset-x-0 top-0 h-[9%] bg-gradient-to-b from-black/60 to-transparent" />
-    <div className="absolute top-[7%] left-[6%] right-[6%] h-[2px] rounded-full bg-amber-300/40 shadow-[0_0_14px_rgba(251,191,36,0.45)]" />
-    <div className="absolute top-[7%] right-[4%] w-[2px] h-[58%] rounded-full bg-amber-300/25 shadow-[0_0_12px_rgba(251,191,36,0.35)] hidden lg:block" />
+    {/* Subtle stage-aware ceiling accent strip */}
+    <div
+      className="absolute top-[5%] left-[6%] right-[6%] h-[2px] rounded-full opacity-40"
+      style={{ backgroundColor: accent }}
+    />
 
-    {/* City window behind Buddy (desktop/tablet) */}
-    <div className="hidden md:block absolute left-0 top-[10%] w-[24%] max-w-[380px] h-[60%] rounded-r-[22px] overflow-hidden border-y border-r border-slate-500/30 shadow-[inset_0_0_40px_rgba(0,0,0,0.8)]">
-      <CityWindow />
-      <div className="absolute inset-y-0 left-1/3 w-[3px] bg-[#0B1226]/90" />
-      <div className="absolute inset-y-0 left-2/3 w-[3px] bg-[#0B1226]/90" />
+    {/* Sunlit Mountain Window behind Buddy (desktop/tablet) */}
+    <div className="hidden md:block absolute left-0 top-[10%] w-[24%] max-w-[380px] h-[60%] rounded-r-[22px] overflow-hidden border-y border-r border-[#D6DFD6] bg-gradient-to-b from-[#DCEEE7] via-[#EEF5EE] to-[#E5EDE2] shadow-inner">
+      <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 w-full h-full">
+        <defs>
+          <linearGradient id="xp-day-sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#D7ECE6" />
+            <stop offset="60%" stopColor="#F2F6EE" />
+            <stop offset="100%" stopColor="#E6EFE4" />
+          </linearGradient>
+        </defs>
+        <rect width="400" height="300" fill="url(#xp-day-sky)" />
+        <circle cx="310" cy="64" r="32" fill="#FDE68A" opacity="0.65" />
+        <path d="M0 245 L95 145 L185 215 L290 120 L400 220 L400 300 L0 300 Z" fill="#B8D4C2" opacity="0.7" />
+        <path d="M0 268 L130 182 L245 245 L350 175 L400 230 L400 300 L0 300 Z" fill="#14543D" opacity="0.22" />
+      </svg>
+      <div className="absolute inset-y-0 left-1/3 w-[3px] bg-white/80" />
+      <div className="absolute inset-y-0 left-2/3 w-[3px] bg-white/80" />
       <div className="absolute inset-x-0 top-[62%] h-[3px] bg-[#0B1226]/90" />
       <div className="absolute inset-y-0 right-0 w-[3px] bg-amber-300/40 shadow-[0_0_14px_rgba(251,191,36,0.5)]" />
       <div className="absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-[#060B1F]/50" />
