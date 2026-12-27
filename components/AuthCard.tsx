@@ -515,7 +515,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
   };
 
   return (
-    <div className="w-full max-w-[390px] sm:max-w-[420px] bg-white rounded-[20px] sm:rounded-[22px] p-4 sm:p-9 shadow-[0_20px_50px_rgba(0,0,0,0.10),0_2px_8px_rgba(0,0,0,0.04)] border border-slate-200/80 transition-all select-none relative z-20 box-border">
+    <div className="w-full max-w-[390px] sm:max-w-[420px] xp-glass-elevated rounded-[20px] sm:rounded-[22px] p-4 sm:p-9 transition-all select-none relative z-20 box-border">
       {/* Title & Subtitle */}
       <div className="mb-2.5 sm:mb-6 text-left">
         <h2 className="text-[20px] sm:text-[26px] font-bold text-slate-900 tracking-tight leading-tight">

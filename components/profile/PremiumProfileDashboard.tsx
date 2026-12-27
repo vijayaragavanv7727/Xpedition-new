@@ -65,6 +65,11 @@ import { SkillDnaRadar } from '@/components/passport/SkillDnaRadar';
 import { PassportShareStudioModal } from '@/components/passport/PassportShareStudioModal';
 import { renderShareCardDataUrl, type ShareCardPayload } from '@/lib/passport/shareCardCanvas';
 import { clearRecentSearches } from '@/lib/search/recentSearches';
+import {
+  readGlassQualityPreference,
+  saveGlassQualityPreference,
+  type GlassQualityPreference,
+} from '@/lib/ui/glassQuality';
 
 type ProfileTab = 'overview' | 'learning' | 'achievements' | 'projects' | 'goals' | 'settings';
 
@@ -87,6 +92,7 @@ export const PremiumProfileDashboard: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [newGoalTitle, setNewGoalTitle] = useState('');
+  const [glassPref, setGlassPref] = useState<GlassQualityPreference>('auto');
   const [shareOpen, setShareOpen] = useState(false);
   const [togglingPublic, setTogglingPublic] = useState(false);
   const [showDanger, setShowDanger] = useState(false);
@@ -98,6 +104,7 @@ export const PremiumProfileDashboard: React.FC = () => {
   useEffect(() => {
     const s = getStoreData();
     setStore(s);
+    setGlassPref(readGlassQualityPreference());
     setLanguage(s.learnerProfile?.language || 'english');
     setDailyMinutes(s.learnerProfile?.dailyMinutes || 60);
     setStartingLevel(s.learnerProfile?.startingLevel || 'Complete beginner');
@@ -1137,6 +1144,24 @@ export const PremiumProfileDashboard: React.FC = () => {
                         <option value="Complete beginner">Beginner — Intuitive Foundations</option>
                         <option value="Intermediate">Intermediate — Balanced Depth</option>
                         <option value="Advanced">Advanced — Rigorous Technical</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-bold text-slate-700">Glass Surface Quality</span>
+                      <select
+                        data-testid="profile-glass-quality-select"
+                        value={glassPref}
+                        onChange={(e) => {
+                          const next = e.target.value as GlassQualityPreference;
+                          setGlassPref(next);
+                          saveGlassQualityPreference(next);
+                        }}
+                        className="w-full h-10 px-3 rounded-xl bg-[#FAF8F2] border border-[#DDD7C8]"
+                      >
+                        <option value="auto">Auto (Device-Adaptive)</option>
+                        <option value="full">Full Mirror-Glass</option>
+                        <option value="reduced">Reduced Blur (Balanced)</option>
+                        <option value="solid">Solid Surfaces (Max Accessibility)</option>
                       </select>
                     </label>
                     <label className="space-y-1">

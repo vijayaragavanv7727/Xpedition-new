@@ -392,3 +392,219 @@ body {
   .xp-journey-companion .w-20.sm\:w-28.md\:w-36 { width: 72px !important; height: 78px !important; }
   .xp-journey-companion .w-36.xs\:w-40.sm\:w-48 { width: 126px !important; height: 34px !important; }
 }
+
+
+/* ===========================================================================
+   XPEDITION PHASE 4B.4 — GLOBAL PREMIUM MIRROR-GLASS DESIGN SYSTEM
+   Nature-inspired frosted glass + subtle specular edge reflection + adaptive
+   degradation (full / reduced / solid) while preserving #F8F7F2 cream,
+   #14543D forest green, #E3ECE5 sage, and WCAG 2.2 AA readability.
+   =========================================================================== */
+
+:root {
+  --xp-cream-canvas: #F8F7F2;
+  --xp-forest: #14543D;
+  --xp-forest-dark: #0F4330;
+  --xp-sage-tint: #E3ECE5;
+  --xp-ink-dark: #142033;
+
+  --xp-glass-clear-bg: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(248, 247, 242, 0.42) 100%
+  );
+  --xp-glass-frosted-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(255, 254, 250, 0.72) 58%,
+    rgba(227, 236, 229, 0.56) 100%
+  );
+  --xp-glass-dense-bg: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(252, 251, 247, 0.90) 100%
+  );
+  --xp-glass-elevated-bg: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.93) 0%,
+    rgba(248, 247, 242, 0.86) 100%
+  );
+  --xp-glass-nav-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(248, 247, 242, 0.76) 100%
+  );
+  --xp-glass-solid-bg: #FFFFFF;
+
+  --xp-glass-border-light: rgba(255, 255, 255, 0.74);
+  --xp-glass-border-sage: rgba(20, 84, 61, 0.13);
+  --xp-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -1px 0 rgba(20, 84, 61, 0.05);
+  --xp-glass-shadow-card: 0 8px 26px -10px rgba(20, 52, 38, 0.12),
+    0 2px 6px -1px rgba(20, 52, 38, 0.05);
+  --xp-glass-shadow-elevated: 0 20px 48px -14px rgba(20, 52, 38, 0.22),
+    0 6px 16px -4px rgba(20, 52, 38, 0.08);
+}
+
+/* 1. Clear glass — decorative & low-content areas */
+.xp-glass-clear {
+  background: var(--xp-glass-clear-bg);
+  backdrop-filter: blur(8px) saturate(1.16);
+  -webkit-backdrop-filter: blur(8px) saturate(1.16);
+  border: 1px solid var(--xp-glass-border-light);
+  box-shadow: var(--xp-glass-specular), 0 4px 16px -6px rgba(20, 52, 38, 0.08);
+}
+
+/* 2. Frosted glass — standard cards & panels */
+.xp-glass-frosted {
+  background: var(--xp-glass-frosted-bg);
+  backdrop-filter: blur(12px) saturate(1.18);
+  -webkit-backdrop-filter: blur(12px) saturate(1.18);
+  border: 1px solid var(--xp-glass-border-sage);
+  box-shadow: var(--xp-glass-specular), var(--xp-glass-shadow-card);
+}
+
+/* 3. Dense glass — text-heavy & educational content (WCAG AA readability) */
+.xp-glass-dense {
+  background: var(--xp-glass-dense-bg);
+  backdrop-filter: blur(10px) saturate(1.1);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  border: 1px solid var(--xp-glass-border-sage);
+  box-shadow: var(--xp-glass-specular), var(--xp-glass-shadow-card);
+}
+
+/* 4. Elevated glass — modals, dropdowns, floating menus, autocomplete */
+.xp-glass-elevated {
+  background: var(--xp-glass-elevated-bg);
+  backdrop-filter: blur(16px) saturate(1.22);
+  -webkit-backdrop-filter: blur(16px) saturate(1.22);
+  border: 1px solid rgba(20, 84, 61, 0.16);
+  box-shadow: var(--xp-glass-specular), var(--xp-glass-shadow-elevated);
+}
+
+/* 5. Solid fallback — low-performance devices, reduced transparency, accessibility */
+.xp-glass-solid {
+  background: var(--xp-glass-solid-bg);
+  border: 1px solid #DFDAD0;
+  box-shadow: 0 2px 8px -2px rgba(20, 52, 38, 0.08);
+}
+
+/* Navigation / Toolbar glass */
+.xp-glass-nav {
+  background: var(--xp-glass-nav-bg);
+  backdrop-filter: blur(12px) saturate(1.16);
+  -webkit-backdrop-filter: blur(12px) saturate(1.16);
+  border-color: rgba(20, 84, 61, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 4px 20px -8px rgba(20, 52, 38, 0.08);
+}
+
+/* Glass Input Field */
+.xp-glass-input {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(10px) saturate(1.12);
+  -webkit-backdrop-filter: blur(10px) saturate(1.12);
+  border: 1px solid rgba(20, 84, 61, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 10px -4px rgba(20, 52, 38, 0.07);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+.xp-glass-input:focus-within,
+.xp-glass-input:focus {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(20, 84, 61, 0.45);
+  box-shadow: 0 0 0 3px rgba(20, 84, 61, 0.12), 0 4px 16px -4px rgba(20, 52, 38, 0.10);
+}
+
+/* Glass Button */
+.xp-glass-btn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(248, 247, 242, 0.78) 100%);
+  border: 1px solid rgba(20, 84, 61, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 8px -3px rgba(20, 52, 38, 0.08);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+@media (hover: hover) {
+  .xp-glass-btn:hover:not(:disabled) {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(227, 236, 229, 0.82) 100%);
+    border-color: rgba(20, 84, 61, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 6px 16px -6px rgba(20, 52, 38, 0.14);
+    transform: translateY(-1px);
+  }
+}
+.xp-glass-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+/* Lightweight World HUD — ZERO GPU-heavy backdrop-filter over 3D WebGL canvas */
+.xp-glass-world-hud {
+  background: linear-gradient(160deg, rgba(248, 247, 242, 0.92) 0%, rgba(235, 241, 236, 0.88) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 24px -8px rgba(10, 28, 20, 0.28);
+}
+
+/* Restrained Interactive Card Micro-Interaction (desktop hover only, no continuous animations) */
+.xp-glass-interactive {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease;
+}
+@media (hover: hover) {
+  .xp-glass-interactive:hover {
+    transform: translateY(-1.5px);
+    border-color: rgba(20, 84, 61, 0.24);
+    box-shadow: var(--xp-glass-specular), 0 14px 32px -12px rgba(20, 52, 38, 0.16);
+  }
+}
+
+/* Performance-Adaptive Glass Degradation: REDUCED */
+html[data-glass-quality='reduced'] .xp-glass-clear,
+html[data-glass-quality='reduced'] .xp-glass-frosted,
+html[data-glass-quality='reduced'] .xp-glass-dense,
+html[data-glass-quality='reduced'] .xp-glass-elevated,
+html[data-glass-quality='reduced'] .xp-glass-nav,
+html[data-glass-quality='reduced'] .xp-glass-input {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  box-shadow: 0 2px 8px -2px rgba(20, 52, 38, 0.08);
+}
+
+/* Performance-Adaptive Glass Degradation: SOLID */
+html[data-glass-quality='solid'] .xp-glass-clear,
+html[data-glass-quality='solid'] .xp-glass-frosted,
+html[data-glass-quality='solid'] .xp-glass-dense,
+html[data-glass-quality='solid'] .xp-glass-elevated,
+html[data-glass-quality='solid'] .xp-glass-nav,
+html[data-glass-quality='solid'] .xp-glass-input {
+  background: #FFFFFF;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: #DDD7C8;
+  box-shadow: 0 2px 6px -2px rgba(20, 52, 38, 0.08);
+}
+
+/* Unsupported backdrop-filter fallback */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .xp-glass-clear,
+  .xp-glass-frosted,
+  .xp-glass-dense,
+  .xp-glass-elevated,
+  .xp-glass-nav,
+  .xp-glass-input {
+    background: #FFFFFF;
+    border-color: #DDD7C8;
+  }
+}
+
+/* Accessibility: prefers-reduced-transparency */
+@media (prefers-reduced-transparency: reduce) {
+  .xp-glass-clear,
+  .xp-glass-frosted,
+  .xp-glass-dense,
+  .xp-glass-elevated,
+  .xp-glass-nav,
+  .xp-glass-input,
+  .xp-glass-world-hud {
+    background: #FFFFFF !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-color: #CFC8B8 !important;
+  }
+}

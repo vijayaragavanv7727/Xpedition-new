@@ -268,7 +268,7 @@ export const TopicSearchAutocomplete: React.FC<TopicSearchAutocompleteProps> = (
           onKeyDown={handleKeyDown}
           placeholder="Search for topics, concepts, or lessons..."
           data-testid="topic-search-input"
-          className="w-full h-11 pl-10 pr-20 rounded-full bg-white/98 border-2 border-[#D6D0C0] focus:border-[#14543D] text-sm text-[#142033] placeholder:text-slate-500 shadow-[0_4px_14px_rgba(20,32,51,0.08)] focus:outline-none"
+          className="w-full h-11 pl-10 pr-20 rounded-full xp-glass-input text-sm text-[#142033] placeholder:text-slate-500 focus:outline-none"
         />
         {value ? (
           <button
@@ -296,7 +296,7 @@ export const TopicSearchAutocomplete: React.FC<TopicSearchAutocompleteProps> = (
           id="topic-autocomplete-listbox"
           role="listbox"
           data-testid="topic-autocomplete-dropdown"
-          className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl bg-[#FDFCF8] border border-[#DCD6C7] shadow-[0_18px_44px_rgba(20,32,51,0.18)] overflow-hidden"
+          className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl xp-glass-elevated overflow-hidden"
         >
           {/* Recent Searches (Empty Focus State) */}
           {showingRecent && (

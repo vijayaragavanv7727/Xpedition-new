@@ -29,7 +29,7 @@ export const HomeDesktopSidebar: React.FC = () => {
 
   return (
     <aside
-      className="hidden md:flex flex-col justify-between w-[200px] xl:w-[218px] shrink-0 border-r border-[#E4DFD3] bg-[#F8F7F2] h-[100dvh] sticky top-0 select-none z-30 overflow-hidden"
+      className="hidden md:flex flex-col justify-between w-[200px] xl:w-[218px] shrink-0 border-r xp-glass-nav h-[100dvh] sticky top-0 select-none z-30 overflow-hidden"
       aria-label="Desktop Primary Navigation"
     >
       {/* Top Section: Brand Logo, 5 Primary Links, Divider & XIRA Shortcut */}
@@ -108,7 +108,7 @@ export const HomeMobileBottomNav: React.FC = () => {
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-40 block md:hidden border-t border-[#E4DFD3] bg-[#F8F7F2]/98 backdrop-blur-xl shadow-[0_-4px_16px_rgba(0,0,0,0.04)]"
+      className="fixed bottom-0 left-0 right-0 z-40 block md:hidden border-t xp-glass-nav"
       style={{
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}

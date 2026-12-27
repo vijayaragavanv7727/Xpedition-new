@@ -152,7 +152,7 @@ export const PassportShareStudioModal: React.FC<PassportShareStudioModalProps> =
       onClick={onClose}
     >
       <div
-        className="bg-[#FDFCF8] rounded-3xl border border-[#DDD7C8] shadow-2xl w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden"
+        className="xp-glass-elevated rounded-3xl w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

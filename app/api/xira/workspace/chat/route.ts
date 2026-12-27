@@ -43,7 +43,8 @@ interface IncomingHistoryItem {
 
 async function callGroqChat(
   systemPrompt: string,
-  messages: Array<{ role: 'user' | 'assistant'; content: string }>
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  deadlineMs: number
 ): Promise<{ text: string; model: string } | null> {
   const apiKey = process.env.GROQ_API_KEY?.trim();
   if (!apiKey || process.env.GROQ_ENABLED === 'false') return null;
@@ -58,8 +59,11 @@ async function callGroqChat(
   );
 
   for (const model of candidates) {
+    const remaining = deadlineMs - Date.now();
+    if (remaining < 2500) break;
+    const timeoutMs = Math.min(9000, remaining - 500);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 14000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const bodyPayload: Record<string, unknown> = {
         model,
@@ -84,6 +88,7 @@ async function callGroqChat(
         signal: controller.signal,
       });
 
+      if (res.status === 401 || res.status === 403) break;
       if (!res.ok) continue;
       const data = await res.json();
       const msgObj = data?.choices?.[0]?.message;
@@ -92,7 +97,7 @@ async function callGroqChat(
         return { text, model };
       }
     } catch {
-      // Try next candidate model
+      // Try next candidate model within deadline budget
     } finally {
       clearTimeout(timer);
     }
@@ -102,7 +107,8 @@ async function callGroqChat(
 
 async function callGeminiChat(
   systemPrompt: string,
-  messages: Array<{ role: 'user' | 'assistant'; content: string }>
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  deadlineMs: number
 ): Promise<{ text: string; model: string } | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || process.env.GEMINI_ENABLED === 'false') return null;
@@ -122,12 +128,15 @@ async function callGeminiChat(
   }));
 
   for (const model of candidates) {
+    const remaining = deadlineMs - Date.now();
+    if (remaining < 2500) break;
+    const timeoutMs = Math.min(9000, remaining - 500);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 14000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -143,6 +152,7 @@ async function callGeminiChat(
         signal: controller.signal,
       });
 
+      if (res.status === 401 || res.status === 403) break;
       if (!res.ok) continue;
       const data = await res.json();
       const parts = data?.candidates?.[0]?.content?.parts;
@@ -153,7 +163,7 @@ async function callGeminiChat(
         return { text, model };
       }
     } catch {
-      // Try next candidate model
+      // Try next candidate model within deadline budget
     } finally {
       clearTimeout(timer);
     }
@@ -344,17 +354,19 @@ export async function POST(request: Request) {
     ];
 
     // Primary: Groq Free Tier -> Fallback: Gemini Free Tier -> Deterministic fallback
+    // Hard 28s total provider budget so serverless requests NEVER hit Vercel's connection cutoff
+    const providerDeadlineMs = Date.now() + 28000;
     let reply = '';
     let provider = 'deterministic';
     let model = 'xira-deterministic-v1';
 
-    const groqResult = await callGroqChat(systemPrompt, turnMessages);
+    const groqResult = await callGroqChat(systemPrompt, turnMessages, providerDeadlineMs);
     if (groqResult) {
       reply = groqResult.text;
       provider = 'groq';
       model = groqResult.model;
     } else {
-      const geminiResult = await callGeminiChat(systemPrompt, turnMessages);
+      const geminiResult = await callGeminiChat(systemPrompt, turnMessages, providerDeadlineMs);
       if (geminiResult) {
         reply = geminiResult.text;
         provider = 'gemini';

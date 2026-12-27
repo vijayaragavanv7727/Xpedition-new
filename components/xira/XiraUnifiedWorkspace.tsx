@@ -279,27 +279,61 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
     const controller = new AbortController();
     abortRef.current = controller;
 
-    try {
-      const historyPayload = (conv.messages || []).slice(-8).map((m) => ({
-        role: m.role,
-        content: m.content,
-      }));
-
-      const res = await fetch('/api/xira/workspace/chat', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          message: text,
-          mode: effectiveMode,
-          language: state.settings.language,
-          responseStyle: state.settings.responseStyle,
-          currentTopic,
-          history: historyPayload,
-          documents: state.settings.allowExternalDocumentAnalysis ? activeDocs : [],
-        }),
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      appendMessage(conv.id, {
+        id: `a_${Date.now().toString(36)}`,
+        role: 'assistant',
+        content: 'You appear to be offline. Reconnect to the internet and retry your question.',
+        createdAt: Date.now(),
+        error: true,
       });
+      setIsSending(false);
+      abortRef.current = null;
+      return;
+    }
+
+    const executeRequest = async (): Promise<Response> => {
+      const timeoutController = new AbortController();
+      const onParentAbort = () => timeoutController.abort();
+      controller.signal.addEventListener('abort', onParentAbort, { once: true });
+      const timer = setTimeout(() => timeoutController.abort(), 36000);
+      try {
+        const historyPayload = (conv!.messages || []).slice(-8).map((m) => ({
+          role: m.role,
+          content: m.content,
+        }));
+        return await fetch('/api/xira/workspace/chat', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          signal: timeoutController.signal,
+          body: JSON.stringify({
+            message: text,
+            mode: effectiveMode,
+            language: state.settings.language,
+            responseStyle: state.settings.responseStyle,
+            currentTopic,
+            history: historyPayload,
+            documents: state.settings.allowExternalDocumentAnalysis ? activeDocs : [],
+          }),
+        });
+      } finally {
+        clearTimeout(timer);
+        controller.signal.removeEventListener('abort', onParentAbort);
+      }
+    };
+
+    try {
+      let res: Response;
+      try {
+        res = await executeRequest();
+      } catch (firstErr: any) {
+        if (controller.signal.aborted) throw firstErr;
+        // Single bounded automatic retry for transient network drops / cold serverless starts
+        await new Promise((r) => setTimeout(r, 600));
+        if (controller.signal.aborted) throw firstErr;
+        res = await executeRequest();
+      }
 
       const rawText = await res.text();
       let data: Record<string, any> = {};

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Inter, Orbitron, JetBrains_Mono, Caveat, Kalam } from 'next/font/google';
 import './globals.css';
 import { AuthIdentitySync } from '@/components/auth/AuthIdentitySync';
+import { GlassQualityInitializer } from '@/components/ui/GlassQualityInitializer';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 const orbitron = Orbitron({ subsets: ['latin'], variable: '--font-orbitron', display: 'swap' });
@@ -27,6 +28,7 @@ export default function RootLayout({
     <html lang="en" className={`${inter.variable} ${orbitron.variable} ${jetbrainsMono.variable} ${caveat.variable} ${kalam.variable}`}>
       <body className="bg-ink text-text selection:bg-violet selection:text-white antialiased min-h-screen">
         <AuthIdentitySync />
+        <GlassQualityInitializer />
         {children}
       </body>
     </html>

@@ -91,7 +91,7 @@ export function WorldHudDrawer({
     <aside
       data-hud="world-drawer"
       aria-label="Kingdom Panel"
-      className="absolute top-16 bottom-16 sm:bottom-14 right-2.5 left-2.5 sm:left-auto sm:w-[360px] z-30 rounded-2xl bg-slate-950/92 backdrop-blur-md border border-white/20 text-slate-100 shadow-2xl flex flex-col overflow-hidden"
+      className="absolute top-16 bottom-16 sm:bottom-14 right-2.5 left-2.5 sm:left-auto sm:w-[360px] z-30 rounded-2xl bg-slate-950/94 border border-white/20 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_18px_40px_rgba(0,0,0,0.45)] flex flex-col overflow-hidden"
     >
       <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
         <div className="flex items-center gap-2">

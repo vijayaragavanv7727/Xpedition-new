@@ -523,7 +523,7 @@ export const Passport2Dashboard: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('achievements')}
-                    className="rounded-2xl bg-white border border-[#E2DDD0] p-3.5 text-left hover:border-[#14543D]/40 transition shadow-xs cursor-pointer"
+                    className="rounded-2xl xp-glass-frosted xp-glass-interactive p-3.5 text-left cursor-pointer"
                   >
                     <div className="flex items-center gap-1.5 text-xs font-bold text-[#142033]">
                       <Award className="w-4 h-4 text-amber-500" />
@@ -538,7 +538,7 @@ export const Passport2Dashboard: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('projects')}
-                    className="rounded-2xl bg-white border border-[#E2DDD0] p-3.5 text-left hover:border-[#14543D]/40 transition shadow-xs cursor-pointer"
+                    className="rounded-2xl xp-glass-frosted xp-glass-interactive p-3.5 text-left cursor-pointer"
                   >
                     <div className="flex items-center gap-1.5 text-xs font-bold text-[#142033]">
                       <Code2 className="w-4 h-4 text-[#14543D]" />
@@ -553,7 +553,7 @@ export const Passport2Dashboard: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('credentials')}
-                    className="rounded-2xl bg-white border border-[#E2DDD0] p-3.5 text-left hover:border-[#14543D]/40 transition shadow-xs cursor-pointer"
+                    className="rounded-2xl xp-glass-frosted xp-glass-interactive p-3.5 text-left cursor-pointer"
                   >
                     <div className="flex items-center gap-1.5 text-xs font-bold text-[#142033]">
                       <FileBadge className="w-4 h-4 text-amber-600" />
@@ -568,7 +568,7 @@ export const Passport2Dashboard: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('journey')}
-                    className="rounded-2xl bg-white border border-[#E2DDD0] p-3.5 text-left hover:border-[#14543D]/40 transition shadow-xs cursor-pointer"
+                    className="rounded-2xl xp-glass-frosted xp-glass-interactive p-3.5 text-left cursor-pointer"
                   >
                     <div className="flex items-center gap-1.5 text-xs font-bold text-[#142033]">
                       <Compass className="w-4 h-4 text-[#14543D]" />
@@ -584,7 +584,7 @@ export const Passport2Dashboard: React.FC = () => {
 
               {/* Right 4 cols: Your Progress Donut + Skill DNA Radar */}
               <div className="xl:col-span-4 space-y-3.5">
-                <section className="rounded-2xl bg-white border border-[#E2DDD0] p-4 shadow-xs space-y-3">
+                <section className="rounded-2xl xp-glass-frosted p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-extrabold text-[#142033] flex items-center gap-1.5">
                       <BarChart3 className="w-4 h-4 text-[#14543D]" />

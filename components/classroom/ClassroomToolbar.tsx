@@ -99,7 +99,7 @@ export const ClassroomToolbar: React.FC<ClassroomToolbarProps> = React.memo(
       <nav
         data-testid="classroom-bottom-toolbar"
         aria-label="Classroom tools and lesson navigation"
-        className={`w-full max-w-[920px] rounded-2xl bg-[#F8F3E8]/98 border border-[#D8C6AB] px-2.5 sm:px-5 py-1.5 sm:py-2 shadow-[0_12px_30px_rgba(45,28,14,0.22)] grid grid-cols-[1fr_auto_1fr] items-center gap-2 ${className}`}
+        className={`w-full max-w-[920px] rounded-2xl xp-glass-elevated px-2.5 sm:px-5 py-1.5 sm:py-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 ${className}`}
       >
         {/* LEFT COLUMN: Previous */}
         <div className="flex items-center justify-start">
@@ -109,7 +109,7 @@ export const ClassroomToolbar: React.FC<ClassroomToolbarProps> = React.memo(
               onClick={onPreviousStep}
               disabled={!canGoPrevious}
               aria-label="Previous step"
-              className="inline-flex items-center gap-1 px-2.5 sm:px-4 py-2 rounded-xl bg-white hover:bg-[#F2ECE0] disabled:opacity-45 border border-[#DDD2BE] text-xs font-bold text-[#142033] shadow-xs transition-colors cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1 px-2.5 sm:px-4 py-2 rounded-xl xp-glass-btn disabled:opacity-45 text-xs font-bold text-[#142033] cursor-pointer disabled:cursor-not-allowed"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Previous</span>
