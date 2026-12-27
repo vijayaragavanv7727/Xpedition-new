@@ -503,23 +503,150 @@ export function ScientificSimulationView({
         );
       }
 
+      case 'physics_em_induction': {
+        const turns = clamp(Math.round(params.coilTurns ?? 6), 2, 12);
+        const speed = clamp(params.magnetSpeed ?? 5, 0, 10);
+        const fieldB = clamp(params.fieldStrength ?? 1.2, 0.4, 2.5);
+        const osc = reducedMotion ? 0.5 : Math.sin(phaseTick * 0.16);
+        const velFactor = reducedMotion ? 1 : Math.cos(phaseTick * 0.16);
+        const magnetX = 68 + osc * 34;
+        const inducedEmf = round2(turns * fieldB * speed * 0.25 * (playing && !reducedMotion ? velFactor : 1));
+        const needleDeg = clamp(inducedEmf * 2.2, -55, 55);
+        return (
+          <div className="space-y-2">
+            <svg viewBox="0 0 520 190" className="w-full h-auto max-h-[198px] rounded-xl bg-[#050C1F] border border-white/10" role="img" aria-label="Faraday electromagnetic induction simulator">
+              {/* Magnetic flux lines */}
+              <ellipse cx={magnetX + 60} cy="96" rx="95" ry="42" fill="none" stroke="#38BDF8" strokeOpacity="0.32" strokeDasharray="5 4" strokeWidth="1.5" />
+              <ellipse cx={magnetX + 60} cy="96" rx="68" ry="25" fill="none" stroke="#38BDF8" strokeOpacity="0.45" strokeDasharray="4 3" strokeWidth="1.5" />
+              {/* Bar Magnet */}
+              <rect x={magnetX} y="76" width="52" height="40" rx="5" fill="#DC2626" stroke="#FCA5A5" strokeWidth="1.5" />
+              <text x={magnetX + 26} y="101" textAnchor="middle" fill="#FFFFFF" fontSize="13" fontWeight="800">N</text>
+              <rect x={magnetX + 52} y="76" width="52" height="40" rx="5" fill="#2563EB" stroke="#93C5FD" strokeWidth="1.5" />
+              <text x={magnetX + 78} y="101" textAnchor="middle" fill="#FFFFFF" fontSize="13" fontWeight="800">S</text>
+              {/* Solenoid Coil */}
+              <rect x="218" y="64" width="128" height="64" rx="10" fill="#1E293B" fillOpacity="0.45" stroke="#F59E0B" strokeOpacity="0.4" strokeWidth="1.5" />
+              {Array.from({ length: turns }).map((_, i) => {
+                const cx = 228 + (i * 108) / Math.max(1, turns - 1);
+                return (
+                  <ellipse key={i} cx={cx} cy="96" rx="9" ry="30" fill="none" stroke="#FBBF24" strokeWidth="2.6" />
+                );
+              })}
+              <text x="282" y="148" textAnchor="middle" fill="#FDE68A" fontSize="10" fontFamily="monospace">Solenoid (N={turns} turns)</text>
+              {/* Wires to Galvanometer */}
+              <path d="M 228 126 L 228 164 L 410 164 L 410 128" fill="none" stroke="#34D399" strokeWidth="2" />
+              <path d="M 336 126 L 336 154 L 444 154 L 444 128" fill="none" stroke="#34D399" strokeWidth="2" />
+              {/* Galvanometer */}
+              <circle cx="427" cy="92" r="36" fill="#0F172A" stroke="#34D399" strokeWidth="2.4" />
+              <text x="427" y="72" textAnchor="middle" fill="#A7F3D0" fontSize="9.5" fontFamily="monospace">EMF (V)</text>
+              <g transform={`translate(427 98) rotate(${needleDeg})`}>
+                <line x1="0" y1="6" x2="0" y2="-26" stroke="#FB7185" strokeWidth="2.6" strokeLinecap="round" />
+                <circle cx="0" cy="0" r="3.5" fill="#F8FAFC" />
+              </g>
+              <text x="427" y="121" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="700" fontFamily="monospace">
+                {inducedEmf >= 0 ? `+${inducedEmf}` : inducedEmf} V
+              </text>
+            </svg>
+            <div className="flex flex-wrap gap-2 font-mono text-[10px]">
+              <span className="rounded bg-amber-500/15 px-2 py-0.5 text-amber-200">ε = -N·(ΔΦ/Δt) ≈ {Math.abs(inducedEmf)} V</span>
+              <span className="rounded bg-cyan-500/15 px-2 py-0.5 text-cyan-200">Flux Link N·B = {round2(turns * fieldB)}</span>
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-200">{speed === 0 ? 'No Motion → Zero EMF' : 'Changing Flux → Current Induced'}</span>
+            </div>
+          </div>
+        );
+      }
+
       case 'bio_photosynthesis': {
         const light = params.lightIntensity ?? 70;
         const co2 = params.co2Level ?? 65;
         const water = params.waterLevel ?? 80;
         const rate = Math.min(light, co2, water);
         const limiting = rate === light ? 'Light' : rate === co2 ? 'CO₂' : 'Water';
+        const sunOpacity = clamp(0.25 + light / 120, 0.25, 1);
         return (
-          <div className="space-y-2.5 rounded-xl border border-emerald-400/25 bg-[#051814]/90 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-emerald-200">Chloroplast Reaction Rate: {rate}%</span>
-              <span className="rounded-md bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] text-amber-200">Limiting Factor: {limiting}</span>
+          <div className="space-y-2">
+            <svg viewBox="0 0 520 198" className="w-full h-auto max-h-[205px] rounded-xl bg-[#041812] border border-emerald-400/25" role="img" aria-label="Interactive chloroplast photosynthesis diagram">
+              {/* Outer Chloroplast Envelope */}
+              <rect x="18" y="20" width="484" height="156" rx="44" fill="#072B21" stroke="#34D399" strokeWidth="2.4" />
+              <text x="260" y="38" textAnchor="middle" fill="#A7F3D0" fontSize="10" fontWeight="700" fontFamily="monospace">CHLOROPLAST (Rate: {rate}% · Limiting: {limiting})</text>
+              {/* Sunlight Rays */}
+              <g opacity={sunOpacity}>
+                <circle cx="52" cy="48" r="14" fill="#FBBF24" />
+                <line x1="66" y1="58" x2="108" y2="82" stroke="#FDE047" strokeWidth="2.6" strokeDasharray="4 3" />
+                <text x="52" y="75" textAnchor="middle" fill="#FDE68A" fontSize="9" fontFamily="monospace">Light {light}%</text>
+              </g>
+              {/* Thylakoid Grana (Light Reactions) */}
+              <rect x="92" y="64" width="136" height="88" rx="14" fill="#064E3B" stroke="#10B981" strokeWidth="2" />
+              <rect x="112" y="82" width="44" height="12" rx="6" fill="#34D399" fillOpacity="0.85" />
+              <rect x="112" y="98" width="44" height="12" rx="6" fill="#34D399" fillOpacity="0.85" />
+              <rect x="112" y="114" width="44" height="12" rx="6" fill="#34D399" fillOpacity="0.85" />
+              <text x="160" y="77" textAnchor="middle" fill="#ECFDF5" fontSize="9.5" fontWeight="700">Thylakoid (Light Rxn)</text>
+              <text x="192" y="102" textAnchor="middle" fill="#7DD3FC" fontSize="9" fontFamily="monospace">H₂O {water}%</text>
+              <text x="192" y="118" textAnchor="middle" fill="#6EE7B7" fontSize="9.5" fontWeight="700">→ O₂ ↑</text>
+              {/* ATP / NADPH Energy Bridge */}
+              <line x1="228" y1="96" x2="294" y2="96" stroke="#FBBF24" strokeWidth="2.6" />
+              <text x="261" y="88" textAnchor="middle" fill="#FDE68A" fontSize="9" fontWeight="700" fontFamily="monospace">ATP + NADPH</text>
+              <line x1="294" y1="122" x2="228" y2="122" stroke="#94A3B8" strokeWidth="1.6" strokeDasharray="3 3" />
+              <text x="261" y="136" textAnchor="middle" fill="#CBD5E1" fontSize="8.5" fontFamily="monospace">ADP + NADP⁺</text>
+              {/* Stroma Calvin Cycle */}
+              <rect x="296" y="64" width="184" height="88" rx="14" fill="#0F2942" stroke="#38BDF8" strokeWidth="2" />
+              <circle cx="388" cy="108" r="24" fill="none" stroke="#7DD3FC" strokeWidth="2.2" strokeDasharray="6 4" />
+              <text x="388" y="79" textAnchor="middle" fill="#E0F2FE" fontSize="9.5" fontWeight="700">Stroma (Calvin Cycle)</text>
+              <text x="334" y="105" textAnchor="middle" fill="#BAE6FD" fontSize="9" fontFamily="monospace">CO₂</text>
+              <text x="334" y="118" textAnchor="middle" fill="#BAE6FD" fontSize="9" fontFamily="monospace">{co2}%</text>
+              <text x="444" y="105" textAnchor="middle" fill="#FDE68A" fontSize="9" fontWeight="700">Glucose</text>
+              <text x="444" y="118" textAnchor="middle" fill="#FDE68A" fontSize="8.5" fontFamily="monospace">C₆H₁₂O₆</text>
+              {/* Rate Bar */}
+              <rect x="80" y="160" width="360" height="8" rx="4" fill="#0F172A" />
+              <rect x="80" y="160" width={Math.max(8, (rate / 100) * 360)} height="8" rx="4" fill="#34D399" />
+            </svg>
+            <div className="flex flex-wrap gap-2 font-mono text-[10px]">
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-200">Rate = {rate}%</span>
+              <span className="rounded bg-amber-500/15 px-2 py-0.5 text-amber-200">Limiting Factor: {limiting}</span>
+              <span className="rounded bg-cyan-500/15 px-2 py-0.5 text-cyan-200">6CO₂ + 6H₂O + Light → C₆H₁₂O₆ + 6O₂</span>
             </div>
-            <div className="h-3 rounded-full bg-slate-900 overflow-hidden border border-white/10">
-              <div className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all" style={{ width: `${rate}%` }} />
-            </div>
-            <div className="font-mono text-[10.5px] text-slate-300">
-              6CO₂ ({co2}%) + 6H₂O ({water}%) + Light ({light}%) → C₆H₁₂O₆ + 6O₂ (Output ≈ {rate}% max)
+          </div>
+        );
+      }
+
+      case 'bio_blood_circulation': {
+        const hr = clamp(params.heartRate ?? 72, 45, 160);
+        const sv = clamp(params.strokeVolume ?? 70, 50, 110);
+        const coLMin = round2((hr * sv) / 1000);
+        const pulseScale = playing && !reducedMotion ? 1 + 0.045 * Math.sin(phaseTick * (hr / 140)) : 1;
+        return (
+          <div className="space-y-2">
+            <svg viewBox="0 0 520 194" className="w-full h-auto max-h-[200px] rounded-xl bg-[#071022] border border-white/10" role="img" aria-label="Human heart double circulation diagram">
+              {/* Lungs (Top) */}
+              <rect x="195" y="12" width="130" height="32" rx="12" fill="#0C4A6E" stroke="#38BDF8" strokeWidth="1.8" />
+              <text x="260" y="32" textAnchor="middle" fill="#E0F2FE" fontSize="11" fontWeight="700">Lungs (O₂ Exchange)</text>
+              {/* Pulmonary Loop Arrows */}
+              <path d="M 218 82 C 165 56, 165 28, 195 28" fill="none" stroke="#60A5FA" strokeWidth="3" />
+              <path d="M 325 28 C 355 28, 355 56, 302 82" fill="none" stroke="#F87171" strokeWidth="3" />
+              <text x="122" y="48" textAnchor="middle" fill="#93C5FD" fontSize="9" fontFamily="monospace">Pulmonary Artery</text>
+              <text x="402" y="48" textAnchor="middle" fill="#FCA5A5" fontSize="9" fontFamily="monospace">Pulmonary Vein</text>
+              {/* 4-Chamber Heart */}
+              <g transform={`translate(260 105) scale(${pulseScale}) translate(-260 -105)`}>
+                <rect x="198" y="64" width="60" height="40" rx="8" fill="#1E3A8A" stroke="#60A5FA" strokeWidth="2" />
+                <text x="228" y="88" textAnchor="middle" fill="#DBEAFE" fontSize="10" fontWeight="700">Right Atrium</text>
+                <rect x="198" y="106" width="60" height="42" rx="8" fill="#1D4ED8" stroke="#93C5FD" strokeWidth="2" />
+                <text x="228" y="131" textAnchor="middle" fill="#EFF6FF" fontSize="10" fontWeight="700">Right Ventr.</text>
+                <rect x="262" y="64" width="60" height="40" rx="8" fill="#991B1B" stroke="#F87171" strokeWidth="2" />
+                <text x="292" y="88" textAnchor="middle" fill="#FEE2E2" fontSize="10" fontWeight="700">Left Atrium</text>
+                <rect x="262" y="106" width="60" height="42" rx="8" fill="#DC2626" stroke="#FCA5A5" strokeWidth="2" />
+                <text x="292" y="131" textAnchor="middle" fill="#FEF2F2" fontSize="10" fontWeight="700">Left Ventr.</text>
+              </g>
+              {/* Systemic Body Loop */}
+              <path d="M 322 128 C 392 128, 392 172, 330 172" fill="none" stroke="#EF4444" strokeWidth="3" />
+              <path d="M 190 172 C 128 172, 128 128, 198 84" fill="none" stroke="#3B82F6" strokeWidth="3" />
+              <rect x="190" y="156" width="140" height="28" rx="10" fill="#1E293B" stroke="#94A3B8" strokeWidth="1.6" />
+              <text x="260" y="174" textAnchor="middle" fill="#F8FAFC" fontSize="10.5" fontWeight="700">Body Tissues (Systemic)</text>
+              <text x="435" y="152" textAnchor="middle" fill="#FCA5A5" fontSize="9" fontFamily="monospace">Aorta (O₂-rich)</text>
+              <text x="88" y="152" textAnchor="middle" fill="#93C5FD" fontSize="9" fontFamily="monospace">Vena Cava (CO₂)</text>
+            </svg>
+            <div className="flex flex-wrap gap-2 font-mono text-[10px]">
+              <span className="rounded bg-rose-500/15 px-2 py-0.5 text-rose-200">Heart Rate = {hr} bpm</span>
+              <span className="rounded bg-cyan-500/15 px-2 py-0.5 text-cyan-200">Stroke Vol = {sv} mL</span>
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-200">Cardiac Output = {coLMin} L/min</span>
             </div>
           </div>
         );
@@ -563,7 +690,7 @@ export function ScientificSimulationView({
         <span className="font-mono text-[9.5px] uppercase tracking-wider text-emerald-300">
           Interactive Simulation · {data.domain.replace(/_/g, ' ')}
         </span>
-        {['physics_wave_interference', 'physics_pendulum', 'physics_circuit_ohm', 'eng_gear_torque'].includes(data.preset) && (
+        {['physics_wave_interference', 'physics_pendulum', 'physics_circuit_ohm', 'physics_em_induction', 'bio_blood_circulation', 'eng_gear_torque'].includes(data.preset) && (
           <button
             type="button"
             disabled={reducedMotion}

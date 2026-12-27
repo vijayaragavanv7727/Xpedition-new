@@ -173,11 +173,13 @@ export type ScientificSimulationPreset =
   | 'physics_wave_interference'
   | 'physics_pendulum'
   | 'physics_circuit_ohm'
+  | 'physics_em_induction'
   // Chemistry
   | 'chem_atomic_bohr'
   | 'chem_molecular_bonding'
   // Biology
   | 'bio_cell_structure'
+  | 'bio_blood_circulation'
   | 'bio_dna_replication'
   | 'bio_photosynthesis'
   // Engineering

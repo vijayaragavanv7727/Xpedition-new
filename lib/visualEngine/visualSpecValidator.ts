@@ -94,11 +94,13 @@ export const ALLOWED_SIMULATION_PRESETS: ReadonlySet<ScientificSimulationPreset>
   'physics_wave_interference',
   'physics_pendulum',
   'physics_circuit_ohm',
+  'physics_em_induction',
   'chem_atomic_bohr',
   'chem_molecular_bonding',
   'bio_cell_structure',
   'bio_dna_replication',
   'bio_photosynthesis',
+  'bio_blood_circulation',
   'eng_gear_torque',
   'eng_electrical_power',
 ]);

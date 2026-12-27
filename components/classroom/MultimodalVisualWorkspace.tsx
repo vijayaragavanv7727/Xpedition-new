@@ -87,7 +87,7 @@ interface MultimodalVisualWorkspaceProps {
   onVisualStatusChange?: (status: ActiveVisualStatus) => void;
 }
 
-type VisualTab = 'primary' | 'simulation' | 'video' | 'oer';
+type VisualTab = 'primary' | 'simulation' | 'phet' | 'video' | 'oer';
 
 export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps> = ({
   concept,
@@ -158,16 +158,29 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
       }),
     })
       .then(async (res) => {
-        if (!res.ok) return null;
+        if (!res.ok) {
+          if (res.status === 401) {
+            setMediaNotice('Sign in to load verified educational videos & OER media; local interactive visuals remain active.');
+          }
+          return null;
+        }
         const json = await res.json();
-        return (json?.bundle || json?.data?.bundle || null) as StepMultimediaBundle | null;
+        // `/api/xira/v1/multimedia` returns XiraResponseEnvelope<StepMultimediaBundle>: { ok: true, data: StepMultimediaBundle, meta }
+        const raw = json?.data?.stepId
+          ? json.data
+          : json?.bundle?.stepId
+            ? json.bundle
+            : json?.data?.bundle?.stepId
+              ? json.data.bundle
+              : null;
+        return raw as StepMultimediaBundle | null;
       })
       .then((bundle) => {
         if (controller.signal.aborted) return;
         if (bundle) {
           setMultimediaBundle(bundle);
         } else {
-          setMediaNotice('Live external video/image lookup is unavailable in this session; deterministic visuals are active.');
+          setMediaNotice((prev) => prev || 'Live external video/image lookup is unavailable in this session; deterministic visuals are active.');
         }
       })
       .catch(() => {
@@ -206,20 +219,39 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
     [allExternalMedia]
   );
 
+  const phetSimResources = useMemo(
+    () =>
+      allExternalMedia.filter(
+        (r) =>
+          r.provider === 'oer_curated' &&
+          r.mediaType === 'interactive_simulation' &&
+          Boolean(r.authorizedEmbedUrl)
+      ),
+    [allExternalMedia]
+  );
+
   const oerImageResources = useMemo(
     () =>
       allExternalMedia.filter(
         (r) =>
           r.provider !== 'youtube_official' &&
+          r.provider !== 'oer_curated' &&
           r.mediaType !== 'educational_video' &&
           r.mediaType !== 'experiment_video' &&
+          r.mediaType !== 'interactive_simulation' &&
           Boolean(r.thumbnailUrl || r.authorizedEmbedUrl)
       ),
     [allExternalMedia]
   );
 
   const hasVideo = videoResources.length > 0;
+  const hasPhetSim = phetSimResources.length > 0;
   const hasOerImage = oerImageResources.length > 0;
+  const [oerImgError, setOerImgError] = useState(false);
+
+  useEffect(() => {
+    setOerImgError(false);
+  }, [concept.id, step.id]);
 
   // Smart default tab per stage (e.g. Experiment -> Simulation, Application -> Video if available)
   const [activeTab, setActiveTab] = useState<VisualTab>('primary');
@@ -313,8 +345,24 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
       );
     }
 
+    // 1b. PhET / Curated HTML5 Interactive Simulation tab
+    if (activeTab === 'phet' && multimediaBundle && hasPhetSim) {
+      return (
+        <div className="rounded-xl overflow-hidden bg-[#0F2426] p-2" data-testid="phet-simulation-container">
+          <SmartBoardMultimediaView
+            bundle={{
+              ...multimediaBundle,
+              primaryResource: phetSimResources[0],
+              secondaryResources: phetSimResources.slice(1),
+            }}
+            onFallbackToDiagram={() => setActiveTab('primary')}
+          />
+        </div>
+      );
+    }
+
     // 2. Verified OER Image tab (Wikimedia / NASA / Openverse with attribution)
-    if (activeTab === 'oer' && hasOerImage) {
+    if (activeTab === 'oer' && hasOerImage && !oerImgError) {
       const img = oerImageResources[0];
       return (
         <figure className="space-y-2" data-testid="oer-verified-image">
@@ -325,6 +373,10 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
               alt={img.title}
               className="w-full h-full object-contain"
               loading="lazy"
+              onError={() => {
+                setOerImgError(true);
+                setActiveTab('primary');
+              }}
             />
           </div>
           <figcaption className="text-[11px] text-slate-600 flex items-center justify-between gap-2 px-1">
@@ -448,6 +500,22 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
               >
                 <FlaskConical className="w-3.5 h-3.5" />
                 <span>Simulation</span>
+              </button>
+            )}
+
+            {hasPhetSim && (
+              <button
+                type="button"
+                data-testid="visual-control-phet"
+                onClick={() => setActiveTab('phet')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  activeTab === 'phet'
+                    ? 'bg-[#14543D] text-white'
+                    : 'bg-white border border-[#DDD7C8] text-[#142033] hover:bg-[#E3ECE5]'
+                }`}
+              >
+                <FlaskConical className="w-3.5 h-3.5" />
+                <span>PhET Lab</span>
               </button>
             )}
 

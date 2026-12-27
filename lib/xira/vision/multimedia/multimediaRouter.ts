@@ -161,25 +161,27 @@ export function classifyMultimediaIntent(input: MultimediaIntentInput): Multimed
     // Provider selection order based on subject & media needs
     if (isSpace) {
       pushProvider('nasa_library');
+      pushProvider('youtube_official');
       pushProvider('wikimedia_commons');
       pushProvider('xpedition_deterministic');
       reasonCodes.push('space_science_nasa_priority');
     } else if (deterministicMathRequired) {
       pushProvider('xpedition_deterministic');
       pushProvider('oer_curated');
+      pushProvider('youtube_official');
       pushProvider('wikimedia_commons');
     } else if (realWorldDemoBeneficial || motionRequired) {
-      pushProvider('wikimedia_commons');
-      pushProvider('oer_curated');
       pushProvider('youtube_official');
+      pushProvider('oer_curated');
+      pushProvider('wikimedia_commons');
       pushProvider('openverse');
       pushProvider('xpedition_deterministic');
     } else {
       pushProvider('xpedition_deterministic');
-      pushProvider('wikimedia_commons');
-      pushProvider('openverse');
-      pushProvider('oer_curated');
       pushProvider('youtube_official');
+      pushProvider('wikimedia_commons');
+      pushProvider('oer_curated');
+      pushProvider('openverse');
     }
 
     // Ensure safe baseline fallbacks always exist

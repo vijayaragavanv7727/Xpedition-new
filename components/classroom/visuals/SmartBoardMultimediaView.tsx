@@ -156,13 +156,13 @@ export function SmartBoardMultimediaView({
               key={cand.resourceId}
               type="button"
               onClick={() => setActiveIdx(idx)}
-              className={`rounded-lg border px-2 py-0.5 text-[10px] font-medium cursor-pointer ${
+              className={`rounded-lg border px-2.5 py-1 text-[10.5px] font-semibold cursor-pointer transition-colors ${
                 idx === activeIdx
-                  ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-100'
-                  : 'border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.08]'
+                  ? 'border-emerald-400 bg-emerald-600 text-white'
+                  : 'border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/[0.12]'
               }`}
             >
-              {cand.mediaType.replace(/_/g, ' ')} · {cand.provider.replace(/_/g, ' ')}
+              {idx + 1}. {cand.title.slice(0, 32)}{cand.title.length > 32 ? '…' : ''}
             </button>
           ))}
         </div>

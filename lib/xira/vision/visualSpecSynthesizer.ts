@@ -735,7 +735,30 @@ export function synthesizeVisualSpecV2(input: SynthesizeVisualInput): VisualSynt
     };
   }
 
-  if (/\b(photosynthesis|calvin cycle|chloroplast|light[\s-]dependent)\b/.test(text)) {
+  if (/\b(electromagnetic induction|faraday'?s? law|lenz'?s? law|magnetic flux|induced emf|induced current|solenoid|eddy current|ac generator|dynamo)\b/.test(text)) {
+    return {
+      matched: true,
+      tier: 'interactive_simulation',
+      allowReferencePhoto: true,
+      reason: 'Electromagnetic induction routes to interactive Faraday Law coil/magnet/galvanometer simulator.',
+      spec: buildSimVisual(
+        input,
+        'physics_em_induction',
+        'physics',
+        `${input.conceptName} — Faraday's Law Simulator`,
+        'Idealized solenoid induction: ε = -N · (ΔΦ / Δt) proportional to coil turns N, magnetic field B, and relative magnet speed v.',
+        { coilTurns: 6, magnetSpeed: 5, fieldStrength: 1.2 },
+        {
+          coilTurns: { label: 'Coil Turns (N)', value: 6, min: 2, max: 12, step: 1 },
+          magnetSpeed: { label: 'Magnet Speed (v)', value: 5, min: 0, max: 10, step: 1, unit: 'm/s' },
+          fieldStrength: { label: 'Field B', value: 1.2, min: 0.4, max: 2.5, step: 0.1, unit: 'T' },
+        },
+        ['Moving Bar Magnet (ΔΦ/Δt)', 'Solenoid Coil Flux Linkage (N·Φ)', 'Induced EMF & Galvanometer Deflection']
+      ),
+    };
+  }
+
+  if (/\b(photosynthesis|calvin cycle|chloroplast|light[\s-]dependent|chlorophyll|thylakoid|stroma|how plants make food)\b/.test(text)) {
     return {
       matched: true,
       tier: 'interactive_simulation',
@@ -754,6 +777,28 @@ export function synthesizeVisualSpecV2(input: SynthesizeVisualInput): VisualSynt
           waterLevel: { label: 'Water Supply', value: 80, min: 0, max: 100, step: 5, unit: '%' },
         },
         ['Thylakoid Light Reactions (ATP/NADPH + O₂)', 'Stroma Calvin Cycle (CO₂ Fixation)', 'Glucose Output']
+      ),
+    };
+  }
+
+  if (/\b(human heart|blood circulation|circulatory system|cardiac cycle|pulmonary circulation|systemic circulation|atrium|ventricle|cardiac output)\b/.test(text)) {
+    return {
+      matched: true,
+      tier: 'interactive_simulation',
+      allowReferencePhoto: true,
+      reason: 'Human heart & blood circulation routes to interactive 4-chamber double-circulation simulator.',
+      spec: buildSimVisual(
+        input,
+        'bio_blood_circulation',
+        'biology',
+        `${input.conceptName} — Double Circulation Simulator`,
+        'Schematic 4-chamber heart showing deoxygenated pulmonary loop (RV → Lungs → LA) and oxygenated systemic loop (LV → Body → RA); CO = HR × SV.',
+        { heartRate: 72, strokeVolume: 70 },
+        {
+          heartRate: { label: 'Heart Rate (HR)', value: 72, min: 45, max: 160, step: 5, unit: 'bpm' },
+          strokeVolume: { label: 'Stroke Vol (SV)', value: 70, min: 50, max: 110, step: 5, unit: 'mL' },
+        },
+        ['Right Heart → Pulmonary Artery → Lungs', 'Oxygenation in Alveoli → Left Atrium', 'Left Ventricle → Aorta → Systemic Body']
       ),
     };
   }

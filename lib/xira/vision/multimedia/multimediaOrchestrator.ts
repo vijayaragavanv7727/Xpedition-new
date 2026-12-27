@@ -80,7 +80,7 @@ export class XiraMultimediaOrchestrator {
       ? []
       : intent.preferredProviders
           .filter((p) => p !== 'xpedition_deterministic')
-          .slice(0, options?.maxExternalProviders ?? 3);
+          .slice(0, options?.maxExternalProviders ?? 4);
 
     for (const provider of externalProviders) {
       const p0 = Date.now();
@@ -203,7 +203,7 @@ export class XiraMultimediaOrchestrator {
 
     // Choose primary resource respecting mathematical accuracy and adaptive intent
     let primaryResource: MultimediaResourceV1 | null = embeddable[0] || localResource;
-    const secondaryResources = embeddable.filter((r) => r.resourceId !== primaryResource?.resourceId).slice(0, 3);
+    const secondaryResources = embeddable.filter((r) => r.resourceId !== primaryResource?.resourceId).slice(0, 5);
 
     // Track chosen external URL in excludeUrls if caller wants lesson-wide step deduplication
     if (options?.excludeUrls) {
