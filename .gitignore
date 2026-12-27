@@ -50,6 +50,10 @@ xira/model-lab/cache/
 xira/vision-lab/outputs/
 xira/vision-lab/cache/
 xira/vision-lab/.venv/
+xira/world-graphics-lab/*.zip
+xira/world-graphics-lab/outputs/
+xira/world-graphics-lab/cache/
+xira/world-graphics-lab/.venv/
 **/__pycache__/
 *.pyc
 *.gguf

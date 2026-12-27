@@ -120,11 +120,29 @@ def run_self_tests() -> None:
     )
     assert r_bl["gate_passed"] is True and r_bl["total_score"] == 92 and r_bl["approved_for_production"] is True
 
-    # 3. Validate Colab notebook JSON & cells
+    # 3. Validate Colab notebook JSON, executable model inference cells & Python AST syntax
+    import ast
     nb_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xira_world_3d_colab_lab.ipynb")
     with open(nb_path, "r", encoding="utf-8") as f:
         nb = json.load(f)
-    assert nb["nbformat"] == 4 and len(nb["cells"]) >= 5
+    assert nb["nbformat"] == 4 and len(nb["cells"]) >= 8
+    full_code = ""
+    for idx, cell in enumerate(nb["cells"]):
+        if cell.get("cell_type") == "code":
+            src = "".join(cell.get("source", []))
+            ast.parse(src, filename=f"colab_cell_{idx}")
+            full_code += "\n" + src
+    for required_api in (
+        "Trellis2ImageTo3DPipeline.from_pretrained",
+        "TrellisImageTo3DPipeline.from_pretrained",
+        "TSR.from_pretrained",
+        "InstantMesh",
+        "o_voxel.postprocess.to_glb",
+        "postprocessing_utils.to_glb",
+        "files.download",
+    ):
+        assert required_api in full_code, f"Missing real inference API in notebook: {required_api}"
+    assert "Hunyuan3D" not in full_code, "Rejected geo-restricted Hunyuan3D must not be executed"
     print("WORLD GRAPHICS LAB CPU TESTS: 3 passed, 0 failed")
 
 
