@@ -10,6 +10,7 @@
  */
 
 import type { ClassroomLesson, ClassroomLessonStep } from '@/components/classroom/types';
+import { resolveSemanticConceptContext } from './semanticConceptResolver';
 
 export type BlockDiagramCategory =
   | 'concept_block'
@@ -42,7 +43,8 @@ export function buildConceptBlockDiagram(
   lesson: ClassroomLesson,
   step: ClassroomLessonStep
 ): ConceptBlockDiagramSpec {
-  const hay = `${conceptId} ${lesson.topicTitle} ${step.title} ${lesson.subject}`.toLowerCase();
+  const semantic = resolveSemanticConceptContext({ conceptId, lesson, step });
+  const hay = `${conceptId} ${semantic.canonicalTopic} ${semantic.resolvedConcept} ${semantic.subject} ${step.boardSummary || ''}`.toLowerCase();
 
   // 1. Biology — Photosynthesis
   if (/\b(photosynthesis|chloroplast|calvin cycle|thylakoid|light[\s-]dependent)\b/.test(hay)) {
@@ -172,8 +174,8 @@ export function buildConceptBlockDiagram(
     };
   }
 
-  // 4. Artificial Intelligence — Artificial Neuron & Neural Networks
-  if (/\b(neural|neuron|perceptron|activation|backprop|gradient|transformer|deep learning|cnn)\b/.test(hay)) {
+  // 4. Artificial Intelligence — Artificial Neuron & Neural Networks (never match "activation energy" in Chemistry!)
+  if (/\b(neural|neuron|perceptron|activation function|backprop|gradient descent|transformer|deep learning|cnn)\b/.test(hay)) {
     return {
       id: 'bd_neuron',
       title: 'Artificial Neuron Signal Architecture',
@@ -294,43 +296,222 @@ export function buildConceptBlockDiagram(
     };
   }
 
-  // 7. Universal Concept-Specific Block Diagram (Never a generic Step 1/2/3 roadmap)
+  // 7. Chemistry — Chemical Reactions, Stoichiometry, Acids & Bases
+  if (/\b(chemical reactions?|reactants?|stoichiometry|combustion|redox|acids?\s*(?:and|&|\-)\s*bases?|neutralization|catalys[ti]s?|exothermic|endothermic|balancing equations?)\b/.test(hay)) {
+    return {
+      id: 'bd_chemical_reactions',
+      title: `${semantic.canonicalTopic} — Reaction Pathway`,
+      category: 'process_flowchart',
+      caption: 'Atoms are conserved in every chemical reaction: reactant bonds break and re-form into new products with an accompanying energy change.',
+      nodes: [
+        {
+          id: 'n1',
+          label: 'Reactants',
+          sublabel: 'Starting Substances',
+          role: 'input',
+          detail: 'Initial chemical species with specific atomic arrangements and stored bond energy.',
+        },
+        {
+          id: 'n2',
+          label: 'Activation & Bond Breaking',
+          sublabel: 'Transition State (Eₐ)',
+          role: 'process',
+          detail: 'Colliding reactant molecules overcome activation energy so existing chemical bonds break.',
+        },
+        {
+          id: 'n3',
+          label: 'Atom Rearrangement',
+          sublabel: 'Mass Conserved',
+          role: 'decision',
+          detail: 'The exact same count of every element recombines into new bonds; total mass remains unchanged.',
+        },
+        {
+          id: 'n4',
+          label: 'Products + ΔH',
+          sublabel: 'New Substances',
+          role: 'output',
+          detail: 'Newly formed chemical products plus net heat released (exothermic) or absorbed (endothermic).',
+        },
+      ],
+      feedbackLabel: 'Reversible equilibrium (when applicable)',
+    };
+  }
+
+  // 8. Biology — Human Heart & Blood Circulation
+  if (/\b(human heart|blood circulation|circulatory|cardiac|pulmonary|systemic|ventricle|atrium)\b/.test(hay)) {
+    return {
+      id: 'bd_heart_circulation',
+      title: 'Double Circulation Pathway (Human Heart)',
+      category: 'process_flowchart',
+      caption: 'Oxygen-poor blood is pumped to the lungs by the right heart; oxygen-rich blood is pumped to the body by the left heart.',
+      nodes: [
+        {
+          id: 'n1',
+          label: 'Right Atrium & Ventricle',
+          sublabel: 'Deoxygenated Blood',
+          role: 'input',
+          detail: 'Receives CO₂-rich blood via vena cavae and pumps it toward the lungs.',
+        },
+        {
+          id: 'n2',
+          label: 'Lungs (Alveoli)',
+          sublabel: 'Gas Exchange',
+          role: 'process',
+          detail: 'Blood releases CO₂ and binds fresh O₂ onto hemoglobin in pulmonary capillaries.',
+        },
+        {
+          id: 'n3',
+          label: 'Left Atrium & Ventricle',
+          sublabel: 'High-Pressure Pump',
+          role: 'decision',
+          detail: 'Thick muscular left ventricle drives oxygenated blood into the aorta.',
+        },
+        {
+          id: 'n4',
+          label: 'Systemic Tissues',
+          sublabel: 'O₂ Delivery',
+          role: 'output',
+          detail: 'Capillaries deliver O₂ and nutrients to body cells before returning blood to the right atrium.',
+        },
+      ],
+      feedbackLabel: 'Continuous closed double loop',
+    };
+  }
+
+  // 9. Biology — Cell Division / Mitosis / DNA
+  if (/\b(mitosis|meiosis|cell division|cell cycle|dna replication|transcription|translation)\b/.test(hay)) {
+    return {
+      id: 'bd_cell_genetics',
+      title: `${semantic.canonicalTopic} — Cellular Sequence`,
+      category: 'process_flowchart',
+      caption: 'Genetic information is accurately copied and distributed so daughter cells inherit intact instructions.',
+      nodes: [
+        {
+          id: 'n1',
+          label: 'DNA Template / Interphase',
+          sublabel: 'Genetic Blueprint',
+          role: 'input',
+          detail: 'Chromosomal DNA is replicated accurately before division or gene expression begins.',
+        },
+        {
+          id: 'n2',
+          label: 'Alignment & Pairing',
+          sublabel: 'Spindle / Polymerase',
+          role: 'process',
+          detail: 'Chromosomes or complementary bases align along the cellular apparatus with checkpoint verification.',
+        },
+        {
+          id: 'n3',
+          label: 'Separation / Synthesis',
+          sublabel: 'Proofreading Check',
+          role: 'decision',
+          detail: 'Sister chromatids separate or new polynucleotide/polypeptide chains elongate accurately.',
+        },
+        {
+          id: 'n4',
+          label: 'Daughter Cells / Protein',
+          sublabel: 'Functional Output',
+          role: 'output',
+          detail: 'Produces genetically intact daughter cells or folded functional proteins.',
+        },
+      ],
+    };
+  }
+
+  // 10. Physics — Electric Circuits, Mechanics, Optics, Thermodynamics
+  if (/\b(electric circuit|ohm|resistor|voltage|current|newton|projectile|optics|refraction|lens|thermodynamics|entropy|heat engine|wave)\b/.test(hay)) {
+    return {
+      id: 'bd_physics_system',
+      title: `${semantic.canonicalTopic} — Physical Causal Chain`,
+      category: 'process_flowchart',
+      caption: step.keyPrinciple || lesson.learningObjective,
+      nodes: [
+        {
+          id: 'n1',
+          label: 'Physical Source / Input',
+          sublabel: semantic.scientificTerminology[0] || semantic.subject,
+          role: 'input',
+          detail: `Initial physical conditions, forces, voltage, or wave source driving ${semantic.canonicalTopic}.`,
+        },
+        {
+          id: 'n2',
+          label: 'Physical Interaction',
+          sublabel: semantic.scientificTerminology[1] || 'System Response',
+          role: 'process',
+          detail: step.boardSummary || lesson.definition || `Energy or momentum transfers through the physical system.`,
+        },
+        {
+          id: 'n3',
+          label: 'Governing Physical Law',
+          sublabel: step.formulaSnippet ? step.formulaSnippet.slice(0, 22) : 'Conservation Rule',
+          role: 'decision',
+          detail: step.keyPrinciple || lesson.learningObjective,
+        },
+        {
+          id: 'n4',
+          label: 'Measurable State',
+          sublabel: 'Observable Output',
+          role: 'output',
+          detail: step.realWorldAnalogy || `Predictable physical behavior observed in ${semantic.canonicalTopic}.`,
+        },
+      ],
+    };
+  }
+
+  // 11. Universal Content-Grounded Causal Diagram (NEVER generic "Foundation -> Core Mechanism -> Key Principle -> Outcome" or "Overview")
+  const subjectLower = semantic.subject.toLowerCase();
+  const domainLabels = /chem/.test(subjectLower)
+    ? { inRole: 'Starting Species / State', procRole: 'Molecular / Energy Change', ruleRole: 'Chemical Law', outRole: 'Resulting Substances' }
+    : /bio|life|anatomy|botany/.test(subjectLower)
+    ? { inRole: 'Biological Inputs', procRole: 'Cellular / Organ Process', ruleRole: 'Biological Regulation', outRole: 'Physiological Result' }
+    : /phys|astro|engin/.test(subjectLower)
+    ? { inRole: 'Initial Conditions', procRole: 'Physical Interaction', ruleRole: 'Governing Law', outRole: 'Measurable Effect' }
+    : /comp|prog|ai|data|soft/.test(subjectLower)
+    ? { inRole: 'Input Data / State', procRole: 'Algorithmic Transform', ruleRole: 'Constraint / Complexity', outRole: 'Computed Output' }
+    : /math|stat|calc/.test(subjectLower)
+    ? { inRole: 'Given Quantities', procRole: 'Mathematical Operation', ruleRole: 'Theorem / Identity', outRole: 'Evaluated Solution' }
+    : { inRole: 'Key Drivers & Context', procRole: 'Central Development', ruleRole: 'Underlying Cause', outRole: 'Historical / Real Impact' };
+
+  const t0 = semantic.scientificTerminology[0] || semantic.canonicalTopic;
+  const t1 = semantic.scientificTerminology[1] || domainLabels.procRole;
+  const t2 = semantic.scientificTerminology[2] || domainLabels.ruleRole;
+
   return {
     id: `bd_${conceptId || 'concept'}`,
-    title: `${step.title} — Concept Mechanism`,
+    title: `${semantic.canonicalTopic} — Process & Relationship Map`,
     category: 'concept_block',
-    caption: step.keyPrinciple || lesson.learningObjective,
+    caption: step.keyPrinciple || semantic.learningObjective,
     nodes: [
       {
         id: 'n1',
-        label: 'Foundation',
-        sublabel: lesson.subject,
+        label: domainLabels.inRole,
+        sublabel: t0.slice(0, 24),
         role: 'input',
         detail:
           lesson.prerequisites && lesson.prerequisites.length > 0
-            ? `Builds on: ${lesson.prerequisites.join(', ').replace(/_/g, ' ')}`
-            : `Core starting conditions in ${lesson.subject}.`,
+            ? `Starts from ${lesson.prerequisites.join(', ').replace(/_/g, ' ')} in ${semantic.subject}.`
+            : `Initial conditions and concepts required to analyze ${semantic.canonicalTopic}.`,
       },
       {
         id: 'n2',
-        label: step.title.length > 26 ? `${step.title.slice(0, 24)}…` : step.title,
-        sublabel: 'Core Mechanism',
+        label: semantic.canonicalTopic.length > 26 ? `${semantic.canonicalTopic.slice(0, 24)}…` : semantic.canonicalTopic,
+        sublabel: t1.slice(0, 24),
         role: 'process',
-        detail: step.boardSummary || lesson.definition || lesson.learningObjective,
+        detail: step.boardSummary || lesson.definition || semantic.learningObjective,
       },
       {
         id: 'n3',
-        label: 'Key Principle',
-        sublabel: 'Governing Rule',
+        label: domainLabels.ruleRole,
+        sublabel: t2.slice(0, 24),
         role: 'decision',
-        detail: step.keyPrinciple || lesson.learningObjective,
+        detail: step.keyPrinciple || semantic.learningObjective,
       },
       {
         id: 'n4',
-        label: 'Outcome',
-        sublabel: 'Applied Result',
+        label: domainLabels.outRole,
+        sublabel: semantic.subject,
         role: 'output',
-        detail: step.realWorldAnalogy || `Applied understanding of ${lesson.topicTitle}.`,
+        detail: step.realWorldAnalogy || `Applied real-world behavior of ${semantic.canonicalTopic}.`,
       },
     ],
   };

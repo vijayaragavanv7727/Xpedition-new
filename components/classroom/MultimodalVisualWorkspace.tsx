@@ -40,6 +40,7 @@ import type { ClassroomLesson, ClassroomLessonStep } from './types';
 import { buildStepVisualPayload } from '@/lib/classroom/visualIdentity';
 import { synthesizeVisualSpecV2 } from '@/lib/xira/vision/visualSpecSynthesizer';
 import { buildConceptBlockDiagram } from '@/lib/classroom/blockDiagramEngine';
+import { resolveSemanticConceptContext } from '@/lib/classroom/semanticConceptResolver';
 import { ConceptBlockDiagram } from './ConceptBlockDiagram';
 import { EducationalImageExplorer, type SelectedImageContext } from './EducationalImageExplorer';
 import type { StepMultimediaBundle } from '@/lib/xira/vision/multimedia/multimediaTypes';
@@ -104,22 +105,34 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
   onVisualStatusChange,
   onBuddyVisualCue,
 }) => {
+  // 0. Universal semantic resolution (never treats "Overview" / "Part 1" as the concept!)
+  const semantic = useMemo(
+    () =>
+      resolveSemanticConceptContext({
+        conceptId: concept.id,
+        lesson,
+        step,
+        teachingStage: stage,
+      }),
+    [concept.id, lesson, step, stage]
+  );
+
   // 1. Synthesize deterministic VisualSpecV2 (simulations, 3D models, math charts)
   const synthesized = useMemo(
     () =>
       synthesizeVisualSpecV2({
         conceptSlug: concept.id,
-        conceptName: lesson.topicTitle,
-        subject: lesson.subject,
+        conceptName: semantic.canonicalTopic,
+        subject: semantic.subject,
         stepId: step.id,
         stepNumber: stepIndex + 1,
-        stepTitle: step.title,
-        learningObjective: lesson.learningObjective,
+        stepTitle: semantic.resolvedConcept,
+        learningObjective: semantic.learningObjective,
         conciseTheory: step.boardSummary,
         keyIdea: step.keyPrinciple,
         isCurated: concept.id === 'neural_network_basics',
       }),
-    [concept.id, lesson.topicTitle, lesson.subject, lesson.learningObjective, step.id, step.title, step.boardSummary, step.keyPrinciple, stepIndex]
+    [concept.id, semantic.canonicalTopic, semantic.subject, semantic.resolvedConcept, semantic.learningObjective, step.id, step.boardSummary, step.keyPrinciple, stepIndex]
   );
 
   // 2. Supplementary concept-specific block diagram / process flowchart
@@ -155,11 +168,11 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
       signal: controller.signal,
       body: JSON.stringify({
         conceptSlug: concept.id,
-        conceptName: lesson.topicTitle,
-        subject: lesson.subject,
+        conceptName: semantic.canonicalTopic,
+        subject: semantic.subject,
         stepId: step.id,
-        stepTitle: step.title,
-        learningObjective: lesson.learningObjective,
+        stepTitle: semantic.resolvedConcept,
+        learningObjective: semantic.learningObjective,
         conciseTheory: step.boardSummary,
       }),
     })
@@ -393,9 +406,9 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
       return (
         <EducationalImageExplorer
           images={oerImageResources}
-          conceptName={lesson.topicTitle}
-          subject={lesson.subject}
-          stepTitle={step.title}
+          conceptName={semantic.canonicalTopic}
+          subject={semantic.subject}
+          stepTitle={semantic.resolvedConcept}
           onSelectedImageChange={(ctx) => {
             setSelectedImageCtx(ctx);
           }}
@@ -451,24 +464,19 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
       );
     }
 
-    // 6. Verified OER image as primary when no deterministic simulation/renderer exists
+    // 6. Verified OER image as primary when no deterministic simulation/renderer exists (always white canvas for transparent-background scientific diagrams)
     if (hasOerImage) {
-      const img = oerImageResources[0];
       return (
-        <figure className="space-y-2">
-          <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-[#101A24] border border-[#DCE4DD]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={img.thumbnailUrl || img.authorizedEmbedUrl || ''}
-              alt={img.title}
-              className="w-full h-full object-contain"
-              loading="lazy"
-            />
-          </div>
-          <figcaption className="text-[11px] text-slate-600 px-1">
-            <strong className="text-[#14543D]">{img.title}</strong> · {img.attributionText}
-          </figcaption>
-        </figure>
+        <EducationalImageExplorer
+          images={oerImageResources}
+          conceptName={semantic.canonicalTopic}
+          subject={semantic.subject}
+          stepTitle={semantic.resolvedConcept}
+          onSelectedImageChange={(ctx) => {
+            setSelectedImageCtx(ctx);
+          }}
+          onBuddyFocusCue={onBuddyVisualCue}
+        />
       );
     }
 
@@ -480,7 +488,7 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
           <span>Concept Visual Fallback</span>
         </div>
         <p className="leading-relaxed">
-          No interactive simulation is required for <strong>{step.title}</strong>. Explore the structured concept block diagram below to trace every relationship step by step.
+          No interactive simulation is required for <strong>{semantic.resolvedConcept}</strong>. Explore the structured concept block diagram below to trace every relationship in <strong>{semantic.canonicalTopic}</strong> step by step.
         </p>
       </div>
     );

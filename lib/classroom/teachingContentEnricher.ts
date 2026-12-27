@@ -13,6 +13,7 @@
  */
 
 import type { ClassroomLesson, ClassroomLessonStep } from '@/components/classroom/types';
+import { resolveSemanticConceptContext } from './semanticConceptResolver';
 
 export type LearningFrameworkStage =
   | 'concept'
@@ -264,30 +265,49 @@ export function buildEnrichedStageContent(
   step: ClassroomLessonStep,
   stage: LearningFrameworkStage
 ): EnrichedTeachingBlock {
+  const semantic = resolveSemanticConceptContext({
+    conceptId,
+    lesson,
+    step,
+    teachingStage: stage,
+  });
+  const conceptLabel = semantic.wasGenericHeading ? semantic.canonicalTopic : semantic.resolvedConcept;
+  const headingLabel = semantic.resolvedConcept;
+  const mergedKeywords = Array.from(
+    new Set([
+      ...UNIVERSAL_KEYWORDS,
+      semantic.canonicalTopic,
+      ...semantic.scientificTerminology.slice(0, 8),
+    ])
+  );
+
   const specific = extractConceptSpecificEnrichment(conceptId, lesson, step);
   const baseIntro = specific?.intro || step.boardSummary || lesson.definition || lesson.learningObjective;
   const baseWhy =
     specific?.whyItMatters ||
     step.realWorldAnalogy ||
-    `Understanding ${step.title} builds a solid foundation in ${lesson.subject} so you can solve real problems instead of memorizing isolated facts.`;
+    `Mastering ${conceptLabel} builds real scientific reasoning in ${semantic.subject}, helping you explain cause-and-effect rather than memorizing isolated terms.`;
 
   const defaultPoints =
     specific?.keyPoints ||
     [
       {
-        term: 'Core Definition',
-        explanation: step.boardSummary || lesson.definition || `Focus on how ${step.title} operates step by step.`,
+        term: `Core Concept (${semantic.canonicalTopic})`,
+        explanation:
+          step.boardSummary ||
+          lesson.definition ||
+          `Trace how ${conceptLabel} transforms starting conditions into measurable outcomes in ${semantic.subject}.`,
       },
       {
         term: 'Governing Principle',
         explanation: step.keyPrinciple || lesson.learningObjective,
       },
       {
-        term: 'Prerequisite Link',
+        term: 'Conceptual Foundation',
         explanation:
           lesson.prerequisites && lesson.prerequisites.length > 0
             ? `Builds directly on ${lesson.prerequisites.join(', ').replace(/_/g, ' ')}.`
-            : `Connects foundational ${lesson.subject} intuition directly to applied reasoning.`,
+            : `Connects core ${semantic.subject} principles directly to ${semantic.canonicalTopic}.`,
       },
     ];
 
@@ -295,11 +315,11 @@ export function buildEnrichedStageContent(
   const baseMistake =
     specific?.commonMistake ||
     step.commonMistake ||
-    `Avoid memorizing surface keywords in ${step.title} without tracing why each step follows logically from the previous one.`;
+    `Avoid memorizing surface labels in ${conceptLabel} without tracing why each step follows logically from the underlying ${semantic.subject} rule.`;
 
   if (stage === 'concept') {
     const narration = [
-      `${step.title}.`,
+      `${headingLabel}.`,
       baseIntro,
       `Key principle: ${basePrinciple}`,
     ].join(' ');
@@ -312,13 +332,13 @@ export function buildEnrichedStageContent(
       formulaCaption: specific?.formulaCaption,
       keyPrinciple: basePrinciple,
       commonMistake: baseMistake,
-      keywords: UNIVERSAL_KEYWORDS,
+      keywords: mergedKeywords,
       narrationScript: narration,
     };
   }
 
   if (stage === 'visual') {
-    const intro = `Study the visual representation of ${step.title} carefully. Notice how every component in the diagram maps directly to the underlying principle in ${lesson.subject}.`;
+    const intro = `Study the visual representation of ${conceptLabel} carefully. Notice how every component in the diagram maps directly to the underlying principle in ${semantic.subject}.`;
     return {
       stageTitle: 'Visual Breakdown & Diagram Guide',
       intro,
@@ -327,34 +347,34 @@ export function buildEnrichedStageContent(
       formulaLatex: specific?.formulaLatex,
       formulaCaption: specific?.formulaCaption,
       keyPrinciple: basePrinciple,
-      keywords: UNIVERSAL_KEYWORDS,
-      narrationScript: `${intro} Focus on ${defaultPoints[0]?.term || step.title}: ${defaultPoints[0]?.explanation || basePrinciple}`,
+      keywords: mergedKeywords,
+      narrationScript: `${intro} Focus on ${defaultPoints[0]?.term || conceptLabel}: ${defaultPoints[0]?.explanation || basePrinciple}`,
     };
   }
 
   if (stage === 'experiment') {
-    const intro = `Explore cause-and-effect interactively for ${step.title}. Adjust parameters or trace each stage to observe how changes alter the final outcome.`;
+    const intro = `Explore cause-and-effect interactively for ${conceptLabel}. Adjust parameters or trace each stage to observe how changes alter the final outcome.`;
     return {
       stageTitle: 'Interactive Exploration & Guided Experiment',
       intro,
       whyItMatters: step.tryThis || `Testing edge cases builds genuine intuition faster than passive reading.`,
       keyPoints: defaultPoints.slice(0, 3),
       keyPrinciple: basePrinciple,
-      keywords: UNIVERSAL_KEYWORDS,
+      keywords: mergedKeywords,
       narrationScript: `${intro} ${step.tryThis || basePrinciple}`,
     };
   }
 
   if (stage === 'example') {
     const steps = specific?.workedExampleSteps || [
-      `Step 1 — Identify the given quantities or structure in ${step.title}.`,
+      `Step 1 — Identify the starting inputs, variables, or species involved in ${conceptLabel}.`,
       `Step 2 — Apply the governing rule: ${basePrinciple}`,
-      `Step 3 — Trace the intermediate values carefully to verify units, signs, and constraints.`,
-      `Step 4 — Check the final result against physical or logical intuition.`,
+      `Step 3 — Trace intermediate transformations carefully to verify conservation, units, and constraints.`,
+      `Step 4 — Check the final result against real-world ${semantic.subject} intuition.`,
     ];
     return {
-      stageTitle: specific?.workedExampleTitle || `Step-by-Step Worked Example — ${step.title}`,
-      intro: `Follow this worked walkthrough carefully to see how ${step.title} works on concrete values.`,
+      stageTitle: specific?.workedExampleTitle || `Step-by-Step Worked Example — ${conceptLabel}`,
+      intro: `Follow this worked walkthrough carefully to see how ${conceptLabel} works on concrete values.`,
       whyItMatters: baseWhy,
       keyPoints: defaultPoints.slice(0, 2),
       formulaLatex: specific?.formulaLatex,
@@ -363,8 +383,8 @@ export function buildEnrichedStageContent(
       workedExampleSteps: steps,
       keyPrinciple: basePrinciple,
       commonMistake: baseMistake,
-      keywords: UNIVERSAL_KEYWORDS,
-      narrationScript: `Let's walk through a worked example of ${step.title}. ${steps.join(' ')}`,
+      keywords: mergedKeywords,
+      narrationScript: `Let's walk through a worked example of ${conceptLabel}. ${steps.join(' ')}`,
     };
   }
 
@@ -374,31 +394,31 @@ export function buildEnrichedStageContent(
         term: 'Engineering & Technology',
         explanation:
           step.realWorldAnalogy ||
-          `Modern systems in ${lesson.subject} rely on ${step.title} to make reliable predictions and design decisions.`,
+          `Modern systems in ${semantic.subject} rely on ${conceptLabel} to make reliable predictions and design decisions.`,
       },
       {
         term: 'Everyday Phenomenon',
-        explanation: `Whenever you encounter ${lesson.topicTitle} in daily life, look for how ${basePrinciple.toLowerCase()}`,
+        explanation: `Whenever you encounter ${semantic.canonicalTopic} in daily life, look for how ${basePrinciple.toLowerCase()}`,
       },
       {
         term: 'Next Connection',
-        explanation: `Mastering ${step.title} unlocks deeper concepts across ${lesson.subject} and interdisciplinary projects.`,
+        explanation: `Mastering ${conceptLabel} unlocks deeper topics across ${semantic.subject} and interdisciplinary projects.`,
       },
     ];
     return {
-      stageTitle: `Real-World Applications of ${step.title}`,
-      intro: `Here is how ${step.title} moves from theory into real scientific, engineering, and everyday applications.`,
+      stageTitle: `Real-World Applications of ${conceptLabel}`,
+      intro: `Here is how ${conceptLabel} moves from theory into real scientific, engineering, and everyday applications.`,
       whyItMatters: baseWhy,
       keyPoints: appPoints,
       keyPrinciple: basePrinciple,
-      keywords: UNIVERSAL_KEYWORDS,
-      narrationScript: `Let's see how ${step.title} is used in the real world. ${appPoints.map((p) => `${p.term}: ${p.explanation}`).join(' ')}`,
+      keywords: mergedKeywords,
+      narrationScript: `Let's see how ${conceptLabel} is used in the real world. ${appPoints.map((p) => `${p.term}: ${p.explanation}`).join(' ')}`,
     };
   }
 
   // Summary stage
   return {
-    stageTitle: `Summary & Revision — ${lesson.topicTitle}`,
+    stageTitle: `Summary & Revision — ${semantic.canonicalTopic}`,
     intro: baseIntro,
     whyItMatters: baseWhy,
     keyPoints: defaultPoints,
@@ -406,7 +426,7 @@ export function buildEnrichedStageContent(
     formulaCaption: specific?.formulaCaption,
     keyPrinciple: basePrinciple,
     commonMistake: baseMistake,
-    keywords: UNIVERSAL_KEYWORDS,
-    narrationScript: `Summary of ${step.title}. ${basePrinciple} Common mistake to avoid: ${baseMistake}`,
+    keywords: mergedKeywords,
+    narrationScript: `Summary of ${conceptLabel}. ${basePrinciple} Common mistake to avoid: ${baseMistake}`,
   };
 }

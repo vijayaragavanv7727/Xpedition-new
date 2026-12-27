@@ -20,6 +20,7 @@ import { XpeditionLogo } from '@/components/XpeditionLogo';
 import { getStoreData } from '@/lib/store';
 import { resolveHomeState } from '@/lib/home/homeState';
 import { buildEnrichedStageContent, type LearningFrameworkStage } from '@/lib/classroom/teachingContentEnricher';
+import { resolveSemanticConceptContext } from '@/lib/classroom/semanticConceptResolver';
 import { RichTeachingContent } from './RichTeachingContent';
 import { MultimodalVisualWorkspace, type ActiveVisualStatus } from './MultimodalVisualWorkspace';
 import { buildConceptBlockDiagram } from '@/lib/classroom/blockDiagramEngine';
@@ -169,6 +170,16 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
   const step = selectCurrentStep(state);
   const totalSteps = lesson.steps.length;
   const stage = resolveStepStage(step, state.stepIndex, totalSteps);
+  const semanticContext = useMemo(
+    () =>
+      resolveSemanticConceptContext({
+        conceptId: concept.id,
+        lesson,
+        step,
+        teachingStage: frameworkStage,
+      }),
+    [concept.id, lesson, step, frameworkStage]
+  );
   const enrichedStage = useMemo(
     () => buildEnrichedStageContent(concept.id, lesson, step, frameworkStage),
     [concept.id, lesson, step, frameworkStage]
@@ -186,8 +197,11 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
   const xiraContext = useMemo(
     () => ({
       ...baseXiraContext,
+      conceptName: semanticContext.canonicalTopic,
+      stepTitle: semanticContext.resolvedConcept,
       visualExplanation: visualStatus
         ? [
+            `Resolved concept: ${semanticContext.resolvedConcept} (Topic: ${semanticContext.canonicalTopic}, Subject: ${semanticContext.subject}, Stage: ${frameworkStage}).`,
             `Active visual tab: ${visualStatus.activeTab}. Primary visual: ${visualStatus.primaryLabel} (${visualStatus.primaryKind}).`,
             visualStatus.selectedImage
               ? `Currently displayed educational image (${visualStatus.selectedImage.imageIndex + 1}/${visualStatus.selectedImage.totalImages}): "${visualStatus.selectedImage.title}" by ${visualStatus.selectedImage.creatorOrOrg} (${visualStatus.selectedImage.licenseName}, via ${visualStatus.selectedImage.provider}). Description: ${visualStatus.selectedImage.description}. Verified legend items: ${visualStatus.selectedImage.annotationLabels.join('; ')}.${visualStatus.selectedImage.activeAnnotationLabel ? ` Student highlighted: ${visualStatus.selectedImage.activeAnnotationLabel}.` : ''} [Grounded in verified image metadata and lesson context; do not claim direct pixel inspection.]`
@@ -198,7 +212,7 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
             .join(' ')
         : baseXiraContext.visualExplanation,
     }),
-    [baseXiraContext, visualStatus]
+    [baseXiraContext, visualStatus, semanticContext.canonicalTopic, semanticContext.resolvedConcept, semanticContext.subject, frameworkStage]
   );
   const summaryBlockDiagram = useMemo(
     () => buildConceptBlockDiagram(concept.id, lesson, step),
@@ -644,7 +658,7 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                           </div>
                           <div className="min-w-0">
                             <h1 className="font-sans text-xl sm:text-2xl font-extrabold text-[#142033] tracking-tight leading-tight">
-                              {step.title}
+                              {semanticContext.displayHeading}
                             </h1>
                             <p className="font-sans text-xs sm:text-sm text-slate-600 mt-0.5">
                               {step.subtitle || lesson.learningObjective}
@@ -690,7 +704,7 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                           ? 'Stage 2 · Visual Exploration'
                           : 'Stage 3 · Interactive Experiment & Simulation'}
                       </span>
-                      <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033]">{step.title}</h2>
+                      <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033]">{semanticContext.displayHeading}</h2>
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                         <div className="lg:col-span-7">
                           <MultimodalVisualWorkspace
@@ -717,7 +731,7 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                       <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-xs font-bold">
                         {frameworkStage === 'example' ? 'Stage 4 · Worked Example' : 'Stage 5 · Real-World Application & Media'}
                       </span>
-                      <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033]">{step.title}</h2>
+                      <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033]">{semanticContext.displayHeading}</h2>
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                         <div className="lg:col-span-7 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-5">
                           <RichTeachingContent block={enrichedStage} activeSentenceIndex={activeSentenceIdx} />

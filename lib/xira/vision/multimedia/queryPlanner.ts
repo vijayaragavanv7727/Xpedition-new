@@ -9,6 +9,7 @@
  */
 
 import { scrubPii } from '../../../security/piiScrubber';
+import { isGenericLessonHeading } from '../../../classroom/semanticConceptResolver';
 import type { MultimediaIntentDecision, MultimediaIntentInput } from './multimediaTypes';
 
 const SCIENTIFIC_SYNONYM_MAP: Readonly<Record<string, string[]>> = Object.freeze({
@@ -23,9 +24,20 @@ const SCIENTIFIC_SYNONYM_MAP: Readonly<Record<string, string[]>> = Object.freeze
   'cell structure': ['Plant cell diagram', 'Eukaryotic cell organelles'],
   'digestive system': ['Human digestive system diagram', 'Gastrointestinal tract anatomy'],
   'chemical bonding': ['Covalent bond diagram', 'Ionic bond diagram', 'Molecular geometry VSEPR'],
+  'chemical reaction': ['Chemical reaction diagram', 'Activation energy reaction diagram', 'Reactants products chemistry'],
+  'acids and bases': ['pH scale acids bases diagram', 'Acid base neutralization diagram'],
   'molecular geometry': ['Water molecule geometry', 'VSEPR molecular geometry', 'Covalent bond diagram'],
   'atomic structure': ['Bohr atom model diagram', 'Atomic structure electron shell'],
   'periodic table': ['Periodic table of elements', 'Periodic table groups'],
+  'cellular respiration': ['Cellular respiration diagram', 'Mitochondria ATP respiration'],
+  'enzymes': ['Enzyme substrate lock and key diagram', 'Enzyme catalysis activation energy'],
+  'osmosis': ['Osmosis semipermeable membrane diagram', 'Diffusion osmosis cell'],
+  'recursion': ['Recursion call stack diagram', 'Recursive tree algorithm'],
+  'supply and demand': ['Supply and demand curve diagram', 'Market equilibrium economics'],
+  'french revolution': ['French Revolution historical illustration', 'Storming of the Bastille'],
+  'industrial revolution': ['Industrial Revolution steam engine', 'Industrial Revolution factory'],
+  'volcano': ['Volcano cross section diagram', 'Magma chamber volcano'],
+  'ecosystem': ['Ecosystem food web diagram', 'Energy pyramid trophic levels'],
   'internal combustion engine': ['Four stroke engine diagram', 'Otto cycle piston'],
   'solar system': ['Solar system planets NASA', 'Planetary orbits diagram'],
   'black hole': ['Black hole NASA', 'Accretion disk astrophysics'],
@@ -111,11 +123,11 @@ export function planStepMultimediaQueries(
     }
   };
 
-  // 1. Targeted step + concept query (when step adds meaningful focus beyond concept name)
+  // 1. Targeted step + concept query (NEVER use generic headings like Overview, Introduction, Part 1, Summary!)
   const stepDistinct =
-    rawStep &&
-    !rawStep.toLowerCase().includes(normalizedConceptKey) &&
-    !/^(overview|introduction|summary|recap|quiz|assessment|checkpoint)$/i.test(rawStep);
+    Boolean(rawStep) &&
+    !isGenericLessonHeading(rawStep) &&
+    !rawStep.toLowerCase().includes(normalizedConceptKey);
 
   const modalityHint =
     intent.primaryMediaType === 'experiment_video'

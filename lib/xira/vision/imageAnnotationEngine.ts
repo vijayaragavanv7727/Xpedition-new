@@ -10,6 +10,7 @@
  */
 
 import type { MultimediaResourceV1 } from './multimedia/multimediaTypes';
+import { isGenericLessonHeading } from '../../classroom/semanticConceptResolver';
 
 export interface EducationalAnnotationItem {
   number: number;
@@ -164,6 +165,33 @@ const CONCEPT_LEGEND_TEMPLATES: readonly ConceptLegendTemplate[] = [
     ],
   },
   {
+    match: /\b(chemical reaction|reactant|stoichiometry|combustion|redox|acid[\s-]+base|neutralization|catalyst|exothermic|endothermic)\b/i,
+    storyStageTitle: 'Chemical Reaction Pathway & Conservation',
+    items: [
+      {
+        number: 1,
+        label: 'Reactants (Starting Substances)',
+        role: 'Initial Molecular State',
+        detail: 'Starting molecules whose chemical bonds hold stored potential energy before collision.',
+        buddyCue: 'Start by identifying the reactants—the original chemical substances entering the reaction.',
+      },
+      {
+        number: 2,
+        label: 'Activation Energy & Bond Rearrangement',
+        role: 'Transition State',
+        detail: 'Energy overcomes the activation barrier so existing bonds break and atoms rearrange.',
+        buddyCue: 'Notice how bonds break and atoms rearrange without creating or destroying any matter.',
+      },
+      {
+        number: 3,
+        label: 'Products & Energy Change (ΔH)',
+        role: 'Final Substances',
+        detail: 'New chemical bonds form products while releasing heat (exothermic) or absorbing heat (endothermic).',
+        buddyCue: 'Compare the resulting products with the reactants—every atom is conserved across the equation.',
+      },
+    ],
+  },
+  {
     match: /\b(solar system|planet|orbit|astronomy|nasa|galaxy|black hole)\b/i,
     storyStageTitle: 'Astronomical Observation Guide',
     items: [
@@ -196,24 +224,28 @@ export function buildEducationalImageAnnotation(params: {
   const hay = `${params.conceptName} ${params.subject} ${params.stepTitle} ${params.resource.title} ${params.resource.description}`.toLowerCase();
   const matched = CONCEPT_LEGEND_TEMPLATES.find((t) => t.match.test(hay));
 
+  const cleanFocus = isGenericLessonHeading(params.stepTitle)
+    ? `${params.conceptName} Fundamentals`
+    : params.stepTitle;
+
   const items: EducationalAnnotationItem[] = matched
     ? matched.items
     : [
-        {
-          number: 1,
-          label: params.conceptName,
-          role: 'Primary Visual Subject',
-          detail: params.resource.description || `Educational illustration for ${params.conceptName} (${params.subject}).`,
-          buddyCue: `Look closely at how this visual illustrates ${params.conceptName} in ${params.subject}.`,
-        },
-        {
-          number: 2,
-          label: params.stepTitle,
-          role: 'Current Lesson Focus',
-          detail: `Connect the visible components in "${params.resource.title}" directly to ${params.stepTitle}.`,
-          buddyCue: `Connect what you see here to our current step: ${params.stepTitle}.`,
-        },
-      ];
+      {
+        number: 1,
+        label: params.conceptName,
+        role: 'Primary Visual Subject',
+        detail: params.resource.description || `Educational illustration for ${params.conceptName} (${params.subject}).`,
+        buddyCue: `Look closely at how this visual illustrates ${params.conceptName} in ${params.subject}.`,
+      },
+      {
+        number: 2,
+        label: cleanFocus,
+        role: 'Current Lesson Focus',
+        detail: `Connect the visible components in "${params.resource.title}" directly to ${cleanFocus}.`,
+        buddyCue: `Connect what you see here directly to ${cleanFocus}.`,
+      },
+    ];
 
   const storyStageTitle = matched
     ? matched.storyStageTitle

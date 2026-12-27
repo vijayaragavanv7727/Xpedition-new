@@ -168,7 +168,7 @@ export async function searchWikimediaMultimedia(ctx: ProviderSearchContext): Pro
 
     // Down-rank/exclude non-English-only diagram filenames when learner language is English
     const nonEnglishDiagramRe =
-      /[-_ (](zh|cn|ja|ko|ru|ar|fa|he|hi|de|fr|es|pt|it|pl|nl|sv|uk|cs|tr|bs|vi|id|th|as|ta|te|ml|kn|bn)[-_ ).]?$|\b(tamil|hindi|telugu|kannada|malayalam|bengali|arabic|russian|chinese|japanese|korean|french|german|spanish|italian|portuguese|polish|turkish|dutch)\b/i;
+      /[-_ (](zh|cn|tw|ja|ko|ru|ar|fa|he|hi|de|fr|es|pt|it|pl|nl|sv|uk|cs|tr|bs|vi|id|th|as|ta|te|ml|kn|bn)(?:[-_][a-z]{2})?[-_ ).]?$|\b(tamil|hindi|telugu|kannada|malayalam|bengali|arabic|russian|chinese|japanese|korean|french|german|spanish|italian|portuguese|polish|turkish|dutch)\b/i;
     const nonLatinScriptRe = /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0DFF\u3000-\u9FFF\uAC00-\uD7AF]/;
     const isNonEnglishOnly =
       ctx.intent.language === 'english' &&
