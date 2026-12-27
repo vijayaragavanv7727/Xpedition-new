@@ -1,5 +1,11 @@
-# Exclude XIRA Model Lab, model weights, archives, local test artifacts & docs from Vercel deployment bundles
+# Exclude XIRA labs, Blender source files, model weights, archives & local test artifacts from Vercel deployment bundles
 xira/model-lab/
+xira/vision-lab/
+xira/world-graphics-lab/
+assets-src/
+tools/blender/
+*.blend
+*.blend1
 *.zip
 *.gguf
 *.safetensors
