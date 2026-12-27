@@ -13,6 +13,7 @@ import {
   Coins,
   Compass,
   ExternalLink,
+  Eye,
   Flame,
   Gem,
   HelpCircle,
@@ -37,6 +38,7 @@ import {
   getBuildingById,
   getBuildingWorldPosition,
   getNextUpgradeSpec,
+  getUnlockedBuildingsForLevel,
   type BuildingTier,
   type KingdomBuildingDefinition,
 } from '@/lib/world3d/buildings';
@@ -80,6 +82,7 @@ import {
   WorldOnboardingModal,
   type WorldDrawerTab,
 } from './WorldHudPanels';
+import { DevLevelPreviewPanel, isDevLevelPreviewAllowed } from './DevLevelPreviewPanel';
 
 // Preload ONLY Chapter-1 core + lightweight LOD1 forest GLBs (Chapters 2–10 lazy-load on unlock!)
 useGLTF.preload('/world3d/models/academy_hall.glb');
@@ -163,6 +166,8 @@ export default function KingdomWorld3D() {
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const [upgradingBuildingId, setUpgradingBuildingId] = useState<string | null>(null);
   const [celebrating, setCelebrating] = useState<boolean>(false);
+  const [devPreviewAllowed, setDevPreviewAllowed] = useState<boolean>(false);
+  const [previewLevel, setPreviewLevel] = useState<number | null>(null);
 
   // Kingdom state (hydrated from cached snapshot + verified XPEDITION learning store)
   const [kingdom, setKingdom] = useState<CachedKingdomSnapshot>(() => loadCachedKingdomSnapshot());
@@ -213,6 +218,21 @@ export default function KingdomWorld3D() {
       }
       const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
       if (mq?.matches) setReducedMotion(true);
+
+      const allowPreview = isDevLevelPreviewAllowed();
+      setDevPreviewAllowed(allowPreview);
+      if (allowPreview) {
+        const params = new URLSearchParams(window.location.search);
+        const qp = params.get('levelPreview');
+        if (qp !== null) {
+          const parsed = Number(qp);
+          if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 100) {
+            setPreviewLevel(Math.round(parsed));
+          } else if (qp === '' || qp === 'true' || qp === 'on') {
+            setPreviewLevel(1);
+          }
+        }
+      }
     }
 
     // Hydrate verified learning progress from existing XPEDITION store
@@ -269,7 +289,33 @@ export default function KingdomWorld3D() {
     () => resolveEnvironmentLighting(kingdom.timeOfDay, kingdom.weather, presetConfig),
     [kingdom.timeOfDay, kingdom.weather, presetConfig]
   );
-  const levelSnap = useMemo(() => resolvePlayerLevelFromXp(kingdom.totalXp), [kingdom.totalXp]);
+  const realLevelSnap = useMemo(() => resolvePlayerLevelFromXp(kingdom.totalXp), [kingdom.totalXp]);
+  const levelSnap = useMemo(
+    () =>
+      previewLevel !== null
+        ? resolvePlayerLevelFromXp(cumulativeXpForLevel(previewLevel))
+        : realLevelSnap,
+    [previewLevel, realLevelSnap]
+  );
+  const effectiveBuildingTiers = useMemo<Record<string, BuildingTier>>(() => {
+    if (previewLevel === null) return kingdom.buildingTiers;
+    const tiers: Record<string, BuildingTier> = {};
+    for (const b of KINGDOM_BUILDINGS) {
+      if (b.unlockLevel > previewLevel) continue;
+      let highest: BuildingTier = 1;
+      for (const t of b.tiers) {
+        if (t.minPlayerLevel <= previewLevel && t.tier > highest) {
+          highest = t.tier;
+        }
+      }
+      tiers[b.id] = highest;
+    }
+    return tiers;
+  }, [previewLevel, kingdom.buildingTiers]);
+  const unlockedBuildingsCount = useMemo(
+    () => getUnlockedBuildingsForLevel(previewLevel ?? Math.max(5, levelSnap.level)).length,
+    [previewLevel, levelSnap.level]
+  );
   const missions = useMemo(
     () => evaluateMissionProgress(counters, new Set(kingdom.claimedMissions), levelSnap.chapter.chapter),
     [counters, kingdom.claimedMissions, levelSnap.chapter.chapter]
@@ -326,6 +372,7 @@ export default function KingdomWorld3D() {
 
   const handleUpgradeBuilding = useCallback(
     (building: KingdomBuildingDefinition) => {
+      if (previewLevel !== null) return; // Never mutate real player state in Level Preview Mode
       const currentTier = (kingdom.buildingTiers[building.id] ?? 1) as BuildingTier;
       const next = getNextUpgradeSpec(building, currentTier);
       if (!next) return;
@@ -556,8 +603,8 @@ export default function KingdomWorld3D() {
             selectedId={selectedBuilding?.id ?? null}
             onSelect={handleSelectBuilding}
             preset={presetConfig}
-            playerLevel={Math.max(5, levelSnap.level)}
-            buildingTiers={kingdom.buildingTiers}
+            playerLevel={previewLevel !== null ? previewLevel : Math.max(5, levelSnap.level)}
+            buildingTiers={effectiveBuildingTiers}
             nightGlowFactor={envLighting.nightGlowFactor}
             upgradingBuildingId={upgradingBuildingId}
             reducedMotion={reducedMotion}
@@ -566,7 +613,7 @@ export default function KingdomWorld3D() {
             shadowsEnabled={presetConfig.shadowsEnabled}
             reducedMotion={reducedMotion}
             primaryVillagerPosRef={primaryVillagerPosRef}
-            playerLevel={Math.max(5, levelSnap.level)}
+            playerLevel={previewLevel !== null ? previewLevel : Math.max(5, levelSnap.level)}
             maxVillagers={presetConfig.id === 'low' ? 3 : 6}
             celebrating={celebrating}
             isNight={kingdom.timeOfDay === 'night'}
@@ -727,8 +774,35 @@ export default function KingdomWorld3D() {
               >
                 <Activity className="w-3.5 h-3.5" />
               </button>
+              {devPreviewAllowed && (
+                <button
+                  type="button"
+                  data-hud="dev-preview-toggle"
+                  onClick={() => setPreviewLevel((cur) => (cur === null ? levelSnap.level : null))}
+                  className={`ml-0.5 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
+                    previewLevel !== null
+                      ? 'bg-amber-400 text-slate-950 shadow'
+                      : 'bg-amber-500/20 text-amber-200 hover:bg-amber-500/35 border border-amber-400/35'
+                  }`}
+                  title="Developer-Only Level Preview Mode (Isolated Synthetic State)"
+                >
+                  <Eye className="w-3 h-3" />
+                  <span>Preview</span>
+                </button>
+              )}
             </div>
           </div>
+
+          {devPreviewAllowed && previewLevel !== null && (
+            <DevLevelPreviewPanel
+              previewLevel={previewLevel}
+              levelSnap={levelSnap}
+              unlockedBuildingsCount={unlockedBuildingsCount}
+              diagnostics={diagnostics}
+              onSelectLevel={(lvl) => setPreviewLevel(lvl)}
+              onExit={() => setPreviewLevel(null)}
+            />
+          )}
 
           {showDiagnostics && diagnostics && (
             <div className="pointer-events-auto rounded-xl bg-slate-950/90 backdrop-blur-md border border-sky-400/35 px-3 py-2 text-[10px] font-mono text-sky-100 space-y-0.5 shadow-xl min-w-[215px]">
