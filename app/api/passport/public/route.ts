@@ -1,9 +1,23 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
 import { requireServerAuth } from '@/lib/auth/serverAuth';
 import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
+import { createClient as createServerSupabaseClient } from '@/lib/supabase/server';
 
 export const runtime = 'nodejs';
+
+const PRIVACY_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+  'X-Robots-Tag': 'noindex, nofollow',
+};
+
+function createAnonSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
 
 export interface PublicPassportSnapshot {
   shareToken: string;
@@ -37,21 +51,37 @@ export async function GET(request: Request) {
   if (!TOKEN_RE.test(token)) {
     return NextResponse.json(
       { ok: false, error: 'Passport link is private, invalid, or has been revoked.' },
-      { status: 404, headers: { 'Cache-Control': 'no-store' } }
+      { status: 404, headers: PRIVACY_HEADERS }
     );
+  }
+
+  // Primary: Hardened zero-enumeration Supabase RPC (Migration 011)
+  const anon = createAnonSupabase();
+  if (anon) {
+    try {
+      const { data, error } = await anon.rpc('get_public_passport_by_token', { p_token: token });
+      if (!error && Array.isArray(data) && data.length > 0 && data[0]?.sanitized_snapshot) {
+        return NextResponse.json(
+          { ok: true, snapshot: data[0].sanitized_snapshot, source: 'supabase' },
+          { status: 200, headers: PRIVACY_HEADERS }
+        );
+      }
+    } catch {
+      // Fall through cleanly to local fallback if Migration 011 is pending
+    }
   }
 
   const record = PUBLIC_SNAPSHOTS.get(token);
   if (!record) {
     return NextResponse.json(
       { ok: false, error: 'Passport link is private or has been revoked.' },
-      { status: 404, headers: { 'Cache-Control': 'no-store' } }
+      { status: 404, headers: PRIVACY_HEADERS }
     );
   }
 
   return NextResponse.json(
-    { ok: true, snapshot: record.snapshot },
-    { status: 200, headers: { 'Cache-Control': 'public, max-age=60' } }
+    { ok: true, snapshot: record.snapshot, source: 'ephemeral_memory' },
+    { status: 200, headers: PRIVACY_HEADERS }
   );
 }
 
@@ -78,7 +108,22 @@ export async function POST(request: Request) {
       PUBLIC_SNAPSHOTS.delete(existing);
       OWNER_TO_TOKEN.delete(user.id);
     }
-    return NextResponse.json({ ok: true, published: false, shareToken: null }, { status: 200 });
+    try {
+      const sb = await createServerSupabaseClient();
+      if (sb) {
+        await sb
+          .from('passport_public_shares')
+          .update({ is_active: false, revoked_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+          .eq('user_id', user.id)
+          .eq('is_active', true);
+      }
+    } catch {
+      // Migration 011 pending on hosted DB
+    }
+    return NextResponse.json(
+      { ok: true, published: false, shareToken: null },
+      { status: 200, headers: PRIVACY_HEADERS }
+    );
   }
 
   if (action === 'publish') {
@@ -123,9 +168,34 @@ export async function POST(request: Request) {
     OWNER_TO_TOKEN.set(user.id, shareToken);
     PUBLIC_SNAPSHOTS.set(shareToken, { ownerId: user.id, snapshot: snap });
 
+    let persistedToDb = false;
+    try {
+      const sb = await createServerSupabaseClient();
+      if (sb) {
+        const nowIso = new Date().toISOString();
+        await sb
+          .from('passport_public_shares')
+          .update({ is_active: false, revoked_at: nowIso, updated_at: nowIso })
+          .eq('user_id', user.id)
+          .eq('is_active', true);
+        const { error: insErr } = await sb.from('passport_public_shares').insert({
+          user_id: user.id,
+          share_token: shareToken,
+          is_active: true,
+          show_name: body.showName !== false,
+          show_progress: body.showProgress !== false,
+          sanitized_snapshot: snap,
+          updated_at: nowIso,
+        });
+        if (!insErr) persistedToDb = true;
+      }
+    } catch {
+      // Migration 011 pending on hosted DB
+    }
+
     return NextResponse.json(
-      { ok: true, published: true, shareToken, snapshot: snap },
-      { status: 200 }
+      { ok: true, published: true, shareToken, snapshot: snap, persistedToDb },
+      { status: 200, headers: PRIVACY_HEADERS }
     );
   }
 

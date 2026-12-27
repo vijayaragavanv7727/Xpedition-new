@@ -112,7 +112,8 @@ describe('Phase 4B.3 — Security, Privacy & Migration 011 Verification', () => 
 
     assert.match(upSql, /ENABLE ROW LEVEL SECURITY/i);
     assert.match(upSql, /auth\.uid\(\)\s*=\s*user_id/i);
-    assert.match(upSql, /is_active\s*=\s*true/i);
+    assert.match(upSql, /REVOKE ALL ON public\.passport_public_shares FROM anon/i);
+    assert.match(upSql, /get_public_passport_by_token/i);
     assert.match(upSql, /xp_pub_/i);
     assert.match(downSql, /DROP TABLE IF EXISTS public\.passport_public_shares/i);
   });

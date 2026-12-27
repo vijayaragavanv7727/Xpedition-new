@@ -6,11 +6,15 @@
 -- ============================================================================
 
 -- 1. Composite indexes for hot learner classroom & adaptive mastery read paths
-CREATE INDEX IF NOT EXISTS idx_classroom_sessions_user_updated
-  ON public.classroom_sessions (user_id, updated_at DESC);
-
-CREATE INDEX IF NOT EXISTS idx_classroom_sessions_user_concept
-  ON public.classroom_sessions (user_id, concept_id);
+DO $$
+BEGIN
+  IF to_regclass('public.classroom_sessions') IS NOT NULL THEN
+    CREATE INDEX IF NOT EXISTS idx_classroom_sessions_user_updated
+      ON public.classroom_sessions (user_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_classroom_sessions_user_concept
+      ON public.classroom_sessions (user_id, concept_id);
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_learner_evidence_user_occurred
   ON public.learner_evidence_events (user_id, occurred_at DESC);

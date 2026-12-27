@@ -23,12 +23,35 @@ export async function GET() {
 
   const services: Record<string, { status: 'healthy' | 'degraded' | 'offline'; details?: string }> = {};
 
-  // 1. Supabase Database & Auth status
+  // 1. Supabase Database & Auth readiness (no quota-consuming queries or secret exposure)
   if (isSupabaseConfigured) {
     services.database = { status: 'healthy', details: 'Cloud persistence configured' };
+    services.auth = { status: 'healthy', details: 'Supabase GoTrue authentication configured' };
   } else {
     services.database = { status: 'degraded', details: 'Local offline persistence mode' };
+    services.auth = { status: 'degraded', details: 'Authentication provider not configured' };
   }
+
+  // 1b. Free-tier AI & multimedia provider configuration readiness (boolean presence only — zero API calls)
+  const groqConfigured = Boolean(process.env.GROQ_API_KEY?.trim()) && process.env.GROQ_ENABLED !== 'false';
+  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim()) && process.env.GEMINI_ENABLED !== 'false';
+  const youtubeConfigured = Boolean(process.env.YOUTUBE_API_KEY?.trim());
+  services.aiProviders = {
+    status: groqConfigured || geminiConfigured ? 'healthy' : 'degraded',
+    details: `Groq=${groqConfigured ? 'ready' : 'off'}, Gemini=${geminiConfigured ? 'ready' : 'off'}, YouTube=${youtubeConfigured ? 'ready' : 'off'}`,
+  };
+
+  // 1c. Paid & experimental AI guardrail verification
+  const paidFlagsSafe =
+    process.env.PAID_AI_ENABLED !== 'true' &&
+    process.env.SARVAM_TTS_ENABLED !== 'true' &&
+    process.env.COMFYUI_ENABLED !== 'true' &&
+    process.env.XIRA_SLM_ENABLED !== 'true' &&
+    process.env.XIRA_GENERATIVE_IMAGE_ENABLED !== 'true';
+  services.costGuardrails = {
+    status: paidFlagsSafe ? 'healthy' : 'degraded',
+    details: paidFlagsSafe ? 'Free-tier-only guardrails active' : 'One or more experimental/paid flags enabled',
+  };
 
   // 2. Cache status
   const cache = getCacheAdapter();
@@ -82,6 +105,8 @@ export async function GET() {
 
   return NextResponse.json(
     {
+      liveness: 'ok',
+      readiness: overallStatus,
       status: overallStatus,
       version: '1.0.0',
       uptimeSeconds: Math.floor(process.uptime()),
