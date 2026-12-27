@@ -27,7 +27,7 @@ export default function ClassPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#060B18] flex items-center justify-center p-6">
+        <div className="min-h-screen bg-[#EFE6D5] flex items-center justify-center p-6">
           <Skeleton variant="card" height={360} className="max-w-xl w-full" />
         </div>
       }

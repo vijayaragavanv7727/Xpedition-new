@@ -2,15 +2,12 @@
 
 import React from 'react';
 import {
-  BookOpen,
-  HelpCircle,
-  Volume2,
-  Lightbulb,
+  Headphones,
   FileText,
-  Calculator,
   Layers,
   Link2,
-  Calendar,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { ClassroomToolType } from './types';
 
@@ -25,174 +22,121 @@ export interface ClassroomToolbarProps {
   isAudioPlaying?: boolean;
   onToggleAudio?: () => void;
   conceptProgress?: number;
-  /** Checks answered correctly on the FIRST attempt (evidence, not clicks). */
   checksFirstTry?: number;
-  /** Total checks in the lesson. */
   checksTotal?: number;
+  onPreviousStep?: () => void;
+  onNextStep?: () => void;
+  canGoPrevious?: boolean;
+  canGoNext?: boolean;
+  isLastStep?: boolean;
   className?: string;
 }
 
-export const ClassroomToolbar: React.FC<ClassroomToolbarProps> = React.memo(({
-  activeTool,
-  onSelectTool,
-  hasFormulas = false,
-  hasQuestions = true,
-  hasHint = true,
-  hasFlashcards = true,
-  hasSources = true,
-  isAudioPlaying = false,
-  onToggleAudio,
-  conceptProgress = 0,
-  checksFirstTry = 0,
-  checksTotal = 0,
-  className = '',
-}) => {
-  const tools = React.useMemo(() => [
-    {
-      id: 'lesson' as ClassroomToolType,
-      label: 'Lesson',
-      icon: <BookOpen className="w-[18px] h-[18px] lg:w-[22px] lg:h-[22px]" />,
-    },
-    ...(hasQuestions
-      ? [
-          {
-            id: 'questions' as ClassroomToolType,
-            label: 'Questions',
-            icon: <HelpCircle className="w-[18px] h-[18px] lg:w-[22px] lg:h-[22px]" />,
-          },
-        ]
-      : []),
-    ...(onToggleAudio
-      ? [
-          {
-            id: 'audio' as ClassroomToolType,
-            label: isAudioPlaying ? 'Mute' : 'Audio',
-            icon: <Volume2 className={`w-[18px] h-[18px] lg:w-[22px] lg:h-[22px] ${isAudioPlaying ? 'text-cyan-400 animate-pulse' : ''}`} />,
-            isAudioToggle: true,
-          },
-        ]
-      : []),
-    ...(hasHint
-      ? [
-          {
-            id: 'hint' as ClassroomToolType,
-            label: 'Hint',
-            icon: <Lightbulb className="w-[18px] h-[18px] lg:w-[22px] lg:h-[22px]" />,
-          },
-        ]
-      : []),
-    {
-      id: 'notes' as ClassroomToolType,
-      label: 'Notes',
-      icon: <FileText className="w-[18px] h-[18px] lg:w-[22px] lg:h-[22px]" />,
-    },
-    ...(hasFormulas
-      ? [
-          {
-            id: 'formula' as ClassroomToolType,
-            label: 'Formula',
-            icon: <Calculator className="w-[18px] h-[18px] lg:w-[22px] lg:h-[22px]" />,
-          },
-        ]
-      : []),
-    ...(hasFlashcards
-      ? [
-          {
-            id: 'flashcards' as ClassroomToolType,
-            label: 'Cards',
-            icon: <Layers className="w-[18px] h-[18px] lg:w-[22px] lg:h-[22px]" />,
-          },
-        ]
-      : []),
-    ...(hasSources
-      ? [
-          {
-            id: 'sources' as ClassroomToolType,
-            label: 'Sources',
-            icon: <Link2 className="w-[18px] h-[18px] lg:w-[22px] lg:h-[22px]" />,
-          },
-        ]
-      : []),
-  ], [hasQuestions, onToggleAudio, isAudioPlaying, hasHint, hasFormulas, hasFlashcards, hasSources]);
+export const ClassroomToolbar: React.FC<ClassroomToolbarProps> = React.memo(
+  ({
+    activeTool,
+    onSelectTool,
+    isAudioPlaying = false,
+    onToggleAudio,
+    onPreviousStep,
+    onNextStep,
+    canGoPrevious = false,
+    canGoNext = true,
+    isLastStep = false,
+    className = '',
+  }) => {
+    const tools: Array<{
+      id: ClassroomToolType;
+      label: string;
+      icon: React.ReactNode;
+      onClick: () => void;
+      active: boolean;
+    }> = [
+      {
+        id: 'audio',
+        label: isAudioPlaying ? 'Mute' : 'Audio',
+        icon: <Headphones className={`w-4 h-4 ${isAudioPlaying ? 'text-[#14543D]' : 'text-[#142033]'}`} />,
+        onClick: () => (onToggleAudio ? onToggleAudio() : onSelectTool('audio')),
+        active: isAudioPlaying,
+      },
+      {
+        id: 'notes',
+        label: 'Notes',
+        icon: <FileText className="w-4 h-4 text-[#142033]" />,
+        onClick: () => onSelectTool('notes'),
+        active: activeTool === 'notes',
+      },
+      {
+        id: 'flashcards',
+        label: 'Flashcards',
+        icon: <Layers className="w-4 h-4 text-[#142033]" />,
+        onClick: () => onSelectTool('flashcards'),
+        active: activeTool === 'flashcards',
+      },
+      {
+        id: 'sources',
+        label: 'Resources',
+        icon: <Link2 className="w-4 h-4 text-[#142033]" />,
+        onClick: () => onSelectTool('sources'),
+        active: activeTool === 'sources',
+      },
+    ];
 
-  return (
-    <div className={`relative flex items-center justify-center max-w-full min-w-0 ${className}`}>
+    return (
       <nav
-        aria-label="Classroom learning tools"
-        className="relative flex items-center justify-start sm:justify-center gap-0.5 sm:gap-1 lg:gap-2 px-1.5 sm:px-3 lg:px-4 py-1 lg:py-1.5 rounded-2xl bg-[#0A1230]/80 border border-sky-400/20 backdrop-blur-md shadow-[0_14px_40px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.08)] overflow-x-auto select-none no-scrollbar max-w-full"
+        aria-label="Classroom tools and lesson navigation"
+        className={`w-full max-w-[760px] rounded-2xl bg-[#F8F3E8]/98 border border-[#D8C6AB] px-2.5 sm:px-5 py-1.5 sm:py-2 shadow-[0_12px_30px_rgba(45,28,14,0.22)] flex flex-wrap items-center justify-between gap-2 ${className}`}
       >
-        {/* Leftmost Glowing Indicator Bar (from reference) */}
-        <div className="hidden sm:block w-1 h-6 rounded-full bg-gradient-to-b from-sky-400 to-cyan-500 shadow-[0_0_8px_rgba(56,189,248,0.8)] mr-1 shrink-0" />
-
-        {tools.map((t) => {
-          const isActive = activeTool === t.id || (!activeTool && t.id === 'lesson');
-          return (
+        {/* Left 4 Classroom Tools (Matches Reference 2) */}
+        <div className="flex items-center gap-0.5 sm:gap-2">
+          {tools.map((t) => (
             <button
               key={t.id}
               type="button"
-              aria-label={t.label}
-              aria-pressed={t.isAudioToggle ? isAudioPlaying : isActive}
-              onClick={() => {
-                if (t.isAudioToggle && onToggleAudio) {
-                  onToggleAudio();
-                } else {
-                  onSelectTool(t.id);
-                }
-              }}
-              className={`group flex flex-col items-center justify-center gap-1 px-2 sm:px-3 lg:px-4 py-1 min-h-[46px] lg:min-h-[54px] min-w-[52px] sm:min-w-[62px] lg:min-w-[74px] rounded-xl transition-all shrink-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 ${
-                isActive
-                  ? 'bg-sky-500/15 text-white border border-sky-400/45 shadow-[0_0_16px_rgba(56,189,248,0.35)]'
-                  : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] border border-transparent'
+              onClick={t.onClick}
+              className={`flex flex-col items-center justify-center gap-0.5 px-2 sm:px-3.5 py-1 sm:py-1.5 rounded-xl transition-colors cursor-pointer ${
+                t.active
+                  ? 'bg-[#E3ECE5] text-[#14543D]'
+                  : 'hover:bg-[#EFE7D8] text-[#142033]'
               }`}
             >
-              <div
-                className={`transition-transform duration-200 group-hover:scale-110 ${
-                  isActive ? 'text-sky-300' : 'text-slate-300 group-hover:text-white'
-                }`}
-              >
-                {t.icon}
-              </div>
-              <span
-                className={`text-[10px] sm:text-[11px] lg:text-[12px] font-sans font-medium tracking-tight leading-none ${
-                  isActive ? 'text-sky-200 font-semibold' : 'text-slate-300'
-                }`}
-              >
+              {t.icon}
+              <span className="font-sans text-[10px] sm:text-[11px] font-semibold leading-tight">
                 {t.label}
               </span>
             </button>
-          );
-        })}
+          ))}
+        </div>
 
-        {/* Progress: position in the lesson + first-try evidence (never step XP) */}
-        <div data-testid="dock-progress" role="group" aria-label="Progress" className="flex items-center gap-1.5 pl-1 sm:pl-2 ml-0.5 sm:ml-1 border-l border-white/[0.08] shrink-0">
-          <div className="flex flex-col items-center justify-center px-1.5 sm:px-2 py-0.5 rounded-lg bg-white/[0.03] text-center" title="Position in this lesson">
-            <span className="text-[10px] sm:text-[11px] font-mono text-cyan-400 font-bold leading-none">
-              {conceptProgress}%
-            </span>
-            <span className="text-[9px] sm:text-[10px] text-slate-400 font-sans leading-none mt-0.5">
-              Lesson
-            </span>
-          </div>
-
-          {checksTotal > 0 && (
-            <div
-              data-testid="evidence-badge"
-              className="flex flex-col items-center justify-center px-2 py-0.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-center"
-              title="Checks answered correctly on the first attempt"
+        {/* Right Previous & Next Controls (Matches Reference 2) */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+          {onPreviousStep && (
+            <button
+              type="button"
+              onClick={onPreviousStep}
+              disabled={!canGoPrevious}
+              className="inline-flex items-center gap-1 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-white hover:bg-[#F2ECE0] disabled:opacity-45 border border-[#DDD2BE] text-xs font-bold text-[#142033] shadow-xs transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
-              <span className="text-[10px] sm:text-[11px] font-mono font-bold leading-none">
-                {checksFirstTry}/{checksTotal}
-              </span>
-              <span className="text-[9px] sm:text-[10px] text-slate-400 font-sans leading-none mt-0.5">First try</span>
-            </div>
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span className="hidden xs:inline sm:inline">Previous</span>
+            </button>
+          )}
+          {onNextStep && (
+            <button
+              type="button"
+              onClick={onNextStep}
+              disabled={!canGoNext}
+              className="inline-flex items-center gap-1 px-3 sm:px-5 py-1.5 sm:py-2 rounded-xl bg-[#14543D] hover:bg-[#104431] disabled:opacity-45 text-xs font-bold text-white shadow-sm transition-colors cursor-pointer disabled:cursor-not-allowed"
+            >
+              <span>{isLastStep ? 'Summary' : 'Next'}</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
           )}
         </div>
       </nav>
-    </div>
-  );
-});
+    );
+  }
+);
 
 ClassroomToolbar.displayName = 'ClassroomToolbar';
-
 export default ClassroomToolbar;
-

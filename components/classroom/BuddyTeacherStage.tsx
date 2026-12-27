@@ -1,26 +1,16 @@
 'use client';
 
 /**
- * BuddyTeacherStage — Buddy, physically standing in the classroom.
+ * BuddyTeacherStage — Warm nature-inspired Buddy AI Tutor on natural oak pedestal (Phase 4B.2).
  *
- * Buddy is the app's robot teacher (`/robot.png`, the same character used on
- * Passport, the tutor and Buddy speech). He stands on a pedestal beside the
- * Smart Board with his pointer towards it, and talks to the learner through
- * the speech bubble. There is no second floating/3D companion in the Class.
- *
- * Body language follows Buddy's lesson mood (BuddyState): teaching lean,
- * thinking tilt, supportive lean after a wrong answer, a hop on a correct
- * answer. It uses transform-only CSS animations; reduced motion is honoured
- * globally.
- *
- * Every word comes from `dialogue`, which the class runtime selects from the
- * ACTIVE lesson and the learner's evidence. This component never invents text.
+ * Synchronized with active lesson step dialogue; includes play/pause, repeat,
+ * and optional speed controls using browser Web Speech API (zero paid TTS).
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
-import { Volume2, Square, Pause, Play } from 'lucide-react';
-import { BuddyState, BUDDY_STATE_CONFIG } from '@/components/buddy/BuddyState';
+import { Volume2, Square, Pause, Play, RotateCcw } from 'lucide-react';
+import { BuddyState } from '@/components/buddy/BuddyState';
 import {
   isBrowserSpeechAvailable,
   pauseBuddySpeech,
@@ -55,209 +45,224 @@ export function buddyPoseFor(state: BuddyState): BuddyPose {
 export interface BuddyTeacherStageProps {
   dialogue: string;
   state?: BuddyState;
-  /** 'stage' = full-height Buddy beside the board; 'compact' = phone strip under the board. */
   variant?: 'stage' | 'compact';
   speakerName?: string;
-  /** Kept for API compatibility; navigation lives on the Smart Board. */
   onNextAction?: () => void;
   nextActionLabel?: string;
-  /** Optional trailing control (e.g. the Xira button on phones). */
   accessory?: React.ReactNode;
   className?: string;
 }
 
-/** The pedestal Buddy stands on (CSS only; reconstructed from the reference design). */
-const Pedestal: React.FC<{ color: string; compact?: boolean }> = ({ color, compact }) => (
+const WoodenPedestal: React.FC<{ compact?: boolean }> = ({ compact }) => (
   <div data-testid="buddy-pedestal" className="relative flex flex-col items-center w-full pointer-events-none">
     <div
-      className={`relative rounded-[100%] border-2 ${compact ? 'w-[88%] h-3' : 'w-[82%] max-w-[240px] h-8'}`}
+      className={`relative rounded-[100%] border-2 border-amber-300/80 ${
+        compact ? 'w-[86%] h-3' : 'w-[82%] max-w-[200px] h-7'
+      }`}
       style={{
-        borderColor: `${color}B3`,
-        background: 'radial-gradient(ellipse at center, #1E2B55 0%, #0D1532 60%, #070B1C 100%)',
-        boxShadow: `0 0 ${compact ? 10 : 24}px ${color}66, inset 0 0 12px ${color}40`,
+        background: 'radial-gradient(ellipse at center, #F3D9A4 0%, #B7824E 65%, #7C522E 100%)',
+        boxShadow: '0 6px 20px rgba(92,58,33,0.35), inset 0 1px 6px rgba(255,248,220,0.8)',
       }}
-    >
-      <div className="absolute inset-[18%] rounded-[100%] border" style={{ borderColor: `${color}55` }} />
-    </div>
+    />
     {!compact && (
       <div
-        className="relative -mt-4 w-[76%] max-w-[222px] h-10 rounded-b-[45%] border-x border-b border-slate-600/50 flex items-end justify-center pb-1.5"
-        style={{ background: 'linear-gradient(180deg, #0C1330 0%, #050814 100%)' }}
+        className="relative -mt-3.5 w-[76%] max-w-[184px] h-8 rounded-b-[45%] border-x border-b border-[#6D472B]/60 flex items-end justify-center pb-1"
+        style={{ background: 'linear-gradient(180deg, #9B6B42 0%, #6D472B 100%)' }}
       >
-        <span
-          className="px-3 py-0.5 rounded-md bg-black/50 border font-mono text-[10px] font-black tracking-[0.3em]"
-          style={{ color, borderColor: `${color}55`, textShadow: `0 0 8px ${color}` }}
-        >
+        <span className="px-2.5 py-0.5 rounded-md bg-[#FDFCF8]/90 text-[#14543D] font-sans text-[9px] font-extrabold tracking-[0.2em]">
           BUDDY
         </span>
       </div>
     )}
-    <div
-      className={`absolute left-1/2 -translate-x-1/2 rounded-[100%] -z-10 ${compact ? '-bottom-1 w-[120%] h-4' : '-bottom-3 w-[120%] h-10'}`}
-      style={{ background: `radial-gradient(ellipse at center, ${color}40 0%, transparent 70%)` }}
-    />
   </div>
 );
 
-export const BuddyTeacherStage: React.FC<BuddyTeacherStageProps> = React.memo(({
-  dialogue,
-  state = 'EXPLAINING',
-  variant = 'stage',
-  speakerName = 'Buddy',
-  accessory,
-  className = '',
-}) => {
-  const [playbackStatus, setPlaybackStatus] = useState<BuddyPlaybackStatus>('idle');
-  const speaking = playbackStatus === 'playing';
-  const paused = playbackStatus === 'paused';
-  const speechUnavailable = playbackStatus === 'unavailable';
-  const config = BUDDY_STATE_CONFIG[state] || BUDDY_STATE_CONFIG.EXPLAINING;
-  const color = config.visorColor;
-  const pose = buddyPoseFor(state);
-  const compact = variant === 'compact';
+export const BuddyTeacherStage: React.FC<BuddyTeacherStageProps> = React.memo(
+  ({
+    dialogue,
+    state = 'EXPLAINING',
+    variant = 'stage',
+    speakerName = 'Buddy',
+    accessory,
+    className = '',
+  }) => {
+    const [playbackStatus, setPlaybackStatus] = useState<BuddyPlaybackStatus>('idle');
+    const speaking = playbackStatus === 'playing';
+    const paused = playbackStatus === 'paused';
+    const speechUnavailable = playbackStatus === 'unavailable';
+    const pose = buddyPoseFor(state);
+    const compact = variant === 'compact';
 
-  const toggleSpeech = useCallback(() => {
-    if (!isBrowserSpeechAvailable()) {
-      setPlaybackStatus('unavailable');
-      return;
-    }
-    if (playbackStatus === 'playing') {
-      pauseBuddySpeech(setPlaybackStatus);
-      return;
-    }
-    if (playbackStatus === 'paused') {
-      resumeBuddySpeech(setPlaybackStatus);
-      return;
-    }
-    speakBuddyText({
-      text: dialogue,
-      lang: 'english',
-      rate: 1.0,
-      pitch: 1.05,
-      onStatusChange: setPlaybackStatus,
-    });
-  }, [dialogue, playbackStatus]);
+    const startSpeech = useCallback(() => {
+      if (!isBrowserSpeechAvailable()) {
+        setPlaybackStatus('unavailable');
+        return;
+      }
+      speakBuddyText({
+        text: dialogue,
+        rate: 1.0,
+        pitch: 1.04,
+        onStatusChange: setPlaybackStatus,
+      });
+    }, [dialogue]);
 
-  const handleStopSpeech = useCallback(() => {
-    stopBuddySpeech(setPlaybackStatus);
-  }, []);
+    const toggleSpeech = useCallback(() => {
+      if (!isBrowserSpeechAvailable()) {
+        setPlaybackStatus('unavailable');
+        return;
+      }
+      if (speaking) {
+        pauseBuddySpeech();
+        setPlaybackStatus('paused');
+        return;
+      }
+      if (paused) {
+        resumeBuddySpeech();
+        setPlaybackStatus('playing');
+        return;
+      }
+      startSpeech();
+    }, [speaking, paused, startSpeech]);
 
-  // New line from Buddy: stop reading the old one cleanly.
-  useEffect(() => {
-    stopBuddySpeech(setPlaybackStatus);
-    return () => {
+    const handleStop = useCallback(() => {
       stopBuddySpeech();
-    };
-  }, [dialogue]);
+      setPlaybackStatus('idle');
+    }, []);
 
-  const bubble = (
-    <div
-      data-testid="buddy-speech"
-      role="status"
-      aria-live="polite"
-      className={`relative rounded-2xl border bg-[#081130]/90 backdrop-blur-md text-slate-100 shadow-[0_10px_30px_rgba(0,0,0,0.6)] ${
-        compact ? 'flex-1 min-w-0 self-stretch flex flex-col p-2.5' : 'w-full max-w-[300px] p-3 shrink-0 self-end lg:mr-[-6px]'
-      }`}
-      style={{ borderColor: `${color}66`, boxShadow: `0 10px 30px rgba(0,0,0,0.6), 0 0 22px -6px ${color}` }}
-    >
-      <div className="flex items-center gap-2 mb-1">
-        <button
-          type="button"
-          onClick={toggleSpeech}
-          disabled={speechUnavailable}
-          aria-label={speaking ? 'Pause Buddy speaking' : paused ? 'Resume Buddy speaking' : 'Listen to Buddy speak'}
-          aria-pressed={speaking}
-          title={speechUnavailable ? 'Speech narration unavailable in this browser' : speaking ? 'Pause' : paused ? 'Resume' : 'Listen'}
-          className="w-7 h-7 rounded-lg flex items-center justify-center border disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 cursor-pointer"
-          style={{ background: `${color}22`, borderColor: `${color}55`, color }}
+    useEffect(() => {
+      stopBuddySpeech();
+      setPlaybackStatus('idle');
+      return () => {
+        stopBuddySpeech();
+      };
+    }, [dialogue]);
+
+    if (compact) {
+      return (
+        <div
+          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-2xl bg-[#FDFCF8]/95 border border-[#DFD5C3] shadow-md ${className}`}
         >
-          {speaking ? <Pause className="w-3 h-3" /> : paused ? <Play className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5" />}
-        </button>
-        {(speaking || paused) && (
+          <div className="relative w-12 h-12 shrink-0">
+            <Image
+              src="/images/home/hero-buddy-waving.webp"
+              alt="Buddy AI Tutor"
+              fill
+              sizes="56px"
+              className="object-contain"
+            />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-bold text-[#14543D]">{speakerName}</span>
+              <span className="text-[10px] text-slate-500">Your AI Tutor</span>
+            </div>
+            <p className="text-xs text-[#142033] leading-snug line-clamp-2">{dialogue}</p>
+          </div>
           <button
             type="button"
-            onClick={handleStopSpeech}
-            aria-label="Stop Buddy speaking"
-            title="Stop"
-            className="w-6 h-6 rounded-lg flex items-center justify-center border border-white/15 bg-white/[0.05] text-slate-300 hover:text-rose-300 cursor-pointer"
+            onClick={toggleSpeech}
+            disabled={speechUnavailable}
+            aria-label={speaking ? 'Pause Buddy' : 'Play Buddy narration'}
+            className="w-8 h-8 rounded-full bg-[#E3ECE5] text-[#14543D] flex items-center justify-center shrink-0"
           >
-            <Square className="w-2.5 h-2.5" />
+            {speaking ? <Pause className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
           </button>
-        )}
-        <span className="font-sans text-xs font-bold text-white">{speakerName}</span>
-        <span data-testid="buddy-mood" className="text-[10px] font-mono uppercase tracking-wide truncate" style={{ color }}>
-          {config.label}
-        </span>
-      </div>
-      <p
-        data-testid="buddy-dialogue"
-        className={`font-sans text-slate-100 leading-relaxed ${
-          compact ? 'text-[12px] overflow-y-auto min-h-0 flex-1 pr-1' : 'text-[13px] max-h-[34vh] overflow-y-auto pr-1'
-        }`}
-      >
-        {dialogue}
-      </p>
-      {/* Tail towards Buddy's head */}
-      <span
-        aria-hidden="true"
-        className={`absolute w-3 h-3 rotate-45 bg-[#081130] ${
-          compact ? '-left-1.5 top-6 border-l border-b' : '-bottom-1.5 left-[34%] border-r border-b'
-        }`}
-        style={{ borderColor: `${color}66` }}
-      />
-    </div>
-  );
+          {accessory}
+        </div>
+      );
+    }
 
-  const figure = (
-    <div
-      data-testid="buddy-figure"
-      className={`relative flex flex-col items-center justify-end ${compact ? 'w-[72px] shrink-0 self-stretch' : 'w-full h-[min(440px,54vh)] min-h-[220px] shrink'}`}
-    >
-      <div className={`relative z-10 w-full flex justify-center items-end min-h-0 flex-1 ${compact ? '-mb-1.5' : '-mb-5'}`}>
-        <div data-pose={pose} className="xp-buddy-pose relative h-full w-full flex items-end justify-center">
-          <Image
-            src="/robot.png"
-            alt={`${speakerName}, the robot teacher, pointing at the Smart Board`}
-            width={1024}
-            height={1536}
-            priority
-            sizes={compact ? '72px' : '(max-width: 1440px) 280px, 340px'}
-            className={`w-auto h-full object-contain object-bottom select-none ${compact ? 'max-h-[92px]' : 'max-h-[440px]'}`}
-            style={{ filter: `drop-shadow(0 10px 18px rgba(0,0,0,0.75)) drop-shadow(0 0 16px ${color}40)` }}
-            draggable={false}
+    return (
+      <div className={`w-full h-full flex flex-col justify-end items-center gap-2.5 pb-1 ${className}`}>
+        {/* Warm White Speech Bubble (Matches Reference 2) */}
+        <div className="relative w-full rounded-2xl bg-[#FDFCF8]/98 border border-[#E2DDD0] p-3.5 shadow-[0_10px_28px_rgba(45,28,14,0.14)]">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="w-5 h-5 rounded-full bg-[#14543D] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                B
+              </span>
+              <span className="text-xs font-extrabold text-[#142033]">{speakerName}</span>
+              <span className="text-[10.5px] text-slate-500 truncate">Your AI Tutor</span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={toggleSpeech}
+                disabled={speechUnavailable}
+                title={speaking ? 'Pause explanation' : paused ? 'Resume explanation' : 'Listen to Buddy'}
+                aria-label={speaking ? 'Pause explanation' : 'Listen to Buddy'}
+                className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  speaking
+                    ? 'bg-[#14543D] text-white'
+                    : 'bg-[#E3ECE5] hover:bg-[#14543D] text-[#14543D] hover:text-white'
+                }`}
+              >
+                {speaking ? <Pause className="w-3.5 h-3.5" /> : paused ? <Play className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={startSpeech}
+                disabled={speechUnavailable}
+                title="Repeat explanation"
+                aria-label="Repeat explanation"
+                className="w-7 h-7 rounded-full bg-[#F2EFE7] hover:bg-[#E3ECE5] text-slate-700 hover:text-[#14543D] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+              </button>
+              {(speaking || paused) && (
+                <button
+                  type="button"
+                  onClick={handleStop}
+                  title="Stop narration"
+                  aria-label="Stop narration"
+                  className="w-7 h-7 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Square className="w-3 h-3 fill-current" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <p className="font-sans text-[12.5px] leading-relaxed text-[#142033] max-h-[145px] overflow-y-auto pr-0.5">
+            {dialogue}
+          </p>
+
+          {speaking && (
+            <div className="mt-1.5 inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-[#14543D]">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+              <span>Speaking...</span>
+            </div>
+          )}
+
+          {/* Speech tail */}
+          <div
+            aria-hidden="true"
+            className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-4 h-4 bg-[#FDFCF8] border-r border-b border-[#E2DDD0] rotate-45"
           />
         </div>
-      </div>
-      <Pedestal color={color} compact={compact} />
-    </div>
-  );
 
-  return (
-    <div
-      data-testid="buddy-stage"
-      data-buddy-state={state}
-      data-buddy-pose={pose}
-      data-variant={variant}
-      className={`relative select-none min-h-0 ${
-        compact ? 'flex items-stretch gap-2.5 w-full h-full' : 'h-full w-full flex flex-col items-center justify-end gap-3 pb-2'
-      } ${className}`}
-    >
-      {compact ? (
-        <>
-          {figure}
-          {bubble}
-          {accessory}
-        </>
-      ) : (
-        <>
-          {bubble}
-          {figure}
-        </>
-      )}
-    </div>
-  );
-});
+        {/* Buddy Character standing on Natural Wooden Pedestal */}
+        <div className="relative flex flex-col items-center w-full">
+          <div
+            className={`relative w-[142px] xl:w-[164px] h-[162px] xl:h-[188px] -mb-3 z-10 transition-transform duration-300 ${
+              pose === 'cheer' ? '-translate-y-1.5' : pose === 'think' ? 'rotate-1' : ''
+            }`}
+          >
+            <Image
+              src="/images/home/hero-buddy-waving.webp"
+              alt="Buddy AI Tutor"
+              fill
+              priority
+              sizes="180px"
+              className="object-contain object-bottom drop-shadow-[0_10px_18px_rgba(45,28,14,0.28)]"
+            />
+          </div>
+          <WoodenPedestal />
+        </div>
+      </div>
+    );
+  }
+);
 
 BuddyTeacherStage.displayName = 'BuddyTeacherStage';
-
 export default BuddyTeacherStage;

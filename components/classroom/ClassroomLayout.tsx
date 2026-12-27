@@ -15,9 +15,17 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { Sparkles, Search, Check, LogOut, BookOpen } from 'lucide-react';
+import { Sparkles, Check, LogOut, BookOpen, Box, FlaskConical, Sigma, Rocket, FileText, Trophy, Star, GraduationCap } from 'lucide-react';
+import { XpeditionLogo } from '@/components/XpeditionLogo';
+import { getStoreData } from '@/lib/store';
+import { resolveHomeState } from '@/lib/home/homeState';
 import type { ClassroomToolType } from './types';
 import { SmartBoard } from './SmartBoard';
+import { buildStepVisualPayload } from '@/lib/classroom/visualIdentity';
+const SmartBoardVisualRenderer = dynamic(
+  () => import('./SmartBoardVisualRenderer').then((m) => m.SmartBoardVisualRenderer),
+  { ssr: false }
+);
 import { BuddyTeacherStage } from './BuddyTeacherStage';
 import { ClassroomEnvironment } from './ClassroomEnvironment';
 import { ClassroomXiraAssistant } from './ClassroomXiraAssistant';
@@ -103,6 +111,38 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
     undefined,
     () => createClassRuntimeState(lesson, intent, initialStepIndex)
   );
+
+  const [frameworkStage, setFrameworkStage] = useState<'concept' | 'visual' | 'experiment' | 'example' | 'application' | 'summary'>('concept');
+  const [questSkipped, setQuestSkipped] = useState(false);
+  const [learnerXp, setLearnerXp] = useState<number>(0);
+  const [learnerInitial, setLearnerInitial] = useState<string>('L');
+
+  useEffect(() => {
+    try {
+      const st = getStoreData();
+      const hs = resolveHomeState(st);
+      setLearnerXp(hs.stats.xp || 0);
+      const nm = st.learnerProfile?.name || st.handle || 'L';
+      setLearnerInitial(nm.charAt(0).toUpperCase());
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Reset stage to Concept when lesson step changes
+  useEffect(() => {
+    setFrameworkStage('concept');
+    setQuestSkipped(false);
+  }, [state.stepIndex, state.conceptId]);
+
+  const FRAMEWORK_STAGES = [
+    { id: 'concept' as const, label: 'Concept', icon: BookOpen },
+    { id: 'visual' as const, label: 'Visual', icon: Box },
+    { id: 'experiment' as const, label: 'Experiment', icon: FlaskConical },
+    { id: 'example' as const, label: 'Example', icon: Sigma },
+    { id: 'application' as const, label: 'Application', icon: Rocket },
+    { id: 'summary' as const, label: 'Summary', icon: FileText },
+  ];
 
   // Defensive re-init if props change without a remount.
   useEffect(() => {
@@ -391,7 +431,7 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
       data-testid="classroom"
       data-persistence={persistence}
       data-class-stage={state.completed ? 'complete' : stage}
-      className={`xp-classroom h-[100dvh] max-h-[100dvh] w-full bg-[#040714] text-slate-100 flex flex-col overflow-hidden relative pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] ${className}`}
+      className={`xp-classroom h-[100dvh] max-h-[100dvh] w-full bg-[#EFE6D5] text-[#142033] flex flex-col overflow-hidden relative pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] ${className}`}
     >
       {/* Identity probe: read by browser tests to assert the identity chain. */}
       <div
@@ -409,39 +449,43 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
         data-rejected-count={state.rejectedCount}
       />
 
-      {/* The classroom itself (DOM/SVG + reused interior render; no screenshot). */}
+      {/* Warm nature-inspired wooden classroom backdrop */}
       <ClassroomEnvironment accent={accent} />
 
-      {/* Top bar */}
-      <header className="relative z-40 h-12 lg:h-14 border-b border-white/[0.07] bg-[#050A1A]/80 backdrop-blur-md flex items-center justify-between gap-2 px-3 sm:px-5 lg:px-7 select-none shrink-0">
-        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
-          <div className="flex items-center gap-2 shrink-0">
-            <span aria-hidden="true" className="font-sans font-black text-lg lg:text-xl leading-none text-sky-300 drop-shadow-[0_0_8px_rgba(56,189,248,0.7)]">✕</span>
-            <span className="hidden sm:inline font-sans font-semibold text-sm lg:text-[15px] text-white tracking-[0.28em] uppercase">Xpedition</span>
-          </div>
-          <div className="flex items-center gap-1.5 px-2.5 py-1 lg:py-1.5 rounded-xl bg-sky-500/10 border border-sky-400/30 text-sky-200 font-sans text-xs font-semibold shrink-0">
-            <span aria-hidden="true" className="text-sky-300 text-[11px]">⊞</span>
+      {/* Warm Cream Classroom Header (Matches Reference 2) */}
+      <header className="relative z-40 h-13 lg:h-14 border-b border-[#DFD7C8] bg-[#F8F7F2]/96 backdrop-blur-md flex items-center justify-between gap-2 px-3 sm:px-5 lg:px-7 select-none shrink-0 shadow-[0_2px_10px_rgba(45,28,14,0.06)]">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <Link href="/home" className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14543D] rounded-lg">
+            <XpeditionLogo className="gap-2 [&_span]:!text-[16px] lg:[&_span]:!text-[18px] [&_span]:!tracking-[0.12em]" />
+          </Link>
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#14543D] text-white font-sans text-xs font-semibold shrink-0 shadow-xs">
+            <GraduationCap className="w-3.5 h-3.5" />
             <span>Classroom</span>
           </div>
           {intentLabel && (
-            <span data-testid="intent-badge" className="px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-200 text-[10px] sm:text-[11px] font-semibold shrink-0">
+            <span data-testid="intent-badge" className="px-2 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-[10px] sm:text-[11px] font-semibold shrink-0">
               {intentLabel}
             </span>
           )}
-          <div data-testid="class-breadcrumb" className="hidden md:flex items-center gap-3 font-sans text-xs lg:text-[13px] min-w-0">
-            <span className="text-slate-300 font-medium truncate">
-              {lesson.subject}
-              {lesson.category ? ` • ${lesson.category}` : ''}
+          <div data-testid="class-breadcrumb" className="hidden md:flex items-center gap-2 font-sans text-xs lg:text-[13px] min-w-0 text-slate-600">
+            <span className="font-medium truncate">{lesson.subject}</span>
+            {lesson.category && (
+              <>
+                <span aria-hidden="true" className="text-slate-400">›</span>
+                <span className="truncate">{lesson.category}</span>
+              </>
+            )}
+            <span aria-hidden="true" className="text-slate-400">›</span>
+            <span data-testid="lesson-title" className="text-[#142033] font-bold truncate max-w-[260px]">
+              {lesson.topicTitle}
             </span>
-            <span aria-hidden="true" className="w-px h-4 bg-white/15" />
-            <span data-testid="lesson-title" className="text-white font-semibold truncate max-w-[280px]">{lesson.topicTitle}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-          <div className="flex items-center gap-2 lg:gap-3 font-sans text-xs">
-            <span className="text-slate-200 font-semibold text-[11px] lg:text-[13px] whitespace-nowrap">
-              Step {state.stepIndex + 1} / {totalSteps}
+        <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
+          <div className="flex items-center gap-2 font-sans text-xs">
+            <span className="text-[#142033] font-bold text-[11px] lg:text-xs whitespace-nowrap">
+              Lesson {state.stepIndex + 1} of {totalSteps}
             </span>
             <div className="hidden sm:flex items-center" role="group" aria-label="Lesson steps">
               {lesson.steps.map((s, idx) => (
@@ -452,91 +496,297 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                     disabled={idx > reachable}
                     aria-label={`Jump to step ${idx + 1}`}
                     aria-current={idx === state.stepIndex ? 'step' : undefined}
-                    className="p-1 rounded-full cursor-pointer disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300"
+                    className="p-0.5 rounded-full cursor-pointer disabled:cursor-not-allowed"
                   >
                     <span
                       className={`block rounded-full transition-all ${
                         idx === state.stepIndex
-                          ? 'w-3 h-3 bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.9)]'
+                          ? 'w-3 h-3 bg-[#14543D] ring-2 ring-[#14543D]/30'
                           : idx < state.stepIndex
-                          ? 'w-2 h-2 bg-sky-500/80'
-                          : 'w-2 h-2 bg-slate-600'
+                            ? 'w-2.5 h-2.5 bg-[#2E7D52]'
+                            : 'w-2 h-2 bg-slate-300'
                       }`}
                     />
                   </button>
-                  {idx < totalSteps - 1 && <span aria-hidden="true" className={`w-3 lg:w-4 h-px ${idx < state.stepIndex ? 'bg-sky-500/80' : 'bg-slate-600/70'}`} />}
+                  {idx < totalSteps - 1 && (
+                    <span
+                      aria-hidden="true"
+                      className={`w-3 h-[2px] ${idx < state.stepIndex ? 'bg-[#2E7D52]' : 'bg-slate-300'}`}
+                    />
+                  )}
                 </React.Fragment>
               ))}
             </div>
           </div>
+
+          {/* Verified XP Pill */}
           <Link
-            href="/learn?tab=explore"
-            aria-label="Search and learn a new concept"
-            className="flex items-center justify-center w-8 h-8 lg:w-auto lg:h-auto lg:px-3 lg:py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.1] text-slate-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300"
+            href="/passport"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF6DF] border border-[#E8D08B] text-[#6B4A08] font-sans text-xs font-extrabold shadow-xs"
           >
-            <Search className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline ml-1.5 text-xs font-semibold">New concept</span>
+            <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+            <span>{learnerXp.toLocaleString()} XP</span>
           </Link>
+
+          {/* Avatar */}
+          <Link
+            href="/profile"
+            aria-label="Learner profile"
+            className="hidden sm:flex w-8 h-8 rounded-full bg-[#14543D] text-white items-center justify-center font-bold text-xs shadow-xs"
+          >
+            {learnerInitial}
+          </Link>
+
           <Link
             href={backHref}
             aria-label="Exit Classroom"
-            className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 lg:h-auto lg:py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] text-slate-200 hover:text-white border border-white/[0.14] font-sans text-xs font-semibold shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300"
+            className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl bg-white hover:bg-[#EFECE3] text-[#142033] border border-[#DDD7C8] font-sans text-xs font-semibold shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Exit Class</span>
+            <span className="hidden sm:inline">Exit</span>
           </Link>
         </div>
       </header>
 
-      {/* Classroom stage: Buddy · Smart Board · Xira */}
-      <main className="relative z-10 flex-1 min-h-0 w-full mx-auto px-2 sm:px-3 lg:px-4 2xl:px-6 pt-1 lg:pt-1.5 pb-0 overflow-hidden">
-        <div className="h-full min-h-0 overflow-hidden grid grid-cols-1 grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-1 lg:grid-cols-[minmax(190px,18%)_minmax(0,1fr)_minmax(230px,18%)] gap-2 lg:gap-3 xl:gap-4 2xl:gap-5">
-          {/* Buddy: standing beside the board (desktop) / on the strip under it (phones). */}
+      {/* Classroom stage: Buddy · Warm Wooden Smart Board · XIRA */}
+      <main className="relative z-10 flex-1 min-h-0 w-full max-w-[1640px] mx-auto px-2 sm:px-4 lg:px-5 pt-2 pb-1 overflow-hidden">
+        <div className="h-full min-h-0 overflow-hidden grid grid-cols-1 grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-1 lg:grid-cols-[minmax(195px,18%)_minmax(0,1fr)_minmax(240px,19%)] gap-2.5 lg:gap-4 items-center">
+          {/* Left: Buddy AI Tutor */}
           <div
             data-testid="buddy-column"
-            className="order-2 lg:order-1 min-h-0 h-[108px] sm:h-[116px] lg:h-full flex lg:flex-col lg:justify-end"
+            className="order-2 lg:order-1 min-h-0 h-[96px] sm:h-[104px] lg:h-full flex lg:flex-col lg:justify-end"
           >
             <BuddyTeacherStage dialogue={buddyDialogue} state={buddy.mood} variant="stage" className="hidden lg:flex" />
             <BuddyTeacherStage dialogue={buddyDialogue} state={buddy.mood} variant="compact" className="lg:hidden" accessory={xiraButton} />
           </div>
 
-          {/* Smart Board: the main teaching surface, framed as a wall display. */}
-          <div className="order-1 lg:order-2 min-h-0 min-w-0 flex flex-col">
+          {/* Center: Warm Oak Wooden-Framed Smart Board */}
+          <div className="order-1 lg:order-2 min-h-0 min-w-0 h-full flex flex-col">
             <div
               data-testid="smartboard-frame"
-              className="relative flex-1 min-h-0 rounded-[22px] lg:rounded-[26px] p-[4px] lg:p-[7px] bg-gradient-to-b from-[#1A2448] via-[#0B1230] to-[#070B1D] border border-slate-400/20 transition-shadow duration-700"
-              style={{ boxShadow: `0 24px 60px rgba(0,0,0,0.65), 0 0 0 1px ${accent}40, 0 0 36px -6px ${accent}80` }}
+              className="relative flex-1 min-h-0 rounded-[24px] p-[6px] lg:p-[9px] bg-gradient-to-b from-[#8A5D3B] via-[#6D472B] to-[#53351F] border border-[#A87954]/50 shadow-[0_22px_54px_rgba(45,28,14,0.34)] flex flex-col overflow-hidden"
             >
-              <div aria-hidden="true" className="pointer-events-none absolute top-0 right-6 left-1/3 h-px" style={{ background: `linear-gradient(90deg, transparent, ${accent}, transparent)` }} />
-              <SmartBoard
-                concept={concept}
-                lesson={lesson}
-                stepIndex={state.stepIndex}
-                answer={state.answer}
-                onSelectOption={handleSelectOption}
-                onSubmitAnswer={handleSubmitAnswer}
-                onRetryAnswer={handleRetryAnswer}
-                onRevealAnswer={handleRevealAnswer}
-                boardView={boardView}
-                stepEvidence={stepEvidence}
-                nextBlocked={nextBlocked}
-                onBoardActivity={handleBoardActivity}
-                activityKind={stepActivityKind(step)}
-                onPreviousStep={handlePreviousStep}
-                onNextStep={handleNextStep}
-                onOpenTool={handleOpenTool}
-                artworkUrl={state.artwork?.conceptId === state.conceptId && state.artwork.stepIndex === state.stepIndex ? state.artwork.assetUrl : undefined}
-                completion={completion}
-                onTeachLine={handleTeachLine}
-                className="h-full w-full"
-              />
+              <div className="flex-1 min-h-0 rounded-[18px] bg-[#FDFCF8] overflow-hidden flex flex-col">
+                {/* Smart Board Teaching Surface (Stages 1–6) */}
+                <div className="flex-1 min-h-0 overflow-y-auto">
+                  {frameworkStage === 'concept' ? (
+                    <div className="h-full p-4 sm:p-5 lg:p-6 flex flex-col gap-3.5 text-[#142033]">
+                      {/* Single Crisp Lesson Title Row (Matches Reference 2 — Zero Duplicate Title) */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-full bg-[#E3ECE5] border border-[#C6DEC9] flex items-center justify-center text-[#14543D] shrink-0">
+                            <FlaskConical className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <h1 className="font-sans text-lg sm:text-2xl font-extrabold text-[#142033] tracking-tight leading-tight truncate">
+                              {step.title}
+                            </h1>
+                            <p className="font-sans text-xs sm:text-sm text-slate-600 truncate">
+                              {step.subtitle || lesson.learningObjective}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E3ECE5] border border-[#C8DEC9] text-[#14543D] text-xs font-bold shrink-0">
+                          <Sparkles className="w-3.5 h-3.5" />
+                          Key Concept
+                        </span>
+                      </div>
+
+                      {/* Two-Column Concept Surface: Left "The Idea" + Right Visual (Matches Reference 2) */}
+                      <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-3.5 items-stretch">
+                        {/* Left: Warm Cream Idea & Key Formula/Angle Card */}
+                        <div className="md:col-span-5 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-4 flex flex-col justify-between gap-3">
+                          <div className="space-y-2.5">
+                            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#14543D]">
+                              <BookOpen className="w-3.5 h-3.5" />
+                              <span>The Idea</span>
+                            </div>
+                            <p className="text-xs sm:text-[13px] leading-relaxed text-[#142033]">
+                              {step.boardSummary}
+                            </p>
+                            {step.realWorldAnalogy && (
+                              <p className="text-xs text-slate-600 leading-relaxed">
+                                <strong className="text-[#142033]">Why it matters:</strong> {step.realWorldAnalogy}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="rounded-xl bg-[#FEF6DF] border border-[#EBD59A] p-3">
+                            <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#7A5409]">
+                              Key Principle
+                            </div>
+                            <div className="text-xs sm:text-[13px] font-bold text-[#14543D] mt-0.5 leading-snug">
+                              {step.keyPrinciple}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Right: Clean Focused Visual Panel (Zero Duplicate Buddy, Zero Overlapping Badges) */}
+                        <div className="md:col-span-7 rounded-2xl bg-[#0F2426] border border-[#1E3A3C] p-3 flex flex-col items-center justify-center overflow-hidden min-h-[220px]">
+                          <div className="w-full h-full flex items-center justify-center">
+                            <SmartBoardVisualRenderer
+                              activeConceptId={concept.id}
+                              payload={buildStepVisualPayload(concept, lesson, step, state.stepIndex)}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : frameworkStage === 'summary' ? (
+                    <div className="p-5 sm:p-6 space-y-4 text-[#142033]">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-xs font-bold">
+                            Stage 6 · Summary &amp; Revision
+                          </span>
+                          <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033] mt-1">
+                            {lesson.topicTitle} — Key Takeaways
+                          </h2>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div className="p-4 rounded-2xl bg-[#FAF8F2] border border-[#E5E0D5] space-y-2">
+                          <h3 className="text-sm font-bold text-[#14543D]">Core Concept Summary</h3>
+                          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{step.boardSummary}</p>
+                          <div className="p-3 rounded-xl bg-[#FEF6DF] border border-[#EBD59A] text-xs font-semibold text-[#5C3F06]">
+                            Key Principle: {step.keyPrinciple}
+                          </div>
+                        </div>
+                        <div className="p-4 rounded-2xl bg-[#FAF8F2] border border-[#E5E0D5] space-y-2">
+                          <h3 className="text-sm font-bold text-[#14543D]">Common Mistakes &amp; Next Step</h3>
+                          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                            {step.commonMistake || 'Avoid memorizing formulas without understanding why each relationship holds.'}
+                          </p>
+                          {step.realWorldAnalogy && (
+                            <p className="text-xs text-slate-600">
+                              <strong>Real-World Connection:</strong> {step.realWorldAnalogy}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Optional Knowledge Quest Card (Never Mandatory!) */}
+                      <div
+                        data-testid="optional-knowledge-quest"
+                        className="p-4 rounded-2xl bg-gradient-to-r from-[#E3ECE5] to-[#F3F8F4] border border-[#C6DEC9] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-[#14543D] text-white flex items-center justify-center shrink-0">
+                            <Trophy className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <h3 className="text-sm font-extrabold text-[#142033]">
+                              Optional Knowledge Quest
+                            </h3>
+                            <p className="text-xs text-slate-700 mt-0.5">
+                              {questSkipped
+                                ? 'Quest skipped for now. Your lesson progress and earned XP are preserved — you can attempt the quest anytime to earn mastery evidence.'
+                                : 'Test your understanding with verified questions to earn mastery evidence and World rewards, or skip for now.'}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Link
+                            href={`/quest?concept=${encodeURIComponent(concept.id)}`}
+                            className="px-4 py-2 rounded-xl bg-[#14543D] hover:bg-[#104431] text-white text-xs font-bold transition-colors"
+                          >
+                            Start Knowledge Quest
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => setQuestSkipped(true)}
+                            className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#FAF8F2] border border-[#D8D3C5] text-xs font-semibold text-slate-700 cursor-pointer"
+                          >
+                            Skip for Now
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : frameworkStage === 'example' || frameworkStage === 'application' ? (
+                    <div className="p-5 sm:p-6 space-y-4 text-[#142033]">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-xs font-bold">
+                        {frameworkStage === 'example' ? 'Stage 4 · Worked Example' : 'Stage 5 · Real-World Application'}
+                      </span>
+                      <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033]">
+                        {step.title}
+                      </h2>
+                      <div className="p-4 rounded-2xl bg-[#FAF8F2] border border-[#E5E0D5] space-y-2.5">
+                        <p className="text-sm text-slate-800 leading-relaxed">
+                          {frameworkStage === 'example'
+                            ? step.tryThis || step.boardSummary
+                            : step.realWorldAnalogy || step.boardSummary}
+                        </p>
+                        <div className="p-3 rounded-xl bg-[#FEF6DF] border border-[#EBD59A] text-xs font-semibold text-[#5C3F06]">
+                          Key Principle: {step.keyPrinciple}
+                        </div>
+                        {step.tryThis && (
+                          <div className="p-3 rounded-xl bg-[#E3ECE5]/60 border border-[#C8DEC9] text-xs text-[#14543D]">
+                            <strong>Try This:</strong> {step.tryThis}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <SmartBoard
+                      concept={concept}
+                      lesson={lesson}
+                      stepIndex={state.stepIndex}
+                      answer={state.answer}
+                      onSelectOption={handleSelectOption}
+                      onSubmitAnswer={handleSubmitAnswer}
+                      onRetryAnswer={handleRetryAnswer}
+                      onRevealAnswer={handleRevealAnswer}
+                      boardView={boardView}
+                      stepEvidence={stepEvidence}
+                      nextBlocked={nextBlocked}
+                      onBoardActivity={handleBoardActivity}
+                      activityKind={stepActivityKind(step)}
+                      onPreviousStep={handlePreviousStep}
+                      onNextStep={handleNextStep}
+                      onOpenTool={handleOpenTool}
+                      artworkUrl={state.artwork?.conceptId === state.conceptId && state.artwork.stepIndex === state.stepIndex ? state.artwork.assetUrl : undefined}
+                      completion={completion}
+                      onTeachLine={handleTeachLine}
+                      className="h-full w-full"
+                    />
+                  )}
+                </div>
+
+                {/* 6-Stage XPEDITION Learning Framework Navigation Bar (Matches Reference 2) */}
+                <div
+                  role="tablist"
+                  aria-label="XPEDITION 6-Stage Learning Framework"
+                  className="shrink-0 px-3 py-2 bg-[#F6F3EB] border-t border-[#E5DFD2] flex items-center justify-between gap-1 overflow-x-auto"
+                >
+                  {FRAMEWORK_STAGES.map((st) => {
+                    const Icon = st.icon;
+                    const active = frameworkStage === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setFrameworkStage(st.id)}
+                        className={`flex-1 min-w-[92px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl font-sans text-xs font-semibold transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#14543D] text-white shadow-sm'
+                            : 'text-[#142033]/80 hover:bg-[#E3ECE5]/70 hover:text-[#14543D]'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span>{st.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-            {/* Board mount */}
-            <div aria-hidden="true" className="hidden lg:block mx-auto w-[38%] h-1.5 rounded-b-xl bg-gradient-to-b from-[#1A2448] to-[#070B1D] border-x border-b border-slate-400/15" />
           </div>
 
-          {/* Xira: contextual assistance beside the board (desktop). Phones open it as a sheet. */}
-          <div className="order-3 hidden lg:flex min-h-0 flex-col self-start max-h-full gap-3 overflow-y-auto pr-0.5">
+          {/* Right: XIRA Contextual Assistant */}
+          <div className="order-3 hidden lg:flex min-h-0 flex-col justify-center max-h-full">
             <ClassroomXiraAssistant
               context={xiraContext}
               prompts={lesson.xiraPrompts}
@@ -545,49 +795,19 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
               onOpenTool={handleOpenTool}
               className="w-full"
             />
-
-            {(concept.id === 'neural_network_basics' || lesson.contentOrigin === 'generated') && (
-              <section
-                data-testid={concept.id === 'neural_network_basics' ? 'neural-theory-card' : 'generated-theory-card'}
-                aria-label="Current step theory"
-                className="shrink-0 rounded-[22px] border border-sky-400/20 bg-[#071231]/90 p-3.5 shadow-[0_18px_45px_-26px_rgba(14,165,233,.7)] backdrop-blur-md"
-              >
-                <div className="mb-2 flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-xl border border-sky-400/25 bg-sky-500/10 text-sky-300">
-                    <BookOpen className="h-3.5 w-3.5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[9px] font-mono font-bold uppercase tracking-[0.18em] text-sky-300/80">
-                      {lesson.contentOrigin === 'generated' ? 'Dynamic Theory' : 'Theory'}
-                    </p>
-                    <h3 className="truncate text-xs font-black text-white">{step.title}</h3>
-                  </div>
-                </div>
-                <p className="text-[10.5px] leading-relaxed text-slate-300">{step.boardSummary}</p>
-                {step.realWorldAnalogy && (
-                  <p className="mt-1.5 text-[10px] leading-relaxed text-cyan-200/85">
-                    <span className="font-bold">Analogy:</span> {step.realWorldAnalogy}
-                  </p>
-                )}
-                <div className="mt-2 rounded-xl border border-indigo-400/20 bg-indigo-500/[0.07] px-2.5 py-2">
-                  <p className="text-[9px] font-mono font-bold uppercase tracking-[0.14em] text-indigo-300">Key idea</p>
-                  <p className="mt-0.5 text-[10.5px] leading-relaxed text-slate-200">{step.keyPrinciple}</p>
-                </div>
-              </section>
-            )}
           </div>
         </div>
       </main>
 
       {downloadNotice && (
-        <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-20 lg:bottom-24 z-[70] inline-flex items-center gap-2 rounded-full bg-emerald-500/95 text-white px-4 py-2 text-xs font-semibold shadow-xl">
+        <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-20 lg:bottom-24 z-[70] inline-flex items-center gap-2 rounded-full bg-[#14543D] text-white px-4 py-2 text-xs font-semibold shadow-xl">
           <Check className="w-4 h-4" />
           {downloadNotice}
         </div>
       )}
 
-      {/* Learning dock */}
-      <footer className="relative z-30 w-full px-2 sm:px-3 pt-1 pb-1.5 lg:pb-3 shrink-0 select-none flex justify-center">
+      {/* Bottom Natural Wooden Learning Dock (Matches Reference 2) */}
+      <footer className="relative z-30 w-full px-2 sm:px-4 pt-1 pb-2 lg:pb-3 shrink-0 select-none flex justify-center">
         <ClassroomToolbar
           activeTool={activeTool}
           onSelectTool={handleOpenTool}
@@ -601,6 +821,17 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
           conceptProgress={conceptProgress}
           checksFirstTry={evidenceSummary.firstTryCorrect}
           checksTotal={evidenceSummary.totalChecks}
+          onPreviousStep={handlePreviousStep}
+          onNextStep={() => {
+            if (state.stepIndex >= totalSteps - 1 && frameworkStage !== 'summary') {
+              setFrameworkStage('summary');
+            } else {
+              handleNextStep();
+            }
+          }}
+          canGoPrevious={state.stepIndex > 0}
+          canGoNext={!nextBlocked}
+          isLastStep={state.stepIndex >= totalSteps - 1}
         />
       </footer>
 

@@ -287,6 +287,7 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
 
       const res = await fetch('/api/xira/workspace/chat', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
@@ -300,12 +301,27 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
         }),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: Record<string, any> = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
+
       if (!res.ok) {
+        const friendlyError =
+          res.status === 401
+            ? 'Your session needs to be refreshed. Please reload or sign in again to continue chatting with XIRA.'
+            : res.status === 429
+              ? data?.error || 'Rate limit reached. Please wait a few seconds before sending another message.'
+              : res.status === 504
+                ? 'XIRA took longer than expected on this request. Please retry with a shorter question.'
+                : data?.error || `XIRA returned HTTP ${res.status}. Please retry.`;
         appendMessage(conv.id, {
           id: `a_${Date.now().toString(36)}`,
           role: 'assistant',
-          content: data?.error || 'XIRA could not respond right now. Please try again.',
+          content: friendlyError,
           createdAt: Date.now(),
           error: true,
         });

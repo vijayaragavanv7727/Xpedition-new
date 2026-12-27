@@ -9,11 +9,11 @@ import { LearningJourneyView } from '@/components/learningJourney';
 function LearnPageContent() {
   const [storeData, setStoreData] = useState<UserStoreData | null>(null);
   const [authUser, setAuthUser] = useState<{
+    id?: string;
     user_metadata?: { full_name?: string; name?: string };
     email?: string;
   } | null>(null);
 
-  // Load canonical user store and Supabase session
   useEffect(() => {
     setStoreData(getStoreData());
 
@@ -29,22 +29,25 @@ function LearnPageContent() {
     }
   }, []);
 
-  // Resolve presentation view-model
   const journeyData = useMemo(() => {
     return resolveLearningJourneyData(storeData, authUser);
   }, [storeData, authUser]);
 
-  // Phase 0 Free-Tier Safeguard: Idle /api/lesson prefetch removed because /class
-  // does not consume sessionStorage['xyra_lesson_*'], preventing wasted LLM quota.
+  const ownerId = authUser?.id || storeData?.handle || 'local-session';
 
-  return <LearningJourneyView data={journeyData} />;
+  return <LearningJourneyView data={journeyData} storeData={storeData} ownerId={ownerId} />;
 }
 
 export default function LearnPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center font-sans text-slate-500">Loading your journey...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#F8F7F2] flex items-center justify-center font-sans text-slate-600">
+          Loading Learn / Class...
+        </div>
+      }
+    >
       <LearnPageContent />
     </Suspense>
   );
 }
-

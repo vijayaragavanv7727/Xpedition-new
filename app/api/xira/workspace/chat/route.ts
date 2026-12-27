@@ -48,18 +48,20 @@ async function callGroqChat(
   const apiKey = process.env.GROQ_API_KEY?.trim();
   if (!apiKey || process.env.GROQ_ENABLED === 'false') return null;
 
-  const model = process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile';
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 22000);
+  const configured = process.env.GROQ_MODEL?.trim();
+  const candidates = Array.from(
+    new Set([
+      ...(configured && configured !== 'llama-3.3-70b-versatile' ? [configured] : []),
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+    ])
+  );
 
-  try {
-    const res = await fetch(GROQ_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
+  for (const model of candidates) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 14000);
+    try {
+      const bodyPayload: Record<string, unknown> = {
         model,
         temperature: 0.35,
         max_tokens: 1400,
@@ -67,20 +69,35 @@ async function callGroqChat(
           { role: 'system', content: systemPrompt },
           ...messages,
         ],
-      }),
-      signal: controller.signal,
-    });
+      };
+      if (model.startsWith('openai/gpt-oss')) {
+        bodyPayload.reasoning_effort = 'low';
+      }
 
-    if (!res.ok) return null;
-    const data = await res.json();
-    const text = String(data?.choices?.[0]?.message?.content || '').trim();
-    if (!text) return null;
-    return { text, model };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+      const res = await fetch(GROQ_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(bodyPayload),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) continue;
+      const data = await res.json();
+      const msgObj = data?.choices?.[0]?.message;
+      const text = String(msgObj?.content || '').trim();
+      if (text) {
+        return { text, model };
+      }
+    } catch {
+      // Try next candidate model
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return null;
 }
 
 async function callGeminiChat(
@@ -90,47 +107,58 @@ async function callGeminiChat(
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || process.env.GEMINI_ENABLED === 'false') return null;
 
-  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const configured = process.env.GEMINI_MODEL?.trim();
+  const candidates = Array.from(
+    new Set([
+      ...(configured && configured !== 'gemini-2.5-flash' ? [configured] : []),
+      'gemini-3.5-flash-lite',
+      'gemini-2.5-flash',
+    ])
+  );
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 22000);
+  const contents = messages.map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: m.content }],
+  }));
 
-  try {
-    const contents = messages.map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
-    }));
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemPrompt }] },
-        contents,
-        generationConfig: {
-          temperature: 0.35,
-          maxOutputTokens: 1400,
-        },
-      }),
-      signal: controller.signal,
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 14000);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig: {
+            temperature: 0.35,
+            maxOutputTokens: 1400,
+          },
+        }),
+        signal: controller.signal,
+      });
 
-    if (!res.ok) return null;
-    const data = await res.json();
-    const parts = data?.candidates?.[0]?.content?.parts;
-    const text = Array.isArray(parts)
-      ? parts.map((p: any) => p?.text || '').join('').trim()
-      : '';
-    if (!text) return null;
-    return { text, model };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+      if (!res.ok) continue;
+      const data = await res.json();
+      const parts = data?.candidates?.[0]?.content?.parts;
+      const text = Array.isArray(parts)
+        ? parts.map((p: any) => p?.text || '').join('').trim()
+        : '';
+      if (text) {
+        return { text, model };
+      }
+    } catch {
+      // Try next candidate model
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return null;
 }
 
 function buildDeterministicFallback(params: {
