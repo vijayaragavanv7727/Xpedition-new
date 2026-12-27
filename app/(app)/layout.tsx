@@ -112,8 +112,8 @@ export default function AppLayout({
     );
   }
 
-  // Home, Learn and Profile render their own canonical layout (same navigation as below)
-  if (pathname === '/home' || pathname === '/learn' || pathname === '/profile') {
+  // Home, Learn, Passport and Profile render their own canonical layout (same navigation as below)
+  if (pathname === '/home' || pathname === '/learn' || pathname === '/profile' || pathname === '/passport') {
     return <>{children}</>;
   }
 
