@@ -12,26 +12,35 @@ import { scrubPii } from '../../../security/piiScrubber';
 import type { MultimediaIntentDecision, MultimediaIntentInput } from './multimediaTypes';
 
 const SCIENTIFIC_SYNONYM_MAP: Readonly<Record<string, string[]>> = Object.freeze({
-  'electromagnetic induction': ['Faraday law magnet coil experiment', 'magnetic flux induced current'],
-  'doppler effect': ['Doppler shift wave frequency animation', 'sound wave moving source'],
-  'projectile motion': ['parabolic trajectory launch angle', 'kinematics projectile'],
-  'photosynthesis': ['chloroplast light reaction Calvin cycle', 'plant photosynthesis diagram'],
-  'blood circulation': ['human heart pulmonary systemic circulation', 'cardiac cycle blood flow'],
-  'cell division': ['mitosis stages chromosomes microscopy', 'cell cycle division'],
-  'chemical bonding': ['covalent ionic molecular geometry', 'VSEPR molecule structure'],
-  'internal combustion engine': ['four stroke engine piston cycle animation', 'Otto cycle diagram'],
-  'solar system': ['planets solar system NASA', 'planetary orbits astronomy'],
-  'black hole': ['black hole accretion disk NASA', 'event horizon astrophysics'],
-  'plate tectonics': ['subduction fault continental drift diagram', 'tectonic plates earth'],
-  'water cycle': ['hydrologic cycle evaporation condensation diagram'],
-  'dna replication': ['DNA double helix replication fork', 'nucleotides base pairs'],
-  'neural networks': ['artificial neural network layers diagram', 'perceptron forward propagation'],
-  'operating systems': ['OS process scheduling virtual memory diagram'],
-  'sorting algorithms': ['sorting algorithm comparison visualization'],
-  'electrical circuits': ['electric circuit Ohm law resistor schematic'],
-  'robotics': ['robotic arm kinematics actuator engineering'],
-  'optics': ['light refraction prism lens ray diagram'],
-  'thermodynamics': ['Carnot heat engine entropy cycle diagram'],
+  'electromagnetic induction': ['Faraday electromagnetic induction', 'magnetic flux solenoid coil', 'Faraday law experiment'],
+  'doppler effect': ['Doppler effect wave diagram', 'Doppler shift sound wave'],
+  'projectile motion': ['projectile motion trajectory diagram', 'parabolic trajectory physics'],
+  'photosynthesis': ['Photosynthesis diagram', 'Chloroplast diagram', 'Calvin cycle diagram', 'Thylakoid light reaction', 'Plant stomata'],
+  'chloroplast': ['Chloroplast diagram', 'Thylakoid stroma chloroplast', 'Photosynthesis diagram'],
+  'human heart': ['Human heart diagram', 'Heart anatomy chambers', 'Circulatory system diagram'],
+  'blood circulation': ['Circulatory system diagram', 'Human heart diagram', 'Pulmonary systemic circulation'],
+  'cell division': ['Mitosis stages diagram', 'Cell cycle mitosis'],
+  'cell structure': ['Plant cell diagram', 'Eukaryotic cell organelles'],
+  'digestive system': ['Human digestive system diagram', 'Gastrointestinal tract anatomy'],
+  'chemical bonding': ['Covalent bond diagram', 'Ionic bond diagram', 'Molecular geometry VSEPR'],
+  'molecular geometry': ['Water molecule geometry', 'VSEPR molecular geometry', 'Covalent bond diagram'],
+  'atomic structure': ['Bohr atom model diagram', 'Atomic structure electron shell'],
+  'periodic table': ['Periodic table of elements', 'Periodic table groups'],
+  'internal combustion engine': ['Four stroke engine diagram', 'Otto cycle piston'],
+  'solar system': ['Solar system planets NASA', 'Planetary orbits diagram'],
+  'black hole': ['Black hole NASA', 'Accretion disk astrophysics'],
+  'plate tectonics': ['Plate tectonics diagram', 'Subduction continental drift'],
+  'water cycle': ['Water cycle diagram', 'Hydrologic cycle evaporation'],
+  'dna': ['DNA double helix diagram', 'DNA replication fork'],
+  'neural networks': ['Artificial neural network diagram', 'Perceptron neural network'],
+  'operating systems': ['Operating system architecture diagram', 'CPU process scheduling'],
+  'sorting algorithms': ['Sorting algorithm visualization', 'Merge sort diagram'],
+  'electrical circuits': ['Electric circuit diagram', 'Ohm law resistor circuit'],
+  'newton': ['Newtons laws of motion diagram', 'Free body force diagram'],
+  'optics': ['Light refraction prism diagram', 'Convex lens ray diagram'],
+  'wave motion': ['Transverse longitudinal wave diagram', 'Wave interference diagram'],
+  'robotics': ['Robotic arm kinematics diagram', 'Actuator mechanism'],
+  'thermodynamics': ['Carnot heat engine diagram', 'Thermodynamic cycle'],
 });
 
 const TAMIL_TO_ENGLISH_SCIENTIFIC: Array<[RegExp, string]> = [
@@ -66,6 +75,8 @@ export function sanitizeSearchQuery(raw: string, maxLen = 88): string {
 export interface PlannedMultimediaQueries {
   primaryQuery: string;
   queries: string[];
+  /** Concise 2-4 word visual search queries optimized for Wikimedia Commons, Openverse & NASA. */
+  imageQueries: string[];
   queryTokens: string[];
   sanitizedPiiFree: true;
 }
@@ -139,6 +150,35 @@ export function planStepMultimediaQueries(
   }
 
   const boundedQueries = candidates.slice(0, 3);
+
+  // Build concise 2-4 word image queries for strict indexers (Wikimedia Commons, Openverse, NASA)
+  const imageCandidates: string[] = [];
+  const pushImg = (q: string) => {
+    const clean = sanitizeSearchQuery(q, 52);
+    if (clean.length < 3) return;
+    if (!imageCandidates.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+      imageCandidates.push(clean);
+    }
+  };
+
+  // Match concept-specific multi-stage visual storytelling queries first
+  for (const [key, syns] of Object.entries(SCIENTIFIC_SYNONYM_MAP)) {
+    if (normalizedConceptKey.includes(key) || rawStep.toLowerCase().includes(key)) {
+      for (const s of syns.slice(0, 3)) pushImg(s);
+      break;
+    }
+  }
+  const shortConcept = baseConcept
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w.toLowerCase()))
+    .slice(0, 3)
+    .join(' ');
+  if (shortConcept) {
+    pushImg(`${shortConcept} diagram`);
+    pushImg(shortConcept);
+  }
+  const imageQueries = imageCandidates.slice(0, 4);
+
   const tokenSource = `${baseConcept} ${stepDistinct ? rawStep : ''} ${cleanSubject}`.toLowerCase();
   const queryTokens = Array.from(
     new Set(
@@ -152,6 +192,7 @@ export function planStepMultimediaQueries(
   return {
     primaryQuery: boundedQueries[0] || baseConcept || 'science education',
     queries: boundedQueries,
+    imageQueries: imageQueries.length > 0 ? imageQueries : [boundedQueries[0] || baseConcept || 'science diagram'],
     queryTokens,
     sanitizedPiiFree: true,
   };

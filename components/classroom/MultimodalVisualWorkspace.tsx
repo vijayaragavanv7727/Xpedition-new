@@ -21,7 +21,7 @@
  * Generic lesson roadmaps NEVER replace available concept-specific visuals.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import {
@@ -41,6 +41,7 @@ import { buildStepVisualPayload } from '@/lib/classroom/visualIdentity';
 import { synthesizeVisualSpecV2 } from '@/lib/xira/vision/visualSpecSynthesizer';
 import { buildConceptBlockDiagram } from '@/lib/classroom/blockDiagramEngine';
 import { ConceptBlockDiagram } from './ConceptBlockDiagram';
+import { EducationalImageExplorer, type SelectedImageContext } from './EducationalImageExplorer';
 import type { StepMultimediaBundle } from '@/lib/xira/vision/multimedia/multimediaTypes';
 import type { LearningFrameworkStage } from '@/lib/classroom/teachingContentEnricher';
 
@@ -69,11 +70,14 @@ const SmartBoardMultimediaView = dynamic(
 export interface ActiveVisualStatus {
   primaryKind: string;
   primaryLabel: string;
+  activeTab: string;
   hasSimulation: boolean;
   has3D: boolean;
   hasMathGraph: boolean;
   hasVideo: boolean;
   hasOerImage: boolean;
+  oerImageCount: number;
+  selectedImage: SelectedImageContext | null;
   diagramTitle: string;
 }
 
@@ -85,6 +89,7 @@ interface MultimodalVisualWorkspaceProps {
   stage: LearningFrameworkStage;
   curatedNeuralVisual?: { src: string; caption: string } | null;
   onVisualStatusChange?: (status: ActiveVisualStatus) => void;
+  onBuddyVisualCue?: (cue: string) => void;
 }
 
 type VisualTab = 'primary' | 'simulation' | 'phet' | 'video' | 'oer';
@@ -97,6 +102,7 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
   stage,
   curatedNeuralVisual,
   onVisualStatusChange,
+  onBuddyVisualCue,
 }) => {
   // 1. Synthesize deterministic VisualSpecV2 (simulations, 3D models, math charts)
   const synthesized = useMemo(
@@ -247,25 +253,40 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
   const hasVideo = videoResources.length > 0;
   const hasPhetSim = phetSimResources.length > 0;
   const hasOerImage = oerImageResources.length > 0;
-  const [oerImgError, setOerImgError] = useState(false);
+  const [selectedImageCtx, setSelectedImageCtx] = useState<SelectedImageContext | null>(null);
+  const userChoseTabRef = useRef(false);
 
-  useEffect(() => {
-    setOerImgError(false);
-  }, [concept.id, step.id]);
-
-  // Smart default tab per stage (e.g. Experiment -> Simulation, Application -> Video if available)
+  // Smart default tab per stage (never overrides an explicit user click within the same step/stage)
   const [activeTab, setActiveTab] = useState<VisualTab>('primary');
   const [expandedPrimary, setExpandedPrimary] = useState(false);
 
   useEffect(() => {
+    userChoseTabRef.current = false;
+    setSelectedImageCtx(null);
+  }, [stage, concept.id, step.id]);
+
+  const isIntroBioOrHistory =
+    stage === 'concept' &&
+    !curatedNeuralVisual &&
+    /\b(biology|life sciences|botany|anatomy|history|geography|astronomy)\b/i.test(lesson.subject);
+
+  useEffect(() => {
+    if (userChoseTabRef.current) return;
     if (stage === 'experiment' && hasProgrammaticSimulation) {
       setActiveTab('simulation');
     } else if (stage === 'application' && hasVideo) {
       setActiveTab('video');
+    } else if (isIntroBioOrHistory && hasOerImage) {
+      setActiveTab('oer');
     } else {
       setActiveTab('primary');
     }
-  }, [stage, concept.id, step.id, hasProgrammaticSimulation, hasVideo]);
+  }, [stage, concept.id, step.id, hasProgrammaticSimulation, hasVideo, hasOerImage, isIntroBioOrHistory]);
+
+  const selectTab = (tab: VisualTab) => {
+    userChoseTabRef.current = true;
+    setActiveTab(tab);
+  };
 
   // Synchronize visual status upward so Buddy & XIRA only reference actually rendered visuals
   useEffect(() => {
@@ -286,11 +307,14 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
         : hasProgrammaticPrimary
           ? synthesized.spec.title
           : lesson.topicTitle,
+      activeTab,
       hasSimulation: hasProgrammaticSimulation,
       has3D: hasProgrammatic3D,
       hasMathGraph: hasProgrammaticMath,
       hasVideo,
       hasOerImage,
+      oerImageCount: oerImageResources.length,
+      selectedImage: activeTab === 'oer' ? selectedImageCtx : null,
       diagramTitle: blockDiagram.title,
     });
   }, [
@@ -305,8 +329,11 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
     synthesized.spec.title,
     step.title,
     lesson.topicTitle,
+    activeTab,
     hasVideo,
     hasOerImage,
+    oerImageResources.length,
+    selectedImageCtx,
     blockDiagram.title,
   ]);
 
@@ -361,30 +388,20 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
       );
     }
 
-    // 2. Verified OER Image tab (Wikimedia / NASA / Openverse with attribution)
-    if (activeTab === 'oer' && hasOerImage && !oerImgError) {
-      const img = oerImageResources[0];
+    // 2. Verified Educational Images & Visual Storytelling Explorer (Wikimedia / NASA / Openverse)
+    if (activeTab === 'oer' && hasOerImage) {
       return (
-        <figure className="space-y-2" data-testid="oer-verified-image">
-          <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-[#101A24] border border-[#DCE4DD]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={img.thumbnailUrl || img.authorizedEmbedUrl || ''}
-              alt={img.title}
-              className="w-full h-full object-contain"
-              loading="lazy"
-              onError={() => {
-                setOerImgError(true);
-                setActiveTab('primary');
-              }}
-            />
-          </div>
-          <figcaption className="text-[11px] text-slate-600 flex items-center justify-between gap-2 px-1">
-            <span className="truncate">
-              <strong className="text-[#14543D]">{img.title}</strong> · {img.attributionText} ({img.licenseName})
-            </span>
-          </figcaption>
-        </figure>
+        <EducationalImageExplorer
+          images={oerImageResources}
+          conceptName={lesson.topicTitle}
+          subject={lesson.subject}
+          stepTitle={step.title}
+          onSelectedImageChange={(ctx) => {
+            setSelectedImageCtx(ctx);
+          }}
+          onBuddyFocusCue={onBuddyVisualCue}
+          onAllImagesFailed={() => selectTab('primary')}
+        />
       );
     }
 
@@ -477,7 +494,8 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setActiveTab('primary')}
+              data-testid="visual-control-primary"
+              onClick={() => selectTab('primary')}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 activeTab === 'primary'
                   ? 'bg-[#14543D] text-white'
@@ -491,7 +509,7 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
             {curatedNeuralVisual && hasProgrammaticSimulation && (
               <button
                 type="button"
-                onClick={() => setActiveTab('simulation')}
+                onClick={() => selectTab('simulation')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                   activeTab === 'simulation'
                     ? 'bg-[#14543D] text-white'
@@ -507,7 +525,7 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
               <button
                 type="button"
                 data-testid="visual-control-phet"
-                onClick={() => setActiveTab('phet')}
+                onClick={() => selectTab('phet')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                   activeTab === 'phet'
                     ? 'bg-[#14543D] text-white'
@@ -519,11 +537,27 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
               </button>
             )}
 
+            {hasOerImage && (
+              <button
+                type="button"
+                data-testid="visual-control-oer"
+                onClick={() => selectTab('oer')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  activeTab === 'oer'
+                    ? 'bg-[#14543D] text-white'
+                    : 'bg-white border border-[#DDD7C8] text-[#142033] hover:bg-[#E3ECE5]'
+                }`}
+              >
+                <ImageIcon className="w-3.5 h-3.5" />
+                <span>Illustration ({oerImageResources.length})</span>
+              </button>
+            )}
+
             {hasVideo && (
               <button
                 type="button"
                 data-testid="visual-control-video"
-                onClick={() => setActiveTab('video')}
+                onClick={() => selectTab('video')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                   activeTab === 'video'
                     ? 'bg-[#14543D] text-white'
@@ -535,22 +569,6 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
               </button>
             )}
 
-            {hasOerImage && (
-              <button
-                type="button"
-                data-testid="visual-control-oer"
-                onClick={() => setActiveTab('oer')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  activeTab === 'oer'
-                    ? 'bg-[#14543D] text-white'
-                    : 'bg-white border border-[#DDD7C8] text-[#142033] hover:bg-[#E3ECE5]'
-                }`}
-              >
-                <ImageIcon className="w-3.5 h-3.5" />
-                <span>Illustration</span>
-              </button>
-            )}
-
             {mediaLoading && (
               <span className="inline-flex items-center gap-1 text-[10.5px] text-slate-500 px-1.5">
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -559,16 +577,18 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setExpandedPrimary(true)}
-            title="Expand primary visual"
-            aria-label="Expand primary visual"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-[#E3ECE5] border border-[#DDD7C8] text-[10.5px] font-semibold text-[#14543D] cursor-pointer"
-          >
-            <Maximize2 className="w-3 h-3" />
-            <span>Expand</span>
-          </button>
+          {activeTab !== 'oer' && (
+            <button
+              type="button"
+              onClick={() => setExpandedPrimary(true)}
+              title="Expand primary visual"
+              aria-label="Expand primary visual"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-[#E3ECE5] border border-[#DDD7C8] text-[10.5px] font-semibold text-[#14543D] cursor-pointer"
+            >
+              <Maximize2 className="w-3 h-3" />
+              <span>Expand</span>
+            </button>
+          )}
         </div>
 
         {/* Primary Educational Visual */}

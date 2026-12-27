@@ -84,8 +84,13 @@ export class XiraMultimediaOrchestrator {
 
     for (const provider of externalProviders) {
       const p0 = Date.now();
-      const query = planned.primaryQuery;
-      const cacheKey = MultimediaQuotaCache.buildKey(provider, query);
+      const isImageProvider =
+        provider === 'wikimedia_commons' || provider === 'openverse' || provider === 'nasa_library';
+      const queryList = isImageProvider
+        ? planned.imageQueries.slice(0, provider === 'wikimedia_commons' ? 2 : 1)
+        : [planned.primaryQuery];
+      const query = queryList[0] || planned.primaryQuery;
+      const cacheKey = MultimediaQuotaCache.buildKey(provider, queryList.join('||'));
 
       // Shared public metadata cache check (NEVER keyed by userId!)
       if (!options?.bypassCache && !options?.fetchImpl && provider !== 'oer_curated') {
@@ -117,31 +122,64 @@ export class XiraMultimediaOrchestrator {
       }
 
       const executeProvider = async (): Promise<ProviderSearchOutput> => {
-        const searchCtx = {
-          query,
-          queryTokens: planned.queryTokens,
-          conceptId: input.conceptSlug,
-          stepId: input.stepId,
-          intent,
-          allowNetwork,
-          useYouTubeFixture: options?.useYouTubeFixture,
-          fetchImpl: options?.fetchImpl,
+        const runOne = async (q: string): Promise<ProviderSearchOutput> => {
+          const searchCtx = {
+            query: q,
+            queryTokens: planned.queryTokens,
+            conceptId: input.conceptSlug,
+            stepId: input.stepId,
+            intent,
+            allowNetwork,
+            useYouTubeFixture: options?.useYouTubeFixture,
+            fetchImpl: options?.fetchImpl,
+          };
+
+          switch (provider) {
+            case 'wikimedia_commons':
+              return searchWikimediaMultimedia(searchCtx);
+            case 'youtube_official':
+              return searchYouTubeOfficial(searchCtx);
+            case 'nasa_library':
+              return searchNasaLibrary(searchCtx);
+            case 'openverse':
+              return searchOpenverseImages(searchCtx);
+            case 'oer_curated':
+              return searchCuratedOer(searchCtx);
+            default:
+              return { provider, status: 'empty', resources: [] };
+          }
         };
 
-        switch (provider) {
-          case 'wikimedia_commons':
-            return searchWikimediaMultimedia(searchCtx);
-          case 'youtube_official':
-            return searchYouTubeOfficial(searchCtx);
-          case 'nasa_library':
-            return searchNasaLibrary(searchCtx);
-          case 'openverse':
-            return searchOpenverseImages(searchCtx);
-          case 'oer_curated':
-            return searchCuratedOer(searchCtx);
-          default:
-            return { provider, status: 'empty', resources: [] };
+        if (queryList.length <= 1) {
+          return runOne(query);
         }
+
+        // Run up to 2 concise visual queries for richer multi-image visual storytelling
+        const combined: MultimediaResourceV1[] = [];
+        const seenIds = new Set<string>();
+        let bestStatus: ProviderSearchOutput['status'] = 'empty';
+        let lastErr: string | undefined;
+
+        for (const q of queryList) {
+          const r = await runOne(q);
+          if (r.status === 'ok' || r.status === 'fixture') bestStatus = r.status;
+          else if (bestStatus === 'empty' && (r.status === 'error' || r.status === 'timeout')) {
+            bestStatus = r.status;
+            lastErr = r.error;
+          }
+          for (const item of r.resources) {
+            if (!seenIds.has(item.resourceId)) {
+              seenIds.add(item.resourceId);
+              combined.push(item);
+            }
+          }
+        }
+        return {
+          provider,
+          status: combined.length > 0 ? 'ok' : bestStatus,
+          resources: combined,
+          ...(lastErr ? { error: lastErr } : {}),
+        };
       };
 
       // Concurrent request coalescing + bounded retry (maxRetries from PROVIDER_POLICIES)
@@ -203,7 +241,48 @@ export class XiraMultimediaOrchestrator {
 
     // Choose primary resource respecting mathematical accuracy and adaptive intent
     let primaryResource: MultimediaResourceV1 | null = embeddable[0] || localResource;
-    const secondaryResources = embeddable.filter((r) => r.resourceId !== primaryResource?.resourceId).slice(0, 5);
+
+    // Guarantee modality diversity so YouTube videos NEVER starve educational images/diagrams
+    // and images NEVER starve YouTube videos or PhET simulations!
+    const remaining = embeddable.filter((r) => r.resourceId !== primaryResource?.resourceId);
+    const isImgCand = (r: MultimediaResourceV1) =>
+      r.provider !== 'youtube_official' &&
+      r.provider !== 'oer_curated' &&
+      r.provider !== 'xpedition_deterministic' &&
+      r.mediaType !== 'educational_video' &&
+      r.mediaType !== 'experiment_video' &&
+      r.mediaType !== 'interactive_simulation';
+    const isVidCand = (r: MultimediaResourceV1) =>
+      r.provider === 'youtube_official' ||
+      r.mediaType === 'educational_video' ||
+      r.mediaType === 'experiment_video';
+    const isSimCand = (r: MultimediaResourceV1) =>
+      r.provider === 'oer_curated' || r.mediaType === 'interactive_simulation';
+
+    const pickedSecondaries: MultimediaResourceV1[] = [];
+    const seenSecondaryIds = new Set<string>();
+    const addPicked = (list: MultimediaResourceV1[], limit: number) => {
+      let added = 0;
+      for (const item of list) {
+        if (added >= limit) break;
+        if (seenSecondaryIds.has(item.resourceId)) continue;
+        seenSecondaryIds.add(item.resourceId);
+        pickedSecondaries.push(item);
+        added++;
+      }
+    };
+
+    // Preserve up to 5 verified educational images/diagrams (prioritizing fast direct Wikimedia/NASA CDN diagrams), 4 videos, and 2 simulations
+    const imgCandidates = remaining.filter(isImgCand).sort((a, b) => {
+      const rankProvider = (p: string) => (p === 'wikimedia_commons' ? 0 : p === 'nasa_library' ? 1 : 2);
+      return rankProvider(a.provider) - rankProvider(b.provider);
+    });
+    addPicked(imgCandidates, 5);
+    addPicked(remaining.filter(isSimCand), 2);
+    addPicked(remaining.filter(isVidCand), 4);
+    addPicked(remaining, 2);
+
+    const secondaryResources = pickedSecondaries;
 
     // Track chosen external URL in excludeUrls if caller wants lesson-wide step deduplication
     if (options?.excludeUrls) {

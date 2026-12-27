@@ -187,7 +187,15 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
     () => ({
       ...baseXiraContext,
       visualExplanation: visualStatus
-        ? `Displayed visual: ${visualStatus.primaryLabel} (${visualStatus.primaryKind}). Block diagram: ${visualStatus.diagramTitle}. Simulation: ${visualStatus.hasSimulation ? 'active' : 'none'}. Video: ${visualStatus.hasVideo ? 'available' : 'none'}.`
+        ? [
+            `Active visual tab: ${visualStatus.activeTab}. Primary visual: ${visualStatus.primaryLabel} (${visualStatus.primaryKind}).`,
+            visualStatus.selectedImage
+              ? `Currently displayed educational image (${visualStatus.selectedImage.imageIndex + 1}/${visualStatus.selectedImage.totalImages}): "${visualStatus.selectedImage.title}" by ${visualStatus.selectedImage.creatorOrOrg} (${visualStatus.selectedImage.licenseName}, via ${visualStatus.selectedImage.provider}). Description: ${visualStatus.selectedImage.description}. Verified legend items: ${visualStatus.selectedImage.annotationLabels.join('; ')}.${visualStatus.selectedImage.activeAnnotationLabel ? ` Student highlighted: ${visualStatus.selectedImage.activeAnnotationLabel}.` : ''} [Grounded in verified image metadata and lesson context; do not claim direct pixel inspection.]`
+              : '',
+            `Block diagram: ${visualStatus.diagramTitle}. Simulation: ${visualStatus.hasSimulation ? 'active' : 'none'}. Video: ${visualStatus.hasVideo ? 'available' : 'none'}. Illustrations: ${visualStatus.oerImageCount}.`,
+          ]
+            .filter(Boolean)
+            .join(' ')
         : baseXiraContext.visualExplanation,
     }),
     [baseXiraContext, visualStatus]
@@ -667,6 +675,10 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                             stage="concept"
                             curatedNeuralVisual={curatedNeuralVisual}
                             onVisualStatusChange={setVisualStatus}
+                            onBuddyVisualCue={(cue) => {
+                              stopBuddySpeech();
+                              handleTeachLine(step.id, cue);
+                            }}
                           />
                         </div>
                       </div>
@@ -689,6 +701,10 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                             stage={frameworkStage}
                             curatedNeuralVisual={curatedNeuralVisual}
                             onVisualStatusChange={setVisualStatus}
+                            onBuddyVisualCue={(cue) => {
+                              stopBuddySpeech();
+                              handleTeachLine(step.id, cue);
+                            }}
                           />
                         </div>
                         <div className="lg:col-span-5 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-4">
@@ -715,6 +731,10 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                             stage={frameworkStage}
                             curatedNeuralVisual={curatedNeuralVisual}
                             onVisualStatusChange={setVisualStatus}
+                            onBuddyVisualCue={(cue) => {
+                              stopBuddySpeech();
+                              handleTeachLine(step.id, cue);
+                            }}
                           />
                         </div>
                       </div>

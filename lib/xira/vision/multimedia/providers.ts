@@ -145,6 +145,11 @@ export async function searchWikimediaMultimedia(ctx: ProviderSearchContext): Pro
     if (size <= 0 || size > 15 * 1024 * 1024) continue;
     if (!mime.startsWith('video/') && mime !== 'application/ogg' && (width < 240 || height < 180)) continue;
 
+    // Prefer rendered PNG thumbUrl for SVGs so browsers display crisp labeled diagrams safely
+    const safeThumb = isAllowedProviderMediaUrl('wikimedia_commons', thumbUrl) ? thumbUrl : null;
+    const isSvg = mime === 'image/svg+xml';
+    const renderUrl = isSvg && safeThumb ? safeThumb : mediaUrl;
+
     const ext = info.extmetadata || {};
     const licenseName = sanitizePlainText(ext.LicenseShortName?.value || '', 80);
     if (!isAcceptableEducationalLicense(licenseName)) continue;
@@ -160,7 +165,15 @@ export async function searchWikimediaMultimedia(ctx: ProviderSearchContext): Pro
     const description = sanitizePlainText(ext.ImageDescription?.value || title, 280);
     const isGif = mime === 'image/gif';
     const isVideo = mime.startsWith('video/') || mime === 'application/ogg';
-    const isSvg = mime === 'image/svg+xml';
+
+    // Down-rank/exclude non-English-only diagram filenames when learner language is English
+    const nonEnglishDiagramRe =
+      /[-_ (](zh|cn|ja|ko|ru|ar|fa|he|hi|de|fr|es|pt|it|pl|nl|sv|uk|cs|tr|bs|vi|id|th|as|ta|te|ml|kn|bn)[-_ ).]?$|\b(tamil|hindi|telugu|kannada|malayalam|bengali|arabic|russian|chinese|japanese|korean|french|german|spanish|italian|portuguese|polish|turkish|dutch)\b/i;
+    const nonLatinScriptRe = /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0DFF\u3000-\u9FFF\uAC00-\uD7AF]/;
+    const isNonEnglishOnly =
+      ctx.intent.language === 'english' &&
+      (nonLatinScriptRe.test(title) || (nonEnglishDiagramRe.test(title) && !/\b(en|english)\b/i.test(title)));
+    if (isNonEnglishOnly) continue;
 
     const mediaType: MultimediaMediaType = isVideo
       ? 'educational_video'
@@ -182,8 +195,8 @@ export async function searchWikimediaMultimedia(ctx: ProviderSearchContext): Pro
       description,
       provider: 'wikimedia_commons',
       originalSourceUrl: descUrl,
-      authorizedEmbedUrl: mediaUrl,
-      thumbnailUrl: isAllowedProviderMediaUrl('wikimedia_commons', thumbUrl) ? thumbUrl : null,
+      authorizedEmbedUrl: renderUrl,
+      thumbnailUrl: safeThumb,
       creatorOrOrg: creator,
       licenseName,
       licenseUrl,
