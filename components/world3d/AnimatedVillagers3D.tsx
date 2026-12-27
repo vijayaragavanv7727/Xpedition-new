@@ -123,8 +123,33 @@ function RoleVillager3D({
       }
     }
 
-    const hopY = celebrating ? Math.abs(Math.sin(elapsedRef.current * 7.2)) * 0.24 : 0;
+    const t = elapsedRef.current;
+    const hopY = celebrating ? Math.abs(Math.sin(t * 7.2)) * 0.24 : 0;
+    // Activity-specific expressive procedural posture layered on top of Walk/Idle rig
+    let activityPitch = 0;
+    let activityRoll = 0;
+    if (!pose.isMoving && !celebrating) {
+      if (agent.role === 'artisan') {
+        // Rhythmic hammering / workshop crafting motion
+        activityPitch = Math.max(0, Math.sin(t * 5.2)) * 0.16;
+      } else if (agent.role === 'farmer') {
+        // Rhythmic farming / tending crops lean
+        activityPitch = 0.10 + Math.sin(t * 2.8) * 0.08;
+      } else if (agent.role === 'scholar' || agent.role === 'teacher' || agent.role === 'researcher') {
+        // Reading / studying thoughtful sway
+        activityPitch = 0.06 + Math.sin(t * 1.6) * 0.03;
+      } else {
+        // Social chat / merchant gesture
+        activityRoll = Math.sin(t * 2.4) * 0.05;
+      }
+    } else if (pose.isMoving && (agent.role === 'merchant' || agent.role === 'farmer')) {
+      // Carrying resources subtle stride roll
+      activityRoll = Math.sin(t * 6.0) * 0.04;
+    }
+
     group.position.set(pose.x, pose.y + hopY, pose.z);
+    group.rotation.x = activityPitch;
+    group.rotation.z = activityRoll;
     if (onPositionRef) {
       onPositionRef.current = [pose.x, pose.y, pose.z];
     }

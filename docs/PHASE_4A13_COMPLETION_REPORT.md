@@ -1,54 +1,29 @@
-# XPEDITION — Phase 4A.13 Final Completion Report
+# XPEDITION Phase 4A.13 — Final Completion Report (Owner Visual Approval Gate)
 
-## FINAL OWNER REVIEW GATE — STOP BEFORE PHASE 4A.14 / PHASE 4B
+## 1. Summary
+Phase 4A.13 Final Premium World Graphics Development is complete locally on branch `phase-4a13/premium-world-graphics` with **₹0 additional expenditure**, preserving all prior checkpoints (`dd93618`, `3d7f93f`, `9fa458a`, `2749e9f`, `15d7f75`) and all 100-level gameplay, progression, reward, streak, mission, achievement, and authentication systems.
 
-- **Completion Date:** 2026-12-27 (Elapsed Phase 4A.13 local execution: ~55 minutes)
-- **Canonical Workspace:** `C:\Users\VIJAYA RAGAVAN\Desktop\xpedition\XPEDITION\Production`
-- **Git Branch:** `phase-4a13/premium-world-graphics` (branched from stable gameplay checkpoint `dd93618`)
-- **Additional Financial Expenditure:** **₹0**
-- **Production Operations Executed:** **None** (no GitHub push, no Vercel deploy, no live Supabase modification)
+## 2. Colab TripoSR Import & Blender 4.5.10 LTS Evaluation
+- Verified all 5 Colab TripoSR GLBs (`xira/world-graphics-lab/outputs/xpedition-world-triposr-results.zip`, SHA-256 `5a3ff0722cebcea311d435ef6c153e1417296a0a27e467c57f9e081af0f3bc7e`, `2506.5 MiB` peak VRAM on T4).
+- Rendered all 5 assets from 5 angles (25 Blender EEVEE Next renders) and scored them honestly on the 100-point rubric (`36–41/100` -> `REBUILD` / `REJECT`). None were integrated raw.
+- Did **not** claim success for InstantMesh, TRELLIS v1, or TRELLIS.2.
 
----
+## 3. Genuine 3D Geometry, Animation & Environment Upgrades
+- **All 21 Building Families + Ancient Ruins + 3 Tier Kits (`tools/blender/lib/geometry_utils.py`, `generate_settlement_assets.py`, `generate_kingdom_buildings.py`):** Upgraded real 3D geometry with ornate gold roof ridge cresting spires, 3D louvered window shutters, carved door keystones & stone thresholds, 3D pitched roof dormers, alternating ashlar corner quoins, tapered stone chimneys, and wrought-iron hanging lanterns.
+- **New Plaza Centerpiece (`knowledge_fountain.glb`, `1,656` tris, `456.6 KB`):** Modeled directly from `concept_knowledge_fountain_prop.jpg` with stepped octagonal limestone plinth, royal-blue ceramic tile inlays, 4 bronze water spouts, golden astrolabe/book sundial finial, shared Stylized-PBR materials (`0` extra WebGL textures), and live animated sparkling water spray particles.
+- **Enhanced Living World & Character Activities (`LivingWorldAnimations3D.tsx`, `AnimatedVillagers3D.tsx`):** Added soft rising chimney smoke puffs (single instanced draw call), warm nighttime plaza/bridge lantern halos, and role/activity-specific procedural villager animations (hammering/crafting, farming, reading/studying, carrying, social, celebrating) with proper WebGL geometry/material disposal.
 
-## 1. Executive Summary of Phase 4A.13 Deliverables
+## 4. Comprehensive Verification Results
+- **TypeScript (`npx tsc --noEmit`):** PASS (`0` errors)
+- **ESLint (`npm run lint`):** PASS (`0` errors)
+- **Production Build (`npm run build`):** PASS (`55/55` pages, `/world` `89.7 kB` First Load JS)
+- **Phase 4A World3D + 500-Student Simulation Lab:** **6/6 suites PASS** (`500` synthetic profiles, `20` personas, `850` scenarios, `22/22` Kingdom GLBs + `11/11` Chapter 1 GLBs SHA-256 verified)
+- **Real Docker PostgreSQL 16 Tests:** **43/43 PASS** (`10/10` Migration 009 World RLS & concurrency + `33/33` Core RLS)
+- **Python CPU Tests:** **13/13 PASS** (`3/3` World Graphics Lab, `4/4` Model Lab, `6/6` Vision Runner)
+- **Three.js Disposal Tests:** **4/4 PASS**
+- **Real-Browser Intel(R) Graphics GPU QA (`scripts/phase4a_full_world_qa.mjs`):** **17/17 screenshots PASS**, `0` page errors, `0` GLTF errors, `0` HUD overlaps, `0` mobile overflow (`L1: 59 FPS`, `L10: 60 FPS`, `L30: 58 FPS`, `L50: 58 FPS`, `HIGH: 46 FPS`, `ULTRA: 46 FPS`, `Mobile 390×844 LOW: 59 FPS`, `199` flat textures).
+- **Local HTML Visual Review Gallery:** `test/artifacts/phase4a13_final/visual_review_gallery.html`
+- **Additional Expenditure:** **₹0**
 
-1. **Commercial Strategy-Game Art Research (`4A.13.1`):** Documented Supercell/Ocellus Studio stylized PBR, silhouette clarity, baked crevice/base AO, shared texture atlasing, and culling discipline without copying any protected game assets.
-2. **Maximum Free AI Model Licensing & Compatibility Audit (`4A.13.2`):** Audited `TripoSR` (**MIT** — approved), `InstantMesh` (**Apache-2.0** — approved), `SF3D`/`SPAR3D` (**Stability Community <\$1M** — conditional), `TRELLIS`/`TRELLIS.2-4B` (MIT code, ≥24 GB VRAM + `nvdiffrast` audit), and **REJECTED** `Tencent Hunyuan3D 2.0/2.1` due to its EU/UK/South Korea commercial territory exclusion.
-3. **Original XPEDITION Art Direction & Concept Art (`4A.13.3`):** Generated 3 cohesive original concept art sheets (`xira/world-graphics-lab/references/`) for the Academy of Knowledge, Royal Castle & Reward Vault, and Valley Overview.
-4. **Offline Colab AI 3D Generation Lab (`4A.13.4`):** Built `xira/world-graphics-lab/xira_world_3d_colab_lab.ipynb` + `evaluate_3d_candidates.py` (`3/3` CPU tests PASS, 100-point rubric + strict license/security gates), ready for owner-operated Colab Pro GPU runs (local Intel GPU is non-CUDA; zero fabricated Colab runs).
-5. **Shared Stylized-PBR Architectural Material Registry & Level 100 5.2× Speedup (`4A.13.5`–`4A.13.7`):** Published 9 shared CC0 architectural WebP maps (`311.0 KB` total) and bound all 22 landmarks + 3 tier-upgrade kits onto 17 shared GPU materials (`lib/world3d/sharedMaterials.ts`) with Stylized Ground-Base AO + subtle Fresnel Rim Lift + unified day/night leaded glass. **Cut Level 100 WebGL textures by `-50%` (`397 -> 199` flat from L30 to L100) and boosted Intel integrated GPU Level 100 FPS from `9 FPS` to `47 FPS` (`+422%`, `5.2×` faster) and `ULTRA` from `26 FPS` to `50 FPS`!**
-6. **8 Character Archetypes, Butterflies & Alpine Horizon (`4A.13.8`–`4A.13.9`):** Expanded living world to 8 original character archetypes (`scholar`, `teacher`, `builder`, `farmer`, `craftsman`, `researcher`, `merchant`, `resident`) with `0` obstacle/water collisions, added fluttering meadow butterflies, brightened cobblestone plaza readability, and added a 360° distant alpine mountain silhouette ring.
-7. **Complete Verification (`4A.13.10`):** `54/54` TS suites, `13/13` Python CPU tests, `7/7` Docker PG16 suites (`82/82` checks), `55/55` build pages (`/world` `89.7 kB`), `115` static JS chunks (`0` leaks), and `17/17` real-browser before-vs-after screenshots (`0` errors, `0` HUD overlaps).
-
----
-
-## 2. All 16 Required Documentation Files Present (`docs/PHASE_4A13_*.md`)
-1. `PHASE_4A13_AUTONOMOUS_PROGRESS.md`
-2. `PHASE_4A13_PROFESSIONAL_GAME_RESEARCH.md`
-3. `PHASE_4A13_AI_MODEL_EVALUATION.md`
-4. `PHASE_4A13_ART_DIRECTION.md`
-5. `PHASE_4A13_COLAB_BENCHMARK_REPORT.md`
-6. `PHASE_4A13_ASSET_LICENSE_REGISTER.md`
-7. `PHASE_4A13_BLENDER_PRODUCTION_PIPELINE.md`
-8. `PHASE_4A13_PREMIUM_BUILDINGS.md`
-9. `PHASE_4A13_CHARACTERS_AND_ANIMATIONS.md`
-10. `PHASE_4A13_RENDERING_AND_ENVIRONMENT.md`
-11. `PHASE_4A13_ASSET_MANIFEST.md`
-12. `PHASE_4A13_VISUAL_COMPARISON_REPORT.md`
-13. `PHASE_4A13_PERFORMANCE_REPORT.md`
-14. `PHASE_4A13_REGRESSION_REPORT.md`
-15. `PHASE_4A13_KNOWN_ISSUES.md`
-16. `PHASE_4A13_COMPLETION_REPORT.md`
-
----
-
-## 3. Local Demo & Phase 4A.14 / 4B Readiness
-
-```powershell
-Set-Location 'C:\Users\VIJAYA RAGAVAN\Desktop\xpedition\XPEDITION\Production'
-npm run build
-npm run start
-# Open http://localhost:3000/world
-```
-
-**Ready for Owner Decision:** Review `phase4a13_premium_review.md` and authorize either (a) owner-operated Colab Pro AI mesh experiments via `xira/world-graphics-lab/xira_world_3d_colab_lab.ipynb`, or (b) proceeding to Phase 4B (physical Android testing, live Supabase Migration `009`, GitHub push & Vercel release).
+## 5. Stop Gate
+Stopped at the Phase 4A.13 owner visual approval gate. No GitHub push, no Vercel deployment, no live Supabase modification, and Phase 4A.14 / 4B has not been started.

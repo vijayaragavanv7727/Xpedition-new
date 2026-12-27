@@ -42,9 +42,12 @@ from lib.geometry_utils import (
     add_arched_door,
     add_banner,
     add_beveled_box,
+    add_corner_quoins,
     add_curved_branch,
     add_cylinder,
+    add_dormer_window,
     add_foliage_cards_cluster,
+    add_hanging_lantern,
     add_mullioned_window,
     add_pitched_gable_roof,
     export_asset_bundle,
@@ -415,10 +418,13 @@ def build_scholar_cottage():
     add_mullioned_window(col, "Cot_WinB", (0.0, 1.67, 1.48), math.pi, 0.86, 0.92, m["timber_dark"], m["glass_warm"], m["stone_ashlar"])
     add_mullioned_window(col, "Cot_WinL", (-2.12, -0.35, 1.48), -math.pi * 0.5, 0.72, 0.86, m["timber_dark"], m["glass_warm"], m["stone_ashlar"])
 
-    # Stone Chimney with Terracotta Pot + Stacked Firewood Lean-To
+    # Stone Chimney with Terracotta Pot + Corner Quoins + Roof Dormer + Hanging Lantern
     add_beveled_box(col, "Cot_Chimney", (0.68, 0.68, 5.05), (-2.28, 0.65, 0.0), bevel=0.04, material=m["stone_ashlar"])
     add_beveled_box(col, "Cot_ChimneyCap", (0.88, 0.88, 0.22), (-2.28, 0.65, 5.02), bevel=0.04, material=m["stone_mossy"])
     add_cylinder(col, "Cot_ChimneyPot", 0.14, 0.11, 0.36, vertices=10, location=(-2.28, 0.65, 5.22), material=m["timber_oak"])
+    add_corner_quoins(col, "Cot_Quoins", 4.05, 3.15, 0.34, 1.30, stone_mat=m["stone_mossy"])
+    add_dormer_window(col, "Cot_Dormer", location=(-0.65, -1.22, 3.05), rotation_z=math.pi, width=1.08, depth=1.15, height=0.98, wall_mat=m["plaster_cream"], roof_mat=m["roof_royal_blue"], trim_mat=m["timber_dark"], glass_mat=m["glass_warm"], gold_mat=m["gold_trim"])
+    add_hanging_lantern(col, "Cot_Lantern", location=(0.25, -1.72, 1.92), iron_mat=m["iron_wrought"], glass_mat=m["glass_warm"], gold_mat=m["gold_trim"])
 
 
 # =============================================================================

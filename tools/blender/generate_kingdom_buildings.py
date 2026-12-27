@@ -34,9 +34,13 @@ from lib.geometry_utils import (
     add_arched_door,
     add_banner,
     add_beveled_box,
+    add_corner_quoins,
     add_cylinder,
+    add_dormer_window,
+    add_hanging_lantern,
     add_mullioned_window,
     add_pitched_gable_roof,
+    add_stone_chimney,
     compute_scene_stats,
     reset_scene,
     _join_static_meshes_by_material,
@@ -153,6 +157,10 @@ def build_town_hall(col, mats):
         add_mullioned_window(col, f"WinU_{wx}", location=(wx, 2.8, 4.1), width=1.0, height=1.25, frame_mat=mats["timber_dark"], glass_mat=mats["glass_warm"])
     add_banner(col, "THBannerL", location=(-2.3, 3.7, 0.3), banner_mat=mats["banner_blue"], gold_mat=mats["gold_trim"], iron_mat=mats["iron_wrought"])
     add_banner(col, "THBannerR", location=(2.3, 3.7, 0.3), banner_mat=mats["banner_blue"], gold_mat=mats["gold_trim"], iron_mat=mats["iron_wrought"])
+    add_corner_quoins(col, "THQuoins", 7.4, 5.2, 0.68, 3.2, stone_mat=mats["stone_mossy"])
+    add_dormer_window(col, "THDormerL", location=(-2.2, 2.0, 5.6), width=1.15, depth=1.25, height=1.05, wall_mat=mats["plaster_cream"], roof_mat=mats["roof_royal_blue"], trim_mat=mats["timber_dark"], glass_mat=mats["glass_warm"], gold_mat=mats["gold_trim"])
+    add_dormer_window(col, "THDormerR", location=(2.2, 2.0, 5.6), width=1.15, depth=1.25, height=1.05, wall_mat=mats["plaster_cream"], roof_mat=mats["roof_royal_blue"], trim_mat=mats["timber_dark"], glass_mat=mats["glass_warm"], gold_mat=mats["gold_trim"])
+    add_stone_chimney(col, "THChimney", location=(-3.1, -1.7, 5.6), width=0.72, height=2.4, stone_mat=mats["stone_ashlar"], cap_mat=mats["stone_mossy"])
 
 
 def build_farmstead(col, mats):
@@ -312,6 +320,10 @@ def build_royal_castle(col, mats):
         add_mullioned_window(col, f"CastleWin_{wx}", location=(wx, 2.86, 6.8), width=1.1, height=1.6, frame_mat=mats["gold_trim"], glass_mat=mats["glass_warm"])
     add_banner(col, "CastleBannerL", location=(-2.4, 4.35, 0.9), banner_mat=mats["banner_blue"], gold_mat=mats["gold_trim"], iron_mat=mats["iron_wrought"])
     add_banner(col, "CastleBannerR", location=(2.4, 4.35, 0.9), banner_mat=mats["banner_blue"], gold_mat=mats["gold_trim"], iron_mat=mats["iron_wrought"])
+    add_corner_quoins(col, "CastleQuoins", 9.6, 8.0, 0.95, 5.0, stone_mat=mats["stone_mossy"])
+    add_hanging_lantern(col, "CastleLanternL", location=(-1.55, 4.05, 3.35), iron_mat=mats["iron_wrought"], glass_mat=mats["glass_warm"], gold_mat=mats["gold_trim"])
+    add_hanging_lantern(col, "CastleLanternR", location=(1.55, 4.05, 3.35), iron_mat=mats["iron_wrought"], glass_mat=mats["glass_warm"], gold_mat=mats["gold_trim"])
+    add_dormer_window(col, "CastleDormer", location=(0, 2.35, 9.0), width=1.45, depth=1.35, height=1.25, wall_mat=mats["plaster_cream"], roof_mat=mats["roof_royal_blue"], trim_mat=mats["timber_dark"], glass_mat=mats["glass_warm"], gold_mat=mats["gold_trim"])
 
 
 def build_royal_council_hall(col, mats):
@@ -420,6 +432,39 @@ def build_tier4_upgrade_kit(col, mats):
     add_cylinder(col, "T4HaloRing", 3.8, 3.8, 0.14, vertices=24, location=(0, 0, 0.12), material=mats["gold_trim"])
 
 
+def build_knowledge_fountain(col, mats):
+    """Original handcrafted octagonal limestone knowledge fountain & golden astrolabe sundial (inspired by concept_knowledge_fountain_prop.jpg)."""
+    # Stepped octagonal limestone plaza plinth
+    add_cylinder(col, "FntStep1", 2.45, 2.35, 0.24, vertices=8, location=(0, 0, 0.0), material=mats["stone_mossy"])
+    add_cylinder(col, "FntStep2", 2.15, 2.08, 0.24, vertices=8, location=(0, 0, 0.22), material=mats["stone_ashlar"])
+    # Octagonal basin outer rim + royal-blue ceramic tile inlay panels
+    for i in range(8):
+        a = (i / 8.0) * math.pi * 2.0 + math.pi / 8.0
+        px, py = math.cos(a) * 1.72, math.sin(a) * 1.72
+        add_beveled_box(col, f"BasinWall_{i}", (1.38, 0.28, 0.72), (px, py, 0.42), rotation=(0, 0, a + math.pi * 0.5), bevel=0.035, material=mats["stone_ashlar"])
+        add_beveled_box(col, f"TileInlay_{i}", (0.98, 0.31, 0.34), (px, py, 0.60), rotation=(0, 0, a + math.pi * 0.5), bevel=0.015, material=mats["roof_royal_blue"])
+        add_beveled_box(col, f"GoldTrim_{i}", (1.06, 0.33, 0.07), (px, py, 0.94), rotation=(0, 0, a + math.pi * 0.5), bevel=0.01, material=mats["gold_trim"])
+    # Shimmering turquoise basin water
+    add_cylinder(col, "FntWater", 1.56, 1.56, 0.52, vertices=8, location=(0, 0, 0.44), material=mats["crystal_sapphire"])
+    # Carved 4-spout central stone pedestal
+    add_cylinder(col, "PedBase", 0.68, 0.56, 0.85, vertices=8, location=(0, 0, 0.45), material=mats["stone_ashlar"])
+    add_cylinder(col, "PedBowl", 0.84, 0.72, 0.24, vertices=8, location=(0, 0, 1.24), material=mats["stone_mossy"])
+    add_beveled_box(col, "PedShaft", (0.76, 0.76, 1.22), (0, 0, 1.44), bevel=0.04, material=mats["stone_ashlar"])
+    add_beveled_box(col, "PedCap", (0.94, 0.94, 0.20), (0, 0, 2.62), bevel=0.03, material=mats["gold_trim"])
+    # 4 bronze water spouts + cascading water arcs
+    for i in range(4):
+        a = (i / 4.0) * math.pi * 2.0
+        sx, sy = math.cos(a) * 0.48, math.sin(a) * 0.48
+        add_cylinder(col, f"Spout_{i}", 0.06, 0.045, 0.32, vertices=6, location=(sx, sy, 1.95), rotation=(0, math.radians(78), a), material=mats["gold_trim"])
+        add_cylinder(col, f"Jet_{i}", 0.07, 0.14, 1.15, vertices=6, location=(math.cos(a) * 0.84, math.sin(a) * 0.84, 0.82), rotation=(0, math.radians(18), a), material=mats["crystal_sapphire"])
+    # Golden astrolabe & open-book sundial finial at apex
+    add_cylinder(col, "AstroBase", 0.30, 0.20, 0.22, vertices=8, location=(0, 0, 2.82), material=mats["gold_trim"])
+    add_cylinder(col, "AstroRing1", 0.56, 0.56, 0.08, vertices=16, location=(0, 0, 3.45), rotation=(math.radians(75), 0, 0), material=mats["gold_trim"])
+    add_cylinder(col, "AstroRing2", 0.48, 0.48, 0.07, vertices=16, location=(0, 0, 3.45), rotation=(math.radians(75), 0, math.radians(60)), material=mats["gold_trim"])
+    add_beveled_box(col, "SundialBook", (0.46, 0.34, 0.10), (0, 0, 3.45), rotation=(math.radians(28), 0, math.radians(20)), bevel=0.02, material=mats["plaster_cream"])
+    add_cylinder(col, "SundialPointer", 0.03, 0.008, 0.92, vertices=6, location=(0, 0, 3.15), rotation=(math.radians(24), math.radians(-14), 0), material=mats["gold_trim"])
+
+
 ASSET_SPECS = [
     ("founders_camp", "building", build_founders_camp),
     ("town_hall", "building", build_town_hall),
@@ -439,6 +484,7 @@ ASSET_SPECS = [
     ("crystal_tower", "building", build_crystal_tower),
     ("grand_reward_vault", "building", build_grand_reward_vault),
     ("ancient_ruins_arch", "landmark", build_ancient_ruins_arch),
+    ("knowledge_fountain", "prop", build_knowledge_fountain),
     ("tier2_upgrade_kit", "upgrade_kit", build_tier2_upgrade_kit),
     ("tier3_upgrade_kit", "upgrade_kit", build_tier3_upgrade_kit),
     ("tier4_upgrade_kit", "upgrade_kit", build_tier4_upgrade_kit),

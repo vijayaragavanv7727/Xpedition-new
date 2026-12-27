@@ -2,9 +2,9 @@
   "schemaVersion": "2.1.0",
   "project": "XPEDITION WORLD \u2014 THE KINGDOM OF KNOWLEDGE",
   "milestone": "Stage 4A.4 \u2014 Complete 21-Family Modular Building System",
-  "generatedAtUtc": "2026-12-26T22:16:39.803995+00:00",
+  "generatedAtUtc": "2026-12-27T01:59:58.521995+00:00",
   "blenderVersion": "4.5.10",
-  "newAssetCount": 21,
+  "newAssetCount": 22,
   "reusedChapter1Assets": [
     "academy_hall",
     "craftsman_workshop",
@@ -12,8 +12,8 @@
     "stone_arch_bridge"
   ],
   "totalBuildingFamilies": 21,
-  "totalBytes": 8775332,
-  "totalTriangles": 24372,
+  "totalBytes": 9823700,
+  "totalTriangles": 33992,
   "assets": [
     {
       "id": "founders_camp",
@@ -22,11 +22,11 @@
       "runtimePath": "/world3d/models/kingdom/founders_camp.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 1040,
+      "triangles": 1140,
       "meshes": 9,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 327464,
-      "sha256": "e2853e40e8310eb6e8b7faf48c660f47f8eed670664f7b83b6f6cab385a9c697",
+      "runtimeFileSizeBytes": 333824,
+      "sha256": "ba1ce23d66c0c0f8a6a3e25e2e0d07525cef76bc074f92cdf3c35485e32e6a9f",
       "validationStatus": "VALID"
     },
     {
@@ -36,11 +36,11 @@
       "runtimePath": "/world3d/models/kingdom/town_hall.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 3260,
+      "triangles": 6088,
       "meshes": 10,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 672732,
-      "sha256": "a7d777e6848d7481ed4e830fe13d84839707e6ed1c12db4f56aeb2bcfbd684aa",
+      "runtimeFileSizeBytes": 883320,
+      "sha256": "b3553b85dd9b5fb650a2fa06aafd02458bb141cacb87cda0bd55b5c1b97cfef7",
       "validationStatus": "VALID"
     },
     {
@@ -50,11 +50,11 @@
       "runtimePath": "/world3d/models/kingdom/farmstead.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 1076,
+      "triangles": 1264,
       "meshes": 8,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 328440,
-      "sha256": "fb5721b7f2ebda40355b4a4f58cad0711e3694bc07922a29b573928e4af9f724",
+      "runtimeFileSizeBytes": 339740,
+      "sha256": "efb82194ab51d98a3faa79d96fa78dadd514c6abe8c7a74b73a1429115ada9e9",
       "validationStatus": "VALID"
     },
     {
@@ -64,11 +64,11 @@
       "runtimePath": "/world3d/models/kingdom/granary.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 596,
+      "triangles": 656,
       "meshes": 9,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 488276,
-      "sha256": "a43980bd1fed07ee255daf9e8cb67cc1a287dddb0e8fffcbfa17fe3cdda424e2",
+      "runtimeFileSizeBytes": 492092,
+      "sha256": "df1e3299a77902ce230589921d63b868593a999a1ffcda2792e9e90005dfcd3e",
       "validationStatus": "VALID"
     },
     {
@@ -78,11 +78,11 @@
       "runtimePath": "/world3d/models/kingdom/library_hall.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 2988,
+      "triangles": 3684,
       "meshes": 8,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 618996,
-      "sha256": "c90600f0f798d200a8e5f5401a11d2504ff93f4b9aed46d621b9a37ea36d35d2",
+      "runtimeFileSizeBytes": 670792,
+      "sha256": "499450b1847adf0753e3a32b94a7ba93e07fe388893d684222f9b9e92be292bc",
       "validationStatus": "VALID"
     },
     {
@@ -92,11 +92,11 @@
       "runtimePath": "/world3d/models/kingdom/research_lab.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 1464,
+      "triangles": 1868,
       "meshes": 9,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 490412,
-      "sha256": "5aba13a496ffc41113f6d57c1f9203015932cfcad2807dfe3766ee0afc136396",
+      "runtimeFileSizeBytes": 519324,
+      "sha256": "d0aa4d265ff4a1c10119a4b17172cf18bb7c0dd096df72a855259006a726be95",
       "validationStatus": "VALID"
     },
     {
@@ -106,11 +106,11 @@
       "runtimePath": "/world3d/models/kingdom/observatory_tower.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 664,
+      "triangles": 752,
       "meshes": 7,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 437772,
-      "sha256": "e1a890ff28d83c4fc400ceca350de7c5830560cdb3e2bbfe5acd5038424a7752",
+      "runtimeFileSizeBytes": 444444,
+      "sha256": "14778022fa16e79bc12d58f3f779481c2c492510c17f5852a2816538097b71db",
       "validationStatus": "VALID"
     },
     {
@@ -134,11 +134,11 @@
       "runtimePath": "/world3d/models/kingdom/marketplace_square.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 984,
+      "triangles": 1104,
       "meshes": 8,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 521024,
-      "sha256": "bedf1ec8be142a422eccac11ac4fb6e7a05050940dedf3396901781c5a39e9bb",
+      "runtimeFileSizeBytes": 528640,
+      "sha256": "a893e4a18f4596041def803d88ff2aaa5441e2c8f7a5921ad19dfc39584fa182",
       "validationStatus": "VALID"
     },
     {
@@ -148,11 +148,11 @@
       "runtimePath": "/world3d/models/kingdom/watchtower.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 1176,
+      "triangles": 1364,
       "meshes": 9,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 503112,
-      "sha256": "a6829c7a16de894d91e38c36334fd2cd373c9254247deca5b7eaa0f162a99305",
+      "runtimeFileSizeBytes": 516140,
+      "sha256": "6e7442b425a65844304a7a6c6b6599d7da8d497e368e8f07d7e28efb9cbae8e7",
       "validationStatus": "VALID"
     },
     {
@@ -176,11 +176,11 @@
       "runtimePath": "/world3d/models/kingdom/royal_castle.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 2508,
+      "triangles": 5076,
       "meshes": 9,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 563376,
-      "sha256": "5ffdfacbfadca441d0e4306af4891fa9c2f439c1bee5746c705a860cdd5462c3",
+      "runtimeFileSizeBytes": 754816,
+      "sha256": "1df11b626a6dfae1df11e82557f18789f2af9e0e1e94d8b74e714ff981066dd3",
       "validationStatus": "VALID"
     },
     {
@@ -190,11 +190,11 @@
       "runtimePath": "/world3d/models/kingdom/royal_council_hall.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 1336,
+      "triangles": 1604,
       "meshes": 7,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 492356,
-      "sha256": "74f08d9f731094710f08c1248d04bfd594a5afca82e501a2f7b27f1d31bdbea1",
+      "runtimeFileSizeBytes": 510476,
+      "sha256": "7987eb11c6bec4dd368e727f8c99b92d7d851bed64a1a63a2410185bb2287a88",
       "validationStatus": "VALID"
     },
     {
@@ -204,11 +204,11 @@
       "runtimePath": "/world3d/models/kingdom/grand_academy.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 1260,
+      "triangles": 1628,
       "meshes": 8,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 486304,
-      "sha256": "fa589b6842ac2a91c33fbfd1eb125132ef0a63ec6fb766743287f6a7652286f9",
+      "runtimeFileSizeBytes": 510788,
+      "sha256": "bb42aa9e065743b247b53463485e2be0d3923dbc92edc6114b96e31d605bc4a2",
       "validationStatus": "VALID"
     },
     {
@@ -246,11 +246,11 @@
       "runtimePath": "/world3d/models/kingdom/grand_reward_vault.glb",
       "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 852,
+      "triangles": 940,
       "meshes": 7,
       "dimensionsM": {},
-      "runtimeFileSizeBytes": 390412,
-      "sha256": "3229d251ea40e68c1c27e59ed33814851bb653b4af4266233abecb4caec4ca7e",
+      "runtimeFileSizeBytes": 397088,
+      "sha256": "bdd46bc99268b91529629f91c0a52f556be829b33b3d850300de80624c9a9a1d",
       "validationStatus": "VALID"
     },
     {
@@ -265,6 +265,20 @@
       "dimensionsM": {},
       "runtimeFileSizeBytes": 282416,
       "sha256": "9da8f558ed811bf04ad5cb25be16b60d03ed295dc6e80127d2d59036489b3e5c",
+      "validationStatus": "VALID"
+    },
+    {
+      "id": "knowledge_fountain",
+      "category": "prop",
+      "sourceFile": "assets-src/world3d/kingdom/knowledge_fountain.blend",
+      "runtimePath": "/world3d/models/kingdom/knowledge_fountain.glb",
+      "author": "XPEDITION Project Team (Original Modular Blender Geometry + CC0 Poly Haven PBR)",
+      "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
+      "triangles": 1656,
+      "meshes": 6,
+      "dimensionsM": {},
+      "runtimeFileSizeBytes": 467560,
+      "sha256": "c70404d603fed2fb83a2c3c3d5ddc28e96492ca6c359748a31d01aee6ab0b900",
       "validationStatus": "VALID"
     },
     {

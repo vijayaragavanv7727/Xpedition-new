@@ -2,12 +2,12 @@
   "schemaVersion": "2.0.0",
   "project": "XPEDITION WORLD \u2014 THE KINGDOM OF KNOWLEDGE",
   "milestone": "Stage 4A.3-R \u2014 Realistic 3D Visual Quality Refinement",
-  "generatedAtUtc": "2026-12-26T21:53:10.833748+00:00",
+  "generatedAtUtc": "2026-12-27T01:58:47.694721+00:00",
   "blenderVersion": "4.5.10",
   "seed": 42041,
   "assetCount": 11,
-  "totalLod0Bytes": 5502596,
-  "totalLod0Triangles": 24248,
+  "totalLod0Bytes": 5804392,
+  "totalLod0Triangles": 28364,
   "assets": [
     {
       "id": "academy_hall",
@@ -17,7 +17,7 @@
       "author": "XPEDITION Project Team (Original Blender Geometry + CC0 Poly Haven PBR)",
       "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + CC0 Photogrammetric PBR + Botanical Alpha Cards",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 9464,
+      "triangles": 11320,
       "meshes": 11,
       "dimensionsM": {
         "x": 9.957,
@@ -25,13 +25,13 @@
         "z": 12.03
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 1446824,
-      "sha256": "906570576278ca8bbdb220146fe61accfab724b6d7ec6f63e4f8e2649df36bb0",
+      "runtimeFileSizeBytes": 1583148,
+      "sha256": "0f7855bb4201776abefb7a10a67f011be9909b57581f851af3e843fb450a62f0",
       "lod1": {
         "runtimePath": "/world3d/models/academy_hall_lod1.glb",
-        "triangles": 4536,
-        "fileSizeBytes": 953384,
-        "sha256": "df6f3662ddb6c322a32e61cd3ed1527a906c46b1c552c0840dbfb2b0d7f1dc93"
+        "triangles": 5426,
+        "fileSizeBytes": 1040708,
+        "sha256": "187c705748e14c5e33234a892f4214c3e4d69aec52623b5f63c8fd60fb02a3b4"
       },
       "hasAnimations": false,
       "animations": [],
@@ -45,21 +45,21 @@
       "author": "XPEDITION Project Team (Original Blender Geometry + CC0 Poly Haven PBR)",
       "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + CC0 Photogrammetric PBR + Botanical Alpha Cards",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 3280,
+      "triangles": 3852,
       "meshes": 14,
       "dimensionsM": {
         "x": 9.178,
         "y": 4.757,
-        "z": 5.96
+        "z": 6.04
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 1199008,
-      "sha256": "6f4798b840bf6315493338efcc86c201d184f4f37a89e1d4660c70243a93619b",
+      "runtimeFileSizeBytes": 1239708,
+      "sha256": "c5fcef8876d87c3c06482475e0a9b1d8c57eb845d79185598e2897dc2599f31f",
       "lod1": {
         "runtimePath": "/world3d/models/craftsman_workshop_lod1.glb",
-        "triangles": 1682,
-        "fileSizeBytes": 828088,
-        "sha256": "d74ec119f9642d9f406c3e5fe831765d7561d000a9f450495dacd08be0a56acd"
+        "triangles": 1958,
+        "fileSizeBytes": 855060,
+        "sha256": "852dc794a8aee354f4646e483e0eadfc181ac97873b5f88301bcb166a4f44771"
       },
       "hasAnimations": false,
       "animations": [],
@@ -73,21 +73,21 @@
       "author": "XPEDITION Project Team (Original Blender Geometry + CC0 Poly Haven PBR)",
       "generationMethod": "Deterministic Blender 4.5 LTS Python bmesh + CC0 Photogrammetric PBR + Botanical Alpha Cards",
       "license": "Original Project Geometry (CC0 1.0 Poly Haven PBR Textures)",
-      "triangles": 2668,
+      "triangles": 4356,
       "meshes": 11,
       "dimensionsM": {
         "x": 6.007,
-        "y": 5.472,
-        "z": 5.6
+        "y": 5.482,
+        "z": 5.68
       },
       "textureSizes": "512x512 CC0 PBR + Botanical WebP",
-      "runtimeFileSizeBytes": 943440,
-      "sha256": "3a17c3167b8296464fc9e0fe1aee515bb3b566ff0fcf294c3488fc17ab3fd003",
+      "runtimeFileSizeBytes": 1068212,
+      "sha256": "b465dd1a5e6bbb4a162c0fd856a402f06abe18398b7a7e3641c7c3a9c302af97",
       "lod1": {
         "runtimePath": "/world3d/models/scholar_cottage_lod1.glb",
-        "triangles": 1338,
-        "fileSizeBytes": 646140,
-        "sha256": "d90e324b437ab41dadabd6cd4877de198ff424eb89c1e24123076435a46023c5"
+        "triangles": 2146,
+        "fileSizeBytes": 726204,
+        "sha256": "5ffe6960a6abb72fb889ffa77c2982b187aafa01cca6a1ace81dcaccd7f04c36"
       },
       "hasAnimations": false,
       "animations": [],

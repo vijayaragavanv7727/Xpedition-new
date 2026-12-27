@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { sampleTerrainHeight } from '@/lib/world3d/terrain';
+import { resolveSharedMaterial, useSharedKingdomMaterials } from '@/lib/world3d/sharedMaterials';
 import type { GraphicsPresetConfig } from '@/lib/world3d/types';
 
 interface LivingWorldAnimations3DProps {
@@ -11,6 +13,7 @@ interface LivingWorldAnimations3DProps {
   reducedMotion: boolean;
   celebrationActive: boolean;
   playerLevel: number;
+  nightGlowFactor?: number;
 }
 
 /**
@@ -285,11 +288,185 @@ function MeadowButterflies3D({ count, reducedMotion }: { count: number; reducedM
   return <instancedMesh ref={ref} args={[geom, mat, count]} frustumCulled={false} />;
 }
 
+/**
+ * Handcrafted Plaza Knowledge Fountain & Animated Sparkling Water Spray (Phase 4A.13 Final)
+ * Uses shared Stylized-PBR material registry (0 extra WebGL textures!).
+ */
+function PlazaKnowledgeFountain3D({
+  shadowsEnabled,
+  reducedMotion,
+  nightGlowFactor,
+}: {
+  shadowsEnabled: boolean;
+  reducedMotion: boolean;
+  nightGlowFactor: number;
+}) {
+  const gltf = useGLTF('/world3d/models/kingdom/knowledge_fountain.glb');
+  const palette = useSharedKingdomMaterials(nightGlowFactor);
+  const sprayRef = useRef<THREE.Points>(null);
+
+  const cloned = useMemo(() => {
+    const c = gltf.scene.clone(true);
+    c.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh;
+        mesh.castShadow = shadowsEnabled;
+        mesh.receiveShadow = true;
+        const orig = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+        const shared = resolveSharedMaterial(orig, palette);
+        if (shared) mesh.material = shared;
+      }
+    });
+    return c;
+  }, [gltf.scene, palette, shadowsEnabled]);
+
+  const sprayCount = 48;
+  const sprayGeom = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    const pos = new Float32Array(sprayCount * 3);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    return g;
+  }, []);
+  const sprayMat = useMemo(
+    () =>
+      new THREE.PointsMaterial({
+        color: '#a5f3fc',
+        size: 0.14,
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+      }),
+    []
+  );
+
+  useEffect(() => () => {
+    sprayGeom.dispose();
+    sprayMat.dispose();
+  }, [sprayGeom, sprayMat]);
+
+  useFrame((state) => {
+    if (!sprayRef.current) return;
+    const t = reducedMotion ? 0.5 : state.clock.elapsedTime;
+    const posAttr = sprayGeom.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < sprayCount; i++) {
+      const spout = i % 4;
+      const a = (spout / 4) * Math.PI * 2;
+      const phase = ((t * 1.15 + i * 0.13) % 1.0);
+      const r = 0.42 + phase * 0.72;
+      const y = 1.92 + Math.sin(phase * Math.PI) * 0.36 - phase * phase * 1.08;
+      posAttr.setXYZ(i, Math.cos(a) * r, Math.max(0.92, y), Math.sin(a) * r);
+    }
+    posAttr.needsUpdate = true;
+  });
+
+  const fx = 0.6;
+  const fz = 3.2;
+  const fy = sampleTerrainHeight(fx, fz);
+
+  return (
+    <group name="PlazaKnowledgeFountain3D" position={[fx, fy, fz]} scale={[0.78, 0.78, 0.78]}>
+      <primitive object={cloned} />
+      <points ref={sprayRef} geometry={sprayGeom} material={sprayMat} />
+    </group>
+  );
+}
+
+/**
+ * Single-draw-call instanced rising chimney smoke puffs from Cottage, Workshop & Academy chimneys.
+ */
+function ChimneySmoke3D({ reducedMotion }: { reducedMotion: boolean }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const sources = useMemo(
+    () => [
+      [-10.4, sampleTerrainHeight(-10.4, 2.5) + 5.7, 2.5],
+      [-7.2, sampleTerrainHeight(-7.2, 8.6) + 5.4, 8.6],
+      [-2.8, sampleTerrainHeight(-2.8, -5.6) + 7.6, -5.6],
+    ],
+    []
+  );
+  const puffsPerChimney = 4;
+  const total = sources.length * puffsPerChimney;
+  const geom = useMemo(() => new THREE.IcosahedronGeometry(0.16, 1), []);
+  const mat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#f1f5f9',
+        roughness: 1.0,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      }),
+    []
+  );
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  useEffect(() => () => {
+    geom.dispose();
+    mat.dispose();
+  }, [geom, mat]);
+
+  useFrame((state) => {
+    if (!ref.current) return;
+    const t = reducedMotion ? 0.3 : state.clock.elapsedTime;
+    let idx = 0;
+    for (let s = 0; s < sources.length; s++) {
+      const [sx, sy, sz] = sources[s];
+      for (let p = 0; p < puffsPerChimney; p++) {
+        const life = (t * 0.22 + p / puffsPerChimney + s * 0.31) % 1.0;
+        const x = sx + Math.sin(t * 0.8 + p + s) * 0.18 + life * 0.7;
+        const y = sy + life * 2.4;
+        const z = sz + Math.cos(t * 0.7 + p) * 0.14 - life * 0.3;
+        const sc = 0.4 + life * 1.1;
+        dummy.position.set(x, y, z);
+        dummy.scale.setScalar(sc);
+        dummy.updateMatrix();
+        ref.current.setMatrixAt(idx++, dummy.matrix);
+      }
+    }
+    ref.current.instanceMatrix.needsUpdate = true;
+  });
+
+  return <instancedMesh ref={ref} args={[geom, mat, total]} frustumCulled={false} />;
+}
+
+/**
+ * Warm glowing nighttime lantern halos along plaza walkways & stone bridge.
+ */
+function NightLanternHalos3D({ nightGlowFactor }: { nightGlowFactor: number }) {
+  const spots = useMemo(
+    () => [
+      [-1.0, -1.8],
+      [1.8, -1.8],
+      [0.6, 3.2],
+      [7.8, 3.2],
+      [-5.2, 6.2],
+    ],
+    []
+  );
+  if (nightGlowFactor <= 0.12) return null;
+  return (
+    <group name="NightLanternHalos3D">
+      {spots.map(([x, z], i) => (
+        <mesh key={i} position={[x, sampleTerrainHeight(x, z) + 1.85, z]}>
+          <sphereGeometry args={[0.32, 8, 8]} />
+          <meshBasicMaterial
+            color="#fbbf24"
+            transparent
+            opacity={Math.min(0.65, nightGlowFactor * 0.7)}
+            depthWrite={false}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 export function LivingWorldAnimations3D({
   preset,
   reducedMotion,
   celebrationActive,
   playerLevel,
+  nightGlowFactor = 0,
 }: LivingWorldAnimations3DProps) {
   const birdCount = preset.id === 'low' ? 6 : preset.id === 'medium' ? 10 : preset.id === 'high' ? 14 : 18;
   const butterflyCount = preset.id === 'low' ? 0 : preset.id === 'medium' ? 8 : 14;
@@ -297,6 +474,15 @@ export function LivingWorldAnimations3D({
 
   return (
     <group name="LivingWorldAnimations3D">
+      <Suspense fallback={null}>
+        <PlazaKnowledgeFountain3D
+          shadowsEnabled={preset.shadowsEnabled}
+          reducedMotion={reducedMotion}
+          nightGlowFactor={nightGlowFactor}
+        />
+      </Suspense>
+      {preset.id !== 'low' && <ChimneySmoke3D reducedMotion={reducedMotion} />}
+      <NightLanternHalos3D nightGlowFactor={nightGlowFactor} />
       <ForestBirds3D count={birdCount} reducedMotion={reducedMotion} />
       {butterflyCount > 0 && <MeadowButterflies3D count={butterflyCount} reducedMotion={reducedMotion} />}
       {preset.id !== 'low' && <WoodlandDeer3D reducedMotion={reducedMotion} />}

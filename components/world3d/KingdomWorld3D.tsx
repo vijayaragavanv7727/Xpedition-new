@@ -576,6 +576,7 @@ export default function KingdomWorld3D() {
             reducedMotion={reducedMotion}
             celebrationActive={celebrating}
             playerLevel={levelSnap.level}
+            nightGlowFactor={envLighting.nightGlowFactor}
           />
           <WeatherEffects3D
             rainDropCount={envLighting.rainDropCount}

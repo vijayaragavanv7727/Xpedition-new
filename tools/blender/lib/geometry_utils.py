@@ -216,15 +216,35 @@ def add_pitched_gable_roof(
     parts.append(ridge_obj)
 
     if gold_mat:
+        # Ornate gold ridge cresting spires (COC-inspired stylized silhouette readability)
+        crest_span = max(0.0, ol * 2.0 - 0.5)
+        crest_count = max(2, min(9, int(crest_span / 0.85) + 1))
+        for ci in range(crest_count):
+            t = (ci / max(1, crest_count - 1)) - 0.5
+            along = t * crest_span
+            dx = -math.sin(rotation_z) * along
+            dy = math.cos(rotation_z) * along
+            crest = add_cylinder(
+                collection,
+                f"{name}_Crest_{ci}",
+                radius_bottom=0.055,
+                radius_top=0.01,
+                depth=0.26,
+                vertices=6,
+                location=(location[0] + dx, location[1] + dy, location[2] + ridge_height + 0.14),
+                material=gold_mat,
+            )
+            parts.append(crest)
+
         for end_sign in (-1.0, 1.0):
             dx = -math.sin(rotation_z) * (end_sign * (ol + 0.02))
             dy = math.cos(rotation_z) * (end_sign * (ol + 0.02))
             finial = add_cylinder(
                 collection,
                 f"{name}_Finial_{'F' if end_sign > 0 else 'B'}",
-                radius_bottom=0.09,
+                radius_bottom=0.10,
                 radius_top=0.015,
-                depth=0.48,
+                depth=0.56,
                 vertices=8,
                 location=(location[0] + dx, location[1] + dy, location[2] + ridge_height + 0.20),
                 material=gold_mat,
@@ -287,6 +307,14 @@ def add_mullioned_window(
         location=place((0.0, 0.03, height * 0.52)),
         rotation=(0.0, 0.0, rotation_z), bevel=0.008, material=frame_mat,
     )
+    # Flanking 3D wooden shutters (slightly open for stylized architectural depth)
+    shutter_w = max(0.20, width * 0.34)
+    for side in (-1.0, 1.0):
+        add_beveled_box(
+            collection, f"{name}_Shutter_{side}", (shutter_w, 0.055, height - 0.08),
+            location=place((side * (width * 0.5 + shutter_w * 0.48), 0.05, 0.04)),
+            rotation=(0.0, 0.0, rotation_z + side * 0.14), bevel=0.012, material=frame_mat,
+        )
 
 
 def add_arched_door(
@@ -315,11 +343,21 @@ def add_arched_door(
             location=place((side * (width * 0.5 + 0.10), 0.05, 0.0)),
             rotation=(0.0, 0.0, rotation_z), bevel=0.03, material=stone_mat,
         )
-    # Stone lintel arch
+    # Stone lintel arch + protruding carved keystone + stone threshold step
     add_beveled_box(
         collection, f"{name}_Arch", (width + 0.52, 0.38, 0.34),
         location=place((0.0, 0.06, height - 0.35)),
         rotation=(0.0, 0.0, rotation_z), bevel=0.06, material=stone_mat,
+    )
+    add_beveled_box(
+        collection, f"{name}_Keystone", (0.28, 0.44, 0.42),
+        location=place((0.0, 0.09, height - 0.38)),
+        rotation=(0.0, 0.0, rotation_z), bevel=0.04, material=stone_mat,
+    )
+    add_beveled_box(
+        collection, f"{name}_Threshold", (width + 0.56, 0.48, 0.16),
+        location=place((0.0, 0.16, -0.02)),
+        rotation=(0.0, 0.0, rotation_z), bevel=0.03, material=stone_mat,
     )
     # Recessed oak double doors
     add_beveled_box(
@@ -384,6 +422,106 @@ def add_banner(
         location=place((0.0, 0.165, -height)),
         rotation=(0.0, 0.0, rotation_z), bevel=0.01, material=gold_mat,
     )
+
+
+def add_dormer_window(
+    collection,
+    name: str,
+    location,
+    rotation_z: float = 0.0,
+    width: float = 1.15,
+    depth: float = 1.25,
+    height: float = 1.05,
+    wall_mat=None,
+    roof_mat=None,
+    trim_mat=None,
+    glass_mat=None,
+    gold_mat=None,
+):
+    """Adds a 3D pitched-roof dormer window with blue shingles, gold finial & glowing mullions."""
+    rot = Euler((0.0, 0.0, rotation_z), "XYZ")
+    base = Vector(location)
+
+    def place(local_vec):
+        return base + (rot.to_matrix() @ Vector(local_vec))
+
+    add_beveled_box(
+        collection, f"{name}_Box", (width, depth, height),
+        location=place((0.0, 0.0, 0.0)), rotation=(0.0, 0.0, rotation_z),
+        bevel=0.03, material=wall_mat,
+    )
+    add_pitched_gable_roof(
+        collection, f"{name}_Roof", width_x=width + 0.14, length_y=depth + 0.16,
+        ridge_height=height * 0.62, location=place((0.0, 0.0, height - 0.04)),
+        rotation_z=rotation_z, overhang=0.16, thickness=0.10,
+        roof_mat=roof_mat, gable_mat=wall_mat, trim_mat=trim_mat, gold_mat=gold_mat,
+    )
+    add_mullioned_window(
+        collection, f"{name}_Win",
+        location=place((0.0, depth * 0.5 + 0.03, 0.18)),
+        rotation_z=rotation_z, width=width * 0.58, height=height * 0.66,
+        frame_mat=trim_mat, glass_mat=glass_mat,
+    )
+
+
+def add_stone_chimney(
+    collection,
+    name: str,
+    location,
+    width: float = 0.68,
+    height: float = 2.2,
+    stone_mat=None,
+    cap_mat=None,
+):
+    """Adds a tapered handcrafted ashlar stone chimney stack with cornice cap."""
+    x, y, z = location
+    add_beveled_box(collection, f"{name}_Stack", (width, width, height), (x, y, z), bevel=0.04, material=stone_mat)
+    add_beveled_box(collection, f"{name}_Cornice", (width + 0.18, width + 0.18, 0.20), (x, y, z + height - 0.05), bevel=0.03, material=cap_mat or stone_mat)
+    add_beveled_box(collection, f"{name}_Crown", (width * 0.72, width * 0.72, 0.24), (x, y, z + height + 0.14), bevel=0.02, material=stone_mat)
+
+
+def add_corner_quoins(
+    collection,
+    name: str,
+    width_x: float,
+    depth_y: float,
+    z_start: float,
+    z_end: float,
+    stone_mat=None,
+    center=(0.0, 0.0),
+):
+    """Adds alternating protruding ashlar corner quoins for chunky stylized silhouettes."""
+    cx, cy = center
+    hx, hy = width_x * 0.5, depth_y * 0.5
+    levels = max(2, int((z_end - z_start) / 0.52))
+    for i in range(levels):
+        z = z_start + i * ((z_end - z_start) / levels)
+        long_x = (i % 2 == 0)
+        qx = 0.34 if long_x else 0.22
+        qy = 0.22 if long_x else 0.34
+        for sx in (-1.0, 1.0):
+            for sy in (-1.0, 1.0):
+                add_beveled_box(
+                    collection, f"{name}_Q_{i}_{int(sx)}_{int(sy)}",
+                    (qx, qy, 0.26),
+                    (cx + sx * (hx - 0.04), cy + sy * (hy - 0.04), z),
+                    bevel=0.025, material=stone_mat,
+                )
+
+
+def add_hanging_lantern(
+    collection,
+    name: str,
+    location,
+    iron_mat=None,
+    glass_mat=None,
+    gold_mat=None,
+):
+    """Adds a wrought-iron wall/post bracket with a warm glowing leaded-glass lantern."""
+    x, y, z = location
+    add_beveled_box(collection, f"{name}_Arm", (0.08, 0.42, 0.08), (x, y, z + 0.28), bevel=0.01, material=iron_mat)
+    add_beveled_box(collection, f"{name}_Glass", (0.20, 0.20, 0.30), (x, y + 0.16, z - 0.02), bevel=0.02, material=glass_mat)
+    add_cylinder(collection, f"{name}_Cap", 0.16, 0.02, 0.16, vertices=6, location=(x, y + 0.16, z + 0.26), material=gold_mat or iron_mat)
 
 
 def compute_scene_stats():

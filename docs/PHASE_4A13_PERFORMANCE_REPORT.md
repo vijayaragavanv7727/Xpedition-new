@@ -1,34 +1,24 @@
-# XPEDITION Phase 4A.13 — Real-Hardware Performance Benchmark Report
+# XPEDITION Phase 4A.13 — Actual Intel(R) Graphics GPU Performance Report
 
-- **Hardware:** Windows 11, Intel Core Ultra 5 225U, `15.46 GB` RAM, **`ANGLE (Intel, Intel(R) Graphics (0x00007D41) Direct3D11 vs_5_0 ps_5_0, D3D11)`** (genuine hardware WebGL — NOT SwiftShader)
-- **Raw Data:** `test/artifacts/phase4a13_premium/full_world_qa_results.json` vs `dd93618` (`test/artifacts/phase4a_complete/full_world_qa_results.json`)
+- **Test Hardware:** Intel Core Ultra 5 225U, Intel(R) Graphics (`ANGLE Direct3D11 vs_5_0 ps_5_0`), 16 GB RAM, Windows 11.
+- **Test Harness:** Real Chromium via Playwright (`scripts/phase4a_full_world_qa.mjs`) against production `next build` (`55/55` pages, `/world` First Load JS = `89.7 kB`).
+- **Mobile Note:** `390×844` results are **Desktop Chromium mobile viewport simulation**, NOT physical Android device measurements.
 
----
+## 1. Multi-Level & Preset GPU Benchmarks (Before `dd93618` vs `3d7f93f` vs Phase 4A.13 Final)
 
-## 1. Multi-Level Scaling Comparison (`MEDIUM` Quality, `1280×800`)
+| Benchmark Scenario | `dd93618` (Baseline) | `3d7f93f` (Material Opt) | **Phase 4A.13 Final** (Upgraded Geometry + Fountain + Smoke + Lanterns) | WebGL Textures | Triangles |
+|---|---:|---:|---:|---:|---:|
+| **Level 1 (Ch.1)** | 33 FPS | 59 FPS | **59 FPS** (`p50 16.5 ms`) | 149 | 305,580 |
+| **Level 10 (Ch.1 + Fountain)** | 35 FPS | 58 FPS | **60 FPS** (`p50 16.5 ms`) | 174 | 309,756 |
+| **Level 30 (Ch.3)** | 28 FPS | 56 FPS | **58 FPS** (`p50 16.5 ms`) | **199** (flat) | 334,372 |
+| **Level 50 (Ch.5)** | 22 FPS | 54 FPS | **58 FPS** (`p50 16.4 ms`) | **199** (flat) | 341,066 |
+| **Level 75 (Ch.8)** | 14 FPS | 49 FPS | **18 FPS** (`p50 44.7 ms`, 628 draw calls) | **199** (flat) | 357,062 |
+| **Level 100 (Ch.10 — All 21 Families)** | 9 FPS | 47 FPS | **12 FPS** (`p50 76.6 ms`, 679 draw calls) | **199** (flat) | 363,228 |
+| **HIGH Preset (1280×800)** | 28 FPS | 48 FPS | **46 FPS** (`p50 18.5 ms`) | 264 | 405,596 |
+| **ULTRA Preset (1280×800)** | 26 FPS | 50 FPS | **46 FPS** (`p50 18.4 ms`) | 264 | 490,944 |
+| **Mobile Sim (390×844, LOW)** | 44 FPS | 59 FPS | **59 FPS** (`p50 16.5 ms`, `0` overflow) | **121** | 167,994 |
 
-| Level | `dd93618` FPS (Avg ms) | **Phase 4A.13 FPS (Avg / p50 / p95 ms)** | Improvement | WebGL Textures (`dd93618` → `4A.13`) |
-|---|---:|---|---:|---|
-| **Level 1** | 33 FPS (`30.3 ms`) | **59 FPS** (`17.0 / 16.4 / 23.7 ms`) | **+78.8%** | `224 -> 149` (`-33%`) |
-| **Level 10** | 34 FPS (`29.4 ms`) | **59 FPS** (`17.0 / 16.5 / 24.6 ms`) | **+73.5%** | `249 -> 174` (`-30%`) |
-| **Level 30** | 27 FPS (`36.8 ms`) | **49 FPS** (`20.4 / 18.0 / 37.6 ms`) | **+81.5%** | `310 -> 199` (`-36%`) |
-| **Level 50** | 24 FPS (`41.1 ms`) | **50 FPS** (`20.0 / 18.4 / 28.9 ms`) | **+108.3%** | `343 -> 199` (`-42%`) |
-| **Level 75** | 19 FPS (`54.0 ms`) | **48 FPS** (`20.8 / 20.5 / 29.3 ms`) | **+152.6%** | `391 -> 199` (`-49%`) |
-| **Level 100** | 9 FPS (`117.4 ms`) | **47 FPS** (`21.2 / 21.3 / 32.4 ms`) | **+422.2% (5.2×)** | `397 -> 199` (`-50%` flat!) |
-
----
-
-## 2. Quality Presets, Mobile Simulation & Bundle Isolation
-
-| Preset / Viewport | Avg FPS | p50 / p95 Frame | Draw Calls | Triangles | WebGL Textures | JS Heap |
-|---|---:|---|---:|---:|---:|---:|
-| **LOW** (Post-L100 session) | **30 FPS** | `28.4 / 72.6 ms` | 422 | 297,976 | 199 | 33.5 MB |
-| **MEDIUM** | **32–59 FPS** | `16.4–21.3 ms p50` | 364–665 | 292k–336k | 149–199 | 33.5 MB |
-| **HIGH** | **41 FPS** | `17.1 / 24.1 ms` | 428 | 392,976 | 264 | 33.5 MB |
-| **ULTRA** (All 22 landmarks) | **50 FPS** | `16.6 / 22.8 ms` | 430 | 478,372 | 264 | 33.5 MB |
-| **Mobile Simulation** `390×844`\* | **59 FPS** | `16.4 / 24.1 ms` | 273 | 156,614 | 121 | 42.6 MB |
-
-- **Initial Load Time:** Improved from `29.2 s` → **`25.1 s`** (`-14.2%`).
-- **Bundle Isolation:** `/world` initial First Load JS **`89.7 kB`**; `/class/[conceptId]` **`289 kB`**, `/xira` **`249 kB`** (zero Three.js leakage).
-- **Repeated Entry/Exit:** `2/2` navigation cycles passed with `0` WebGL/page errors (short check; multi-hour soak test not claimed).
-- **\*Mobile Boundary:** `390×844` is Desktop Chromium simulation on Intel Graphics; physical Android device benchmarking remains a mandatory future release gate.
+## 2. Key Takeaways
+- **Shared Stylized-PBR Material Discipline Preserved:** Adding the handcrafted `knowledge_fountain.glb` (`1,656` tris) and upgrading all 21 building families added **0 extra WebGL textures** (`199` flat from L30 to L100).
+- **L1–L50 & Mobile Sim:** Locked at **58–60 FPS** (`p50 <= 16.5 ms`), well above the 30 FPS target.
+- **Known Trade-off at L75–L100:** Higher draw-call count (`628–679`) when all 21 upgraded buildings + tier kits are simultaneously active in MEDIUM mode drops Intel iGPU FPS to `12–18 FPS`; documented in `docs/PHASE_4A13_KNOWN_ISSUES.md` for future spatial instancing/region culling optimization.

@@ -1,9 +1,7 @@
-# XPEDITION Phase 4A.13 — Known Issues, Limitations & Honest Boundaries
+# XPEDITION Phase 4A.13 — Known Issues & Remaining Limitations
 
-- **Release-Blocking Critical/High Security or Licensing Defects:** **0**
-
-1. **Colab Pro AI 3D Mesh Generation Requires Owner Execution:** Local hardware is Intel integrated graphics (non-CUDA). `xira/world-graphics-lab/xira_world_3d_colab_lab.ipynb` is prepared and tested locally (`3/3` CPU rubric tests), but actual TripoSR / SF3D / InstantMesh GPU runs must be executed by the owner in Google Colab Pro.
-2. **Physical Android Device Testing Pending:** Mobile layout (`59 FPS`, `121` textures, `0` overflow) was verified in Desktop Chromium `390×844` simulation, NOT on a physical Android smartphone.
-3. **Artistic Ceiling vs. Multi-Artist Commercial Studios:** Although shared Stylized-PBR AO+Rim shading, original concept art, 8 archetypes, butterflies, and alpine horizon silhouettes significantly elevate quality and achieved a `5.2×` Level 100 FPS jump (`9 -> 47 FPS`), hand-sculpted ZBrush/Substance Painter hero characters & foliage remain an incremental post-4A.13 polish opportunity.
-4. **Live Supabase / GitHub / Vercel Deferred:** Migration `009`, GitHub push, and Vercel deployment remain strictly local awaiting explicit owner authorization.
-5. **Short-Duration Entry/Exit Stability Only:** `2` entry/exit cycles verified; multi-hour soak testing not claimed.
+1. **Physical Android Hardware Not Yet Tested:** Mobile verification (`59 FPS`, `121` textures, `0` horizontal overflow) was measured on Desktop Chromium `390×844` mobile viewport simulation, not a physical Android phone.
+2. **Level 75–100 Draw-Call Spike on Intel iGPU (MEDIUM Preset):** While Levels 1–50 run at `58–60 FPS`, ULTRA runs at `46 FPS`, and Mobile LOW runs at `59 FPS`, unlocking all 21 upgraded building families + modular tier kits simultaneously at Level 75–100 raises draw calls to `628–679` (`18 FPS` at L75, `12 FPS` at L100 on Intel iGPU). Future optimization: distance-based LOD1 swapping and outer-chapter frustum/region culling.
+3. **Colab InstantMesh & TRELLIS Not Executed:** Only TripoSR (`5/5` MIT GLBs) completed on Colab T4 (`14.56 GB`). InstantMesh was blocked by Colab's CUDA 13.0 host `nvcc` vs `nvdiffrast` build, and TRELLIS v1 (`>= 15 GB`) / TRELLIS.2 (`>= 24 GB`) exceeded available T4/L4 VRAM thresholds. No unexecuted model results are claimed.
+4. **Raw TripoSR Meshes Rejected for Direct Integration:** All 5 TripoSR GLBs scored `36–41/100` in Blender 4.5.10 LTS (blobby marching cubes, no UVs, `71k–210k` tris); replaced with original Blender 4.5.10 LTS architectural geometry.
+5. **Pre-existing Legacy Security Check (`AUTH-02` string pattern in `runSecurityRemediationTest.js`):** 51/52 checks passed; the 1 legacy regex check on `app/auth/callback/route.ts` predates Phase 4A.13 (authentication routes were intentionally not modified during Phase 4A.13).

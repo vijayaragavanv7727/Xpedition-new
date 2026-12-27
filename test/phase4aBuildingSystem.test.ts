@@ -66,13 +66,13 @@ check('4. Progressive chapter unlocking scales cleanly from Level 1 to Level 100
   assert.equal(lv100.length, KINGDOM_BUILDINGS.length);
 });
 
-check('5. All 21 new Blender GLBs in kingdom_manifest.json exist with valid glTF 2.0 headers & SHA-256', () => {
+check('5. All 22 Blender GLBs in kingdom_manifest.json exist with valid glTF 2.0 headers & SHA-256', () => {
   const manifestPath = path.join(ROOT, 'public', 'world3d', 'kingdom_manifest.json');
   assert.ok(fs.existsSync(manifestPath), 'kingdom_manifest.json missing');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   assert.equal(manifest.totalBuildingFamilies, 21);
-  assert.equal(manifest.newAssetCount, 21);
-  assert.equal(manifest.assets.length, 21);
+  assert.equal(manifest.newAssetCount, 22);
+  assert.equal(manifest.assets.length, 22);
 
   for (const a of manifest.assets) {
     const absGlb = path.join(ROOT, 'public', a.runtimePath.replace(/^\//, ''));

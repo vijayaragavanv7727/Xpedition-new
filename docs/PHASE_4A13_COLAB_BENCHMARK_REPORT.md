@@ -146,3 +146,18 @@ If Colab's CUDA 13.0 host toolchain continues to block `nvdiffrast` or `torchmcu
 1. Use our 5 approved original XPEDITION concept art sheets (`xira/world-graphics-lab/references/`) as orthographic modeling blueprints inside Blender 4.5.10 LTS.
 2. Upgrade hero landmarks (Academy, Royal Castle, Scholar Cottage, Town Hall, Observatory, Knowledge Fountain) with multi-material hand-sculpted architectural silhouettes, beveled stonework, recessed leaded-glass frames, timber trusses, dormer windows, roof ridge cresting, and baked 1024px Ambient Occlusion + Curvature masks.
 3. Preserve the shared Stylized-PBR material registry (`lib/world3d/sharedMaterials.ts`) so Level 100 remains at **45+ FPS** with flat texture memory (`~199` textures).
+
+
+---
+
+## 8. Run 3 Actual TripoSR Batch Results (5/5 MIT GLBs Verified)
+
+- **Archive:** `xira/world-graphics-lab/outputs/xpedition-world-triposr-results.zip` (`6,230,868` B, SHA-256 `5a3ff0722cebcea311d435ef6c153e1417296a0a27e467c57f9e081af0f3bc7e`).
+- **Peak GPU VRAM:** `2506.5 MiB` (Tesla T4, `PyMCubes==0.1.4` CPU Marching Cubes fallback).
+- **Verified SHA-256 Matches (5/5):**
+  - `triposr_concept_scholar_cottage.glb`: `28.26s`, `2,995,168` B, `149,618` tris, SHA-256 `42b556b782aaa6a6ee214b54091bb3e095e69a9c858c02d2c9c825e6091529a2`
+  - `triposr_concept_academy_of_knowledge.glb`: `15.56s`, `4,208,164` B, `210,304` tris, SHA-256 `52c9cf8bf9c07d1e38fe8969a59d70ff8d554b7a9bffd9abd5fd5d91d0f04054`
+  - `triposr_concept_royal_castle_citadel.glb`: `15.51s`, `2,774,784` B, `138,616` tris, SHA-256 `3e2f66f49a93977700cf9f9ff569fc1bfee4b40b3ede23fc2b87ad40937e6c8e`
+  - `triposr_concept_knowledge_fountain_prop.glb`: `14.83s`, `2,718,496` B, `135,872` tris, SHA-256 `f72355d0b1c354b9123fc8e543a9aa65f0a128668d60524f2413353b8243caad`
+  - `triposr_concept_scholar_villager.glb`: `15.54s`, `1,427,360` B, `71,320` tris, SHA-256 `ca1f9ea37aca91d7e7ff83cf5bb8e0df7c2c6ca7d98f6bddf688b7d23863ebac`
+- **Blender 4.5.10 LTS Evaluation Verdict:** All 5 scored `36–41/100` (`REBUILD` / `REJECT`) due to blobby single-view marching cubes, `uv=False`, tilted axes, and `71k–210k` triangle budgets. Preserved as audited research artifacts; production assets upgraded in Blender 4.5.10 LTS instead.
