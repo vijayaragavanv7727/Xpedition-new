@@ -109,8 +109,8 @@ export const JourneyProgressSidebar: React.FC<JourneyProgressSidebarProps> = ({ 
           Today&apos;s Focus
         </h3>
 
-        {/* Checklist */}
-        <div className="space-y-2 sm:space-y-2.5 max-w-[70%] sm:max-w-[75%]">
+        {/* Checklist (padded right so sticky note never overlaps checklist text) */}
+        <div className="space-y-2 sm:space-y-2.5 pr-20 sm:pr-24">
           {data.todayFocus.map((item) => (
             <div key={item.id} className="flex items-start gap-2 sm:gap-2.5 text-[11px] sm:text-xs font-sans">
               {item.isCompleted ? (
@@ -129,8 +129,8 @@ export const JourneyProgressSidebar: React.FC<JourneyProgressSidebarProps> = ({ 
           ))}
         </div>
 
-        {/* Pinned Yellow Sticky Note Graphic on top right */}
-        <div className="absolute top-2 right-2 w-20 sm:w-28 md:w-32 h-18 sm:h-24 md:h-28 pointer-events-none drop-shadow-sm transition-transform hover:rotate-3">
+        {/* Pinned Yellow Sticky Note Graphic tucked cleanly at bottom-right with zero text overlap */}
+        <div className="absolute bottom-2 right-2 w-16 sm:w-20 h-16 sm:h-20 pointer-events-none drop-shadow-sm transition-transform hover:rotate-3">
           <Image
             src="/images/learning-journey/sticky-note.svg"
             alt="Small steps Big dreams"

@@ -83,6 +83,7 @@ export const Slider: React.FC<SliderProps> = ({
         <div className="relative flex-1 flex items-center">
           <input
             type="range"
+            aria-label={label || 'Value slider'}
             min={min}
             max={max}
             step={step}

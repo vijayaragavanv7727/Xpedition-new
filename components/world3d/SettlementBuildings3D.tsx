@@ -96,6 +96,7 @@ function BuildingInstance3D({
   contactShadowTex,
   palette,
   isLowQuality,
+  isMediumOrLow,
 }: {
   def: KingdomBuildingDefinition;
   tier: BuildingTier;
@@ -107,15 +108,18 @@ function BuildingInstance3D({
   contactShadowTex: THREE.Texture;
   palette: SharedKingdomMaterialPalette;
   isLowQuality: boolean;
+  isMediumOrLow: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
   const gltf = useGLTF(def.runtimePath);
   const worldPos = useMemo(() => getBuildingWorldPosition(def), [def]);
 
-  // Camera-distance shadow optimization: outer chapter landmarks (>22m from plaza) use
-  // grounded contact shadows on LOW/MEDIUM to keep Level 75–100 draw calls & shadow passes fast!
+  // Camera-distance shadow optimization: hero plaza buildings cast real directional shadows;
+  // outer-chapter buildings (>20m in MEDIUM, all in LOW) rely on grounded AO contact shadows
+  // to prevent Level 75–100 shadow-pass draw-call doubling on integrated GPUs.
   const radialFromPlaza = Math.hypot(def.anchor[0], def.anchor[1]);
-  const shouldCastRealShadow = shadowsEnabled && (radialFromPlaza < 24 || !isLowQuality);
+  const shouldCastRealShadow =
+    shadowsEnabled && !isLowQuality && (radialFromPlaza < 20 || !isMediumOrLow);
 
   const clonedScene = useMemo(
     () => bindSceneToSharedMaterials(gltf.scene, palette, shouldCastRealShadow),
@@ -159,14 +163,17 @@ function BuildingInstance3D({
       <primitive object={clonedScene} />
 
       {/* Genuine 3D Modular Tier-Upgrade Architectural Extensions */}
-      {tierSpec && tierSpec.attachedKitPaths.length > 0 && (!isLowQuality || radialFromPlaza < 26) && (
+      {tierSpec && tierSpec.attachedKitPaths.length > 0 && (!isLowQuality || radialFromPlaza < 22) && (
         <Suspense fallback={null}>
-          {tierSpec.attachedKitPaths.map((kitPath) => (
+          {(isMediumOrLow || radialFromPlaza >= 22
+            ? tierSpec.attachedKitPaths.slice(-1)
+            : tierSpec.attachedKitPaths
+          ).map((kitPath) => (
             <TierUpgradeKitMesh
               key={kitPath}
               kitPath={kitPath}
               kitScale={tierSpec.kitScale}
-              shadowsEnabled={shouldCastRealShadow}
+              shadowsEnabled={shouldCastRealShadow && radialFromPlaza < 16}
               palette={palette}
             />
           ))}
@@ -237,6 +244,7 @@ export function SettlementBuildings3D({
             contactShadowTex={contactShadowTex}
             palette={sharedPalette}
             isLowQuality={preset.id === 'low'}
+            isMediumOrLow={preset.id === 'low' || preset.id === 'medium'}
           />
         </Suspense>
       ))}

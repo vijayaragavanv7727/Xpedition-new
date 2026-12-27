@@ -307,8 +307,8 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({ data }) =>
               <h3 className="font-sans font-bold text-xs sm:text-base text-slate-900">Today&apos;s Focus</h3>
             </div>
 
-            {/* Checklist */}
-            <div className="space-y-1.5 sm:space-y-2">
+            {/* Checklist (padded right so decorative sticky note never overlaps text) */}
+            <div className="space-y-1.5 sm:space-y-2 pr-20 sm:pr-24">
               {todaysFocus.map((item) => (
                 <div key={item.id} className="flex items-center gap-2 sm:gap-2.5 text-left">
                   {item.completed ? (

@@ -72,8 +72,15 @@ async function runSecurityRemediationTests() {
     callbackContent.includes('response.cookies.set') || callbackContent.includes('redirectResponse.cookies.set'),
     'OAuth callback binds session cookies directly to redirect response'
   );
+  const redirectSafetyPath = path.join(rootDir, 'lib', 'auth', 'redirectSafety.ts');
+  const redirectSafetyContent = fs.existsSync(redirectSafetyPath)
+    ? fs.readFileSync(redirectSafetyPath, 'utf8')
+    : '';
   assert(
-    callbackContent.includes("rawNext.startsWith('/')") && callbackContent.includes("!rawNext.startsWith('//')"),
+    (callbackContent.includes("rawNext.startsWith('/')") && callbackContent.includes("!rawNext.startsWith('//')")) ||
+      (callbackContent.includes('sanitizeNextPath(') &&
+        redirectSafetyContent.includes("startsWith('/')") &&
+        redirectSafetyContent.includes("startsWith('//')")),
     'OAuth callback enforces relative redirect path validation to prevent open redirects'
   );
 
