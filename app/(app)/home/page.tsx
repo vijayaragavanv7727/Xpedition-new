@@ -9,40 +9,46 @@ import { HomeDashboardView } from '@/components/home/HomeDashboardView';
 
 export default function HomePage() {
   const [storeData, setStoreData] = useState<UserStoreData | null>(null);
-  const [authUser, setAuthUser] = useState<{ user_metadata?: { full_name?: string; name?: string }; email?: string } | null>(null);
+  const [authUser, setAuthUser] = useState<{
+    id?: string;
+    user_metadata?: { full_name?: string; name?: string };
+    email?: string;
+  } | null>(null);
 
-  // Load store and authenticated user profile
   useEffect(() => {
     setStoreData(getStoreData());
 
     if (isSupabaseConfigured && supabase) {
-      supabase.auth.getSession().then(({ data }) => {
-        if (data?.session?.user) {
-          setAuthUser(data.session.user);
-        }
-      }).catch(() => {});
+      supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          if (data?.session?.user) {
+            setAuthUser(data.session.user);
+          }
+        })
+        .catch(() => {});
     }
   }, []);
 
-  // Compute canonical presentation view-model decoupled from content
   const dashboardData = useMemo(() => {
     return resolveHomeDashboardData(storeData, authUser);
   }, [storeData, authUser]);
 
-  // Phase 0 Free-Tier Safeguard: Idle /api/lesson prefetch removed because /class
-  // does not consume sessionStorage['xyra_lesson_*'], preventing wasted LLM quota.
+  const ownerId = authUser?.id || storeData?.handle || 'local-session';
 
   return (
-    <div className="xp-home-page relative min-h-[100dvh] w-full bg-[#FAF8F5] text-slate-900 flex flex-col md:flex-row overflow-x-hidden selection:bg-[#184E38] selection:text-white">
+    <div className="xp-home-page relative min-h-[100dvh] xl:h-[100dvh] xl:overflow-hidden w-full bg-[#F8F7F2] text-[#142033] flex flex-col md:flex-row overflow-x-hidden selection:bg-[#14543D] selection:text-white">
       {/* Desktop Left Sidebar (>= 768px) */}
       <HomeDesktopSidebar />
 
-      {/* Main Dashboard Canvas Area */}
-      <main className="xp-home-main flex-1 min-h-0 overflow-visible px-3 sm:px-6 md:px-8 lg:px-9 py-2 sm:py-4 lg:py-3.5 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] md:pb-8 max-w-[1400px] w-full box-border min-w-0">
-        <div className="xp-home-fit"><HomeDashboardView data={dashboardData} /></div>
+      {/* Main Dashboard Canvas */}
+      <main className="xp-home-main flex-1 min-w-0 min-h-0 xl:h-full xl:overflow-hidden px-3 sm:px-4 lg:px-5 xl:px-6 py-2.5 pb-[calc(5.2rem+env(safe-area-inset-bottom,0px))] md:pb-3 lg:py-2.5 xl:py-3.5 box-border flex flex-col">
+        <div className="w-full max-w-[1680px] mx-auto flex-1 min-h-0 flex flex-col">
+          <HomeDashboardView data={dashboardData} ownerId={ownerId} />
+        </div>
       </main>
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) */}
+      {/* Mobile Bottom Navigation Bar (< 768px) */}
       <HomeMobileBottomNav />
     </div>
   );
