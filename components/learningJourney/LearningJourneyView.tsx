@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { HomeDesktopSidebar, HomeMobileBottomNav } from '@/components/home/HomeNavigation';
+import { TopicSearchAutocomplete } from './TopicSearchAutocomplete';
 import { listCanonicalConcepts } from '@/lib/concepts/conceptRegistry';
 import { resolveConceptVisual } from '@/lib/home/homeDashboardModel';
 import { getStoreData, UserStoreData } from '@/lib/store';
@@ -484,45 +485,15 @@ export const LearningJourneyView: React.FC<LearningJourneyViewProps> = ({
                     Explore subjects, learn concepts, practice questions and build real skills.
                   </p>
 
-                  {/* Integrated Topic Search Bar */}
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const q = searchQuery.trim();
-                      if (!q) return;
-                      if (searchMatches.length > 0 && searchMatches[0].title.toLowerCase() === q.toLowerCase()) {
-                        openConceptDirect(searchMatches[0].id, q);
-                      } else {
-                        openConceptDirect(q, q);
-                      }
-                    }}
-                    className="relative mt-3 max-w-[540px]"
-                  >
-                    <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      ref={searchInputRef}
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search for topics, concepts, or lessons..."
-                      aria-label="Search for topics, concepts, or lessons"
-                      className="w-full h-11 pl-10 pr-20 rounded-full bg-white/98 border-2 border-[#D6D0C0] focus:border-[#14543D] text-sm text-[#142033] placeholder:text-slate-500 shadow-[0_4px_14px_rgba(20,32,51,0.08)] focus:outline-none"
-                    />
-                    {searchQuery ? (
-                      <button
-                        type="button"
-                        onClick={() => setSearchQuery('')}
-                        aria-label="Clear search"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-slate-100 text-slate-500"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    ) : (
-                      <kbd className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-[#F2EFE7] border border-[#DDD7C8] text-[11px] font-mono text-slate-600 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
-                        Ctrl K
-                      </kbd>
-                    )}
-                  </form>
+                  {/* Integrated YouTube-Style Intelligent Topic Search Autocomplete */}
+                  <TopicSearchAutocomplete
+                    value={searchQuery}
+                    onChange={setSearchQuery}
+                    onSelectTopic={(conceptIdOrQuery, displayLabel) => openConceptDirect(conceptIdOrQuery, displayLabel)}
+                    ownerId={ownerId}
+                    subjectFilter={selectedSubjectId}
+                    inputRef={searchInputRef}
+                  />
                 </div>
 
                 {/* Buddy Mascot */}
@@ -569,75 +540,7 @@ export const LearningJourneyView: React.FC<LearningJourneyViewProps> = ({
             </div>
           )}
 
-          {/* =================================================================
-              INLINE SEARCH RESULTS PANEL (Appears inside Learn / Class)
-             ================================================================= */}
-          {searchQuery.trim().length > 0 && (
-            <section
-              aria-label="Inline Topic Search Results"
-              className="bg-white rounded-[20px] border-2 border-[#14543D]/25 p-4 shadow-md space-y-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-bold text-[#142033]">
-                    Search Results for &ldquo;{searchQuery.trim()}&rdquo;
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Click any existing lesson to enter the classroom directly, or generate a universal interactive lesson on any topic.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="px-2.5 py-1 rounded-lg bg-[#F4F2EA] text-xs font-semibold text-slate-700 hover:bg-[#EAE5D9]"
-                >
-                  Clear Search
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {searchMatches.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => openConceptDirect(c.id, searchQuery)}
-                    className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FAF8F2] hover:bg-[#E3ECE5]/60 border border-[#E5E0D5] text-left transition-all cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <span className="inline-block px-2 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-[10px] font-bold">
-                        {c.subject}
-                      </span>
-                      <div className="text-sm font-bold text-[#142033] truncate mt-1">{c.title}</div>
-                      <div className="text-[11px] text-slate-500 line-clamp-1">{c.description}</div>
-                    </div>
-                    <span className="w-8 h-8 rounded-full bg-[#14543D] text-white flex items-center justify-center shrink-0">
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                    </span>
-                  </button>
-                ))}
-
-                {/* Universal Dynamic Lesson Engine card (never limits learning to fixed list!) */}
-                <button
-                  type="button"
-                  onClick={() => openConceptDirect(searchQuery.trim(), searchQuery)}
-                  className="flex items-center justify-between gap-3 p-3 rounded-xl bg-gradient-to-r from-[#14543D] to-[#1D6B4E] text-white text-left shadow-sm hover:opacity-95 transition-all cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-100">
-                      <Sparkles className="w-3 h-3" /> Universal Lesson Engine
-                    </span>
-                    <div className="text-sm font-bold truncate mt-0.5">
-                      Learn &ldquo;{searchQuery.trim()}&rdquo;
-                    </div>
-                    <div className="text-[11px] text-emerald-100/90">
-                      Generate interactive 6-stage classroom directly
-                    </div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
-              </div>
-            </section>
-          )}
+          {/* Topic search is handled directly by the zero-layout-shift YouTube-style TopicSearchAutocomplete dropdown above */}
 
           {/* =================================================================
               MAIN TWO-COLUMN WORKSPACE (~70% Left + ~30% Right)
