@@ -1,0 +1,7 @@
+# XPEDITION — Phase 4B.2-R2: Universal Multimodal Visual Architecture & Block Diagram Engine
+
+## 1. Dual-Visual Smart Board Architecture (`MultimodalVisualWorkspace.tsx`)
+- **Primary Visual (Top, Prominent):** Priority chain: (1) Curated Neural Network illustrations (all 10 preserved untouched) → (2) `synthesizeVisualSpecV2` (`ProgrammaticVisualStage`: 19 STEM/CS simulations including `bio_photosynthesis`, 9 math chart families, 8 3D presets) → (3) Authored concept renderers (`molecular_geometry` 104.5° H₂O, `dc_motor_diagram`, `projectile_simulation`, `heart_anatomy`, `polymorphism_dispatch`, `binary_search_trace`, `periodic_table_interactive`) → (4) Verified Wikimedia/Openverse/NASA OER images → (5) Honest concept fallback (never a generic Step 1/2/3 roadmap).
+- **Contextual Visual Controls:** Dynamically displays ONLY buttons for resources actually available (`Diagram`, `Simulation`, `3D Model`, `Graph`, `Video (N)`, `Illustration`, `Expand`).
+- **Mandatory Supplementary Block Diagram (`lib/classroom/blockDiagramEngine.ts` + `ConceptBlockDiagram.tsx`):** Always renders a concept-specific process flowchart / system architecture diagram in warm cream `#FAF8F2` + forest-green `#14543D` styling with clickable node explanations and full-screen modal expansion.
+- **Buddy & XIRA Sync:** `onVisualStatusChange` feeds the active displayed visual, simulation, video, and block diagram metadata into `xiraContext` and Buddy's stage narration.

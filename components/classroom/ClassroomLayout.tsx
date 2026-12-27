@@ -14,7 +14,6 @@
 
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import { Sparkles, Check, LogOut, BookOpen, Box, FlaskConical, Sigma, Rocket, FileText, Trophy, Star, GraduationCap } from 'lucide-react';
 import { XpeditionLogo } from '@/components/XpeditionLogo';
@@ -22,13 +21,10 @@ import { getStoreData } from '@/lib/store';
 import { resolveHomeState } from '@/lib/home/homeState';
 import { buildEnrichedStageContent, type LearningFrameworkStage } from '@/lib/classroom/teachingContentEnricher';
 import { RichTeachingContent } from './RichTeachingContent';
+import { MultimodalVisualWorkspace, type ActiveVisualStatus } from './MultimodalVisualWorkspace';
+import { buildConceptBlockDiagram } from '@/lib/classroom/blockDiagramEngine';
+import { ConceptBlockDiagram } from './ConceptBlockDiagram';
 import type { ClassroomToolType } from './types';
-import { SmartBoard } from './SmartBoard';
-import { buildStepVisualPayload } from '@/lib/classroom/visualIdentity';
-const SmartBoardVisualRenderer = dynamic(
-  () => import('./SmartBoardVisualRenderer').then((m) => m.SmartBoardVisualRenderer),
-  { ssr: false }
-);
 import { BuddyTeacherStage } from './BuddyTeacherStage';
 import { ClassroomEnvironment } from './ClassroomEnvironment';
 import { ClassroomXiraAssistant } from './ClassroomXiraAssistant';
@@ -134,6 +130,7 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
   const [learnerXp, setLearnerXp] = useState<number>(0);
   const [learnerInitial, setLearnerInitial] = useState<string>('L');
   const [activeSentenceIdx, setActiveSentenceIdx] = useState<number>(-1);
+  const [visualStatus, setVisualStatus] = useState<ActiveVisualStatus | null>(null);
 
   useEffect(() => {
     try {
@@ -185,7 +182,20 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
     );
   }, [concept.id, step.id, step.visualData, state.stepIndex]);
   const buddy = selectBuddy(state);
-  const xiraContext = selectXiraContext(state);
+  const baseXiraContext = selectXiraContext(state);
+  const xiraContext = useMemo(
+    () => ({
+      ...baseXiraContext,
+      visualExplanation: visualStatus
+        ? `Displayed visual: ${visualStatus.primaryLabel} (${visualStatus.primaryKind}). Block diagram: ${visualStatus.diagramTitle}. Simulation: ${visualStatus.hasSimulation ? 'active' : 'none'}. Video: ${visualStatus.hasVideo ? 'available' : 'none'}.`
+        : baseXiraContext.visualExplanation,
+    }),
+    [baseXiraContext, visualStatus]
+  );
+  const summaryBlockDiagram = useMemo(
+    () => buildConceptBlockDiagram(concept.id, lesson, step),
+    [concept.id, lesson, step]
+  );
   const boardView = selectBoardView(state);
   const evidenceSummary = selectEvidenceSummary(state);
   const xiraObservation = selectXiraObservation(state);
@@ -639,9 +649,8 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                         </span>
                       </div>
 
-                      {/* Two-Column Rich Teaching & Unified Visual Surface */}
+                      {/* Two-Column Rich Teaching & Dual-Visual Multimodal Workspace */}
                       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                        {/* Left: Rich Structured Teaching Content (150-300 words, highlighted keywords, KaTeX) */}
                         <div className="lg:col-span-6 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-4 sm:p-5">
                           <RichTeachingContent
                             block={enrichedStage}
@@ -649,68 +658,38 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                           />
                         </div>
 
-                        {/* Right: Clean Unified Visual Container (Zero Dark Navy Chrome / Zero Truncated Headers) */}
-                        <div className="lg:col-span-6 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-3.5 space-y-3">
-                          {curatedNeuralVisual ? (
-                            <figure className="space-y-2.5">
-                              <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-[#101A24] border border-[#DCE4DD] shadow-sm">
-                                <Image
-                                  src={curatedNeuralVisual.src}
-                                  alt={step.title}
-                                  fill
-                                  priority
-                                  sizes="(max-width: 1024px) 100vw, 45vw"
-                                  className="object-contain"
-                                />
-                              </div>
-                              <figcaption className="text-xs sm:text-[13px] text-slate-700 leading-relaxed px-1">
-                                <strong className="text-[#14543D]">Diagram Guide: </strong>
-                                {curatedNeuralVisual.caption}
-                              </figcaption>
-                            </figure>
-                          ) : (
-                            <div className="rounded-xl overflow-hidden bg-[#0F2426] border border-[#1E3A3C] p-2.5 min-h-[260px] flex items-center justify-center">
-                              <SmartBoardVisualRenderer
-                                activeConceptId={concept.id}
-                                payload={buildStepVisualPayload(concept, lesson, step, state.stepIndex)}
-                              />
-                            </div>
-                          )}
-
-                          {step.tryThis && (
-                            <div className="rounded-xl bg-[#E3ECE5]/60 border border-[#C8DEC9] px-3.5 py-2.5 text-xs sm:text-[13px] text-[#14543D] leading-relaxed">
-                              <strong>Think About It: </strong>
-                              {step.tryThis}
-                            </div>
-                          )}
+                        <div className="lg:col-span-6">
+                          <MultimodalVisualWorkspace
+                            concept={concept}
+                            lesson={lesson}
+                            step={step}
+                            stepIndex={state.stepIndex}
+                            stage="concept"
+                            curatedNeuralVisual={curatedNeuralVisual}
+                            onVisualStatusChange={setVisualStatus}
+                          />
                         </div>
                       </div>
                     </div>
-                  ) : frameworkStage === 'visual' ? (
+                  ) : frameworkStage === 'visual' || frameworkStage === 'experiment' ? (
                     <div className="h-full p-4 sm:p-6 space-y-4 overflow-y-auto text-[#142033]">
                       <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-xs font-bold">
-                        Stage 2 · Visual Exploration
+                        {frameworkStage === 'visual'
+                          ? 'Stage 2 · Visual Exploration'
+                          : 'Stage 3 · Interactive Experiment & Simulation'}
                       </span>
                       <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033]">{step.title}</h2>
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                        <div className="lg:col-span-7 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-3.5">
-                          {curatedNeuralVisual ? (
-                            <figure className="space-y-2.5">
-                              <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-[#101A24]">
-                                <Image src={curatedNeuralVisual.src} alt={step.title} fill sizes="55vw" className="object-contain" />
-                              </div>
-                              <figcaption className="text-xs sm:text-sm text-slate-700">
-                                {curatedNeuralVisual.caption}
-                              </figcaption>
-                            </figure>
-                          ) : (
-                            <div className="rounded-xl bg-[#0F2426] p-3 min-h-[280px] flex items-center justify-center">
-                              <SmartBoardVisualRenderer
-                                activeConceptId={concept.id}
-                                payload={buildStepVisualPayload(concept, lesson, step, state.stepIndex)}
-                              />
-                            </div>
-                          )}
+                        <div className="lg:col-span-7">
+                          <MultimodalVisualWorkspace
+                            concept={concept}
+                            lesson={lesson}
+                            step={step}
+                            stepIndex={state.stepIndex}
+                            stage={frameworkStage}
+                            curatedNeuralVisual={curatedNeuralVisual}
+                            onVisualStatusChange={setVisualStatus}
+                          />
                         </div>
                         <div className="lg:col-span-5 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-4">
                           <RichTeachingContent block={enrichedStage} activeSentenceIndex={activeSentenceIdx} />
@@ -720,14 +699,27 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                   ) : frameworkStage === 'example' || frameworkStage === 'application' ? (
                     <div className="h-full p-4 sm:p-6 space-y-4 overflow-y-auto text-[#142033]">
                       <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-xs font-bold">
-                        {frameworkStage === 'example' ? 'Stage 4 · Worked Example' : 'Stage 5 · Real-World Application'}
+                        {frameworkStage === 'example' ? 'Stage 4 · Worked Example' : 'Stage 5 · Real-World Application & Media'}
                       </span>
                       <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033]">{step.title}</h2>
-                      <div className="rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-5">
-                        <RichTeachingContent block={enrichedStage} activeSentenceIndex={activeSentenceIdx} />
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                        <div className="lg:col-span-7 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-5">
+                          <RichTeachingContent block={enrichedStage} activeSentenceIndex={activeSentenceIdx} />
+                        </div>
+                        <div className="lg:col-span-5">
+                          <MultimodalVisualWorkspace
+                            concept={concept}
+                            lesson={lesson}
+                            step={step}
+                            stepIndex={state.stepIndex}
+                            stage={frameworkStage}
+                            curatedNeuralVisual={curatedNeuralVisual}
+                            onVisualStatusChange={setVisualStatus}
+                          />
+                        </div>
                       </div>
                     </div>
-                  ) : frameworkStage === 'summary' ? (
+                  ) : (
                     <div className="h-full p-4 sm:p-6 space-y-4 overflow-y-auto text-[#142033]">
                       <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-xs font-bold">
                         Stage 6 · Summary &amp; Revision
@@ -739,6 +731,9 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                       <div className="rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-5">
                         <RichTeachingContent block={enrichedStage} activeSentenceIndex={activeSentenceIdx} />
                       </div>
+
+                      {/* Summary Concept Block Diagram */}
+                      <ConceptBlockDiagram spec={summaryBlockDiagram} compact={false} />
 
                       {/* Optional Knowledge Quest Card (Never Mandatory!) */}
                       <div
@@ -777,29 +772,6 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                         </div>
                       </div>
                     </div>
-                  ) : (
-                    <SmartBoard
-                      concept={concept}
-                      lesson={lesson}
-                      stepIndex={state.stepIndex}
-                      answer={state.answer}
-                      onSelectOption={handleSelectOption}
-                      onSubmitAnswer={handleSubmitAnswer}
-                      onRetryAnswer={handleRetryAnswer}
-                      onRevealAnswer={handleRevealAnswer}
-                      boardView={boardView}
-                      stepEvidence={stepEvidence}
-                      nextBlocked={nextBlocked}
-                      onBoardActivity={handleBoardActivity}
-                      activityKind={stepActivityKind(step)}
-                      onPreviousStep={handlePreviousStep}
-                      onNextStep={handleNextStep}
-                      onOpenTool={handleOpenTool}
-                      artworkUrl={state.artwork?.conceptId === state.conceptId && state.artwork.stepIndex === state.stepIndex ? state.artwork.assetUrl : undefined}
-                      completion={completion}
-                      onTeachLine={handleTeachLine}
-                      className="h-full w-full"
-                    />
                   )}
                 </div>
 

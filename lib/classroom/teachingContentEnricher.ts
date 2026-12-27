@@ -178,6 +178,80 @@ function extractConceptSpecificEnrichment(
     };
   }
 
+  // 4. Biology — Photosynthesis
+  if (id.includes('photosynthesis') || title.includes('photosynthesis') || title.includes('chloroplast')) {
+    return {
+      intro:
+        'Photosynthesis is the biochemical process by which plants, algae, and cyanobacteria convert light energy into chemical energy stored in Glucose inside the Chloroplast. It happens in two linked stages: Light-Dependent Reactions in the thylakoid membranes and the Calvin Cycle in the stroma.',
+      whyItMatters:
+        'Photosynthesis supplies the atmospheric oxygen we breathe and forms the energy foundation of nearly every food web on Earth.',
+      keyPoints: [
+        {
+          term: 'Light-Dependent Reactions (Thylakoid)',
+          explanation: 'Chlorophyll absorbs sunlight and splits water molecules (H₂O) to release O₂ gas while generating ATP and NADPH.',
+        },
+        {
+          term: 'Oxygen Source (Water Splitting)',
+          explanation: 'Atmospheric O₂ comes specifically from splitting H₂O during photolysis—NOT directly from carbon dioxide (CO₂).',
+        },
+        {
+          term: 'Calvin Cycle (Stroma)',
+          explanation: 'Uses ATP and NADPH to fix atmospheric CO₂ into 3-carbon sugar precursors that form Glucose.',
+        },
+        {
+          term: 'Limiting Factors',
+          explanation: 'Light intensity, CO₂ concentration, and temperature jointly govern the overall rate of Photosynthesis.',
+        },
+      ],
+      formulaLatex: '6\\text{CO}_2 + 6\\text{H}_2\\text{O} \\xrightarrow{\\text{light, chlorophyll}} \\text{C}_6\\text{H}_{12}\\text{O}_6 + 6\\text{O}_2',
+      formulaCaption: 'Simplified overall photosynthesis equation (two-stage chloroplast pathway)',
+      workedExampleTitle: 'Tracing Inputs & Outputs in the Chloroplast',
+      workedExampleSteps: [
+        'Sunlight strikes chlorophyll in the thylakoid membrane, energizing electrons.',
+        'Water (H₂O) splits into protons, electrons, and O₂ gas (released through leaf stomata).',
+        'ATP and NADPH move into the stroma to drive the Calvin Cycle.',
+        'CO₂ enters the Calvin Cycle and is fixed into Glucose (C₆H₁₂O₆) for plant growth and respiration.',
+      ],
+      commonMistake:
+        'Students often assume the O₂ released by plants comes from CO₂. Isotopic labeling proves O₂ comes exclusively from splitting H₂O.',
+    };
+  }
+
+  // 5. Physics — Electromagnetic Induction
+  if (id.includes('electromagnetic') || title.includes('induction') || title.includes('faraday')) {
+    return {
+      intro:
+        'Electromagnetic Induction occurs whenever a changing Magnetic Flux passes through a conducting coil, inducing an electromotive force (EMF) and driving current in a closed circuit—even without a battery.',
+      whyItMatters:
+        'Electric generators, power transformers, wireless chargers, and induction cooktops all operate on Faraday’s Law of Electromagnetic Induction.',
+      keyPoints: [
+        {
+          term: 'Magnetic Flux (Φ_B)',
+          explanation: 'Measures the total magnetic field passing perpendicularly through a loop area: Φ_B = B · A · cos(θ).',
+        },
+        {
+          term: 'Faraday’s Law',
+          explanation: 'Induced EMF is directly proportional to the number of coil turns (N) and the rate of change of Magnetic Flux.',
+        },
+        {
+          term: 'Lenz’s Law (Minus Sign)',
+          explanation: 'The induced current always creates a magnetic field that opposes the flux change that produced it, conserving energy.',
+        },
+      ],
+      formulaLatex: '\\varepsilon = -N \\frac{d\\Phi_B}{dt}',
+      formulaCaption: 'Faraday–Lenz Law of Electromagnetic Induction',
+      workedExampleTitle: 'Worked Example: Moving a Magnet Through a 200-Turn Coil',
+      workedExampleSteps: [
+        'A coil has N = 200 turns. Magnetic flux increases steadily from 0.002 Wb to 0.010 Wb in Δt = 0.04 s.',
+        'Compute flux change: ΔΦ = 0.010 − 0.002 = 0.008 Wb.',
+        'Compute rate of change: ΔΦ / Δt = 0.008 / 0.04 = 0.20 Wb/s.',
+        'Apply Faraday’s Law: |ε| = 200 × 0.20 = 40 V induced across the coil terminals.',
+      ],
+      commonMistake:
+        'A strong stationary magnet sitting motionless inside a coil induces ZERO EMF—flux must actively change over time.',
+    };
+  }
+
   return null;
 }
 
