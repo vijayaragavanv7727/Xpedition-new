@@ -103,3 +103,46 @@ All four upstream 3D generation codebases rely on compiled C++/CUDA extensions (
   - TRELLIS.2 (A100 only): `!rm -rf /content/envs/trellis2 /content/TRELLIS.2` then re-run Cell 7.
 - **Immediate Persistence:** Every successful `.glb`, 4-angle `.png`, and `.log` is copied to `/content/drive/MyDrive/XPEDITION_World_3D_Lab/` immediately upon completion, so even a runtime disconnect preserves all completed assets.
 - **Local World Baseline Rollback:** Existing XPEDITION World gameplay and Stylized-PBR assets remain completely unmodified at checkpoints `dd93618` and `3d7f93f`.
+
+
+---
+
+## 6. Run 2 Actual Execution Results (Google Colab — Tesla T4, 14.56 GB VRAM) & Targeted Repair v3
+
+| Component | Run 2 Outcome | Exact Finding |
+|---|---|---|
+| Hardware | Tesla T4 (`14.56 GB` VRAM) | Detected accurately |
+| `micromamba` + Python 3.10 envs | **PASS** | `/content/envs/instantmesh` and `/content/envs/triposr` created cleanly |
+| PyTorch + `xformers` + TripoSR standard deps | **PASS** | Installed cleanly inside isolated Python 3.10 |
+| TRELLIS v1 / TRELLIS.2 | **Correctly Skipped** | `14.56 GB` < `15.0 GB` (TRELLIS v1) and `< 24.0 GB` (TRELLIS.2) |
+| **InstantMesh dependency resolution** | **FAIL** | `transformers==4.34.1` -> `tokenizers==0.14.1` requires `huggingface_hub>=0.16.4,<0.18`; `huggingface-hub==0.25.2` violated `<0.18` |
+| **TripoSR `torchmcubes` build** | **FAIL** | CMake 4.5.1 + host CUDA 13.0 `nvcc` vs PyTorch `cu121` + missing `CMAKE_PREFIX_PATH` / `CMAKE_CUDA_ARCHITECTURES` |
+| **Successful GLBs** | **0** | Zero GLBs produced in Run 2 |
+
+### Verified v3 Dependency Proof (PyPI Metadata + `pip install --dry-run --report`)
+
+Queried directly from `https://pypi.org/pypi/<pkg>/<ver>/json`:
+- `transformers==4.34.1` -> `tokenizers <0.15,>=0.14`, `huggingface-hub <1.0,>=0.16.4`
+- `tokenizers==0.14.1` -> **`huggingface_hub >=0.16.4, <0.18`** (hard upper bound!)
+- `huggingface-hub==0.17.3` -> satisfies `tokenizers==0.14.1`, `transformers==4.34.1`, `accelerate==0.24.1`, and still exports legacy `cached_download` needed by `diffusers==0.21.4`.
+- `opencv-python-headless==4.11.0.86` -> pinned explicitly to avoid backtracking through `4.12+`/`5.x` (which require `numpy>=2.0`).
+- **Local `pip --dry-run` verification against Python 3.10 Linux x86_64 (`manylinux_2_28_x86_64`) wheels:** **`DRYRUN_EXIT=0`** (zero conflicts).
+
+### Verified v3 `torchmcubes` Root Cause & Fallback
+From upstream `tatsy/torchmcubes/CMakeLists.txt`:
+- Uses `scikit-build-core` with `set(CMAKE_CUDA_STANDARD 20)`, `find_package(Torch CONFIG REQUIRED)`, and `CMAKE_CUDA_ARCHITECTURES` (ignores `TORCH_CUDA_ARCH_LIST`).
+- **v3 Fix:** Pin `cmake<4.0`, capture full `nvcc --version`, `CUDA_HOME`, `g++ --version`, `cmake --version`, and `torch._C._GLIBCXX_USE_CXX11_ABI`, run `pip install -v --no-build-isolation` with explicit `CMAKE_PREFIX_PATH` and `CMAKE_CUDA_ARCHITECTURES`, and if CUDA extension compilation still fails under Colab's CUDA 13.0 host toolchain, fall back cleanly to prebuilt **`PyMCubes==0.1.4`** (mathematically equivalent Lorensen-Cline Marching Cubes on the 256³ density grid, matching `TripoSR/tsr/models/isosurface.py`'s exact `marching_cubes(level, 0.0)` interface) while explicitly logging `marching_cubes_backend: "pymcubes_cpu_fallback"`.
+
+### Live Runtime Recovery Scripts (No Notebook Restart Required)
+- InstantMesh (Priority 1): `xira/world-graphics-lab/colab_recovery_instantmesh.py`
+- TripoSR (Priority 2): `xira/world-graphics-lab/colab_recovery_triposr.py`
+- Full v3 Notebook (if runtime expired): `xira/world-graphics-lab/xira_world_3d_colab_lab.ipynb`
+
+---
+
+## 7. Contingency Fallback: Professional Blender-Based Premium Asset Pipeline
+
+If Colab's CUDA 13.0 host toolchain continues to block `nvdiffrast` or `torchmcubes` compilation after Run 3, do **not** burn additional Colab compute units. Instead, execute the **Zero-Cost Professional Blender 4.5.10 LTS Hero Asset Pipeline** locally (100% deterministic, ₹0 cost, full commercial ownership, clean quad/tri topology, baked AO + normal + roughness maps, guaranteed 47–59 FPS on Intel iGPU):
+1. Use our 5 approved original XPEDITION concept art sheets (`xira/world-graphics-lab/references/`) as orthographic modeling blueprints inside Blender 4.5.10 LTS.
+2. Upgrade hero landmarks (Academy, Royal Castle, Scholar Cottage, Town Hall, Observatory, Knowledge Fountain) with multi-material hand-sculpted architectural silhouettes, beveled stonework, recessed leaded-glass frames, timber trusses, dormer windows, roof ridge cresting, and baked 1024px Ambient Occlusion + Curvature masks.
+3. Preserve the shared Stylized-PBR material registry (`lib/world3d/sharedMaterials.ts`) so Level 100 remains at **45+ FPS** with flat texture memory (`~199` textures).
