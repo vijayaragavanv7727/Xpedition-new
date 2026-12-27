@@ -133,6 +133,18 @@ def run_self_tests() -> None:
             ast.parse(src, filename=f"colab_cell_{idx}")
             full_code += "\n" + src
     for required_api in (
+        "micromamba",
+        "vram_gb >= 24.0",
+        "SMOKE_TEST_ONLY",
+        "TORCH_CUDA_ARCH_LIST",
+        "--no-build-isolation",
+        "huggingface-hub==0.25.2",
+        "nvidia-kaolin.s3.us-east-2.amazonaws.com/torch-2.4.0_cu121.html",
+        "--o-voxel",
+        "preflight_triposr.log",
+        "preflight_instantmesh.log",
+        "preflight_trellis1.log",
+        "preflight_trellis2.log",
         "Trellis2ImageTo3DPipeline.from_pretrained",
         "TrellisImageTo3DPipeline.from_pretrained",
         "TSR.from_pretrained",
@@ -141,7 +153,8 @@ def run_self_tests() -> None:
         "postprocessing_utils.to_glb",
         "files.download",
     ):
-        assert required_api in full_code, f"Missing real inference API in notebook: {required_api}"
+        assert required_api in full_code, f"Missing required v2 repair element in notebook: {required_api}"
+    assert "vram_gb >= 22.0" not in full_code, "Unsupported 22 GB threshold for TRELLIS.2 must be removed"
     assert "Hunyuan3D" not in full_code, "Rejected geo-restricted Hunyuan3D must not be executed"
     print("WORLD GRAPHICS LAB CPU TESTS: 3 passed, 0 failed")
 
