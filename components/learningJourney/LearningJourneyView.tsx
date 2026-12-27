@@ -72,35 +72,43 @@ const CANONICAL_SUBJECTS = [
 const LEARNING_PATHS = [
   {
     id: 'ai-ml',
+    category: 'AI & Data',
     title: 'AI & Machine Learning',
-    description: 'Master neurons, activation functions, backpropagation, and transformers.',
+    description: 'Master artificial neurons, activation functions, backpropagation, and transformers step by step.',
+    prerequisites: ['Basic Algebra', 'Functions & Graphs'],
     subjectMatchers: ['artificial intelligence', 'data science'],
-    image: '/images/home/hero-academy-panorama.webp',
-    accent: 'from-sky-600/20 to-emerald-600/20',
+    image: '/images/learn/path-ai-ml.webp',
+    accent: 'from-[#14543D]/10 to-transparent',
   },
   {
     id: 'data-science',
+    category: 'AI & Data',
     title: 'Data Science',
-    description: 'Build foundations in regression, statistics, and predictive modeling.',
+    description: 'Build strong foundations in linear regression, statistical modeling, and data visualization.',
+    prerequisites: ['Basic Algebra', 'Descriptive Statistics'],
     subjectMatchers: ['data science', 'mathematics'],
-    image: '/images/home/home-magnetic-fields.png',
-    accent: 'from-indigo-600/20 to-sky-600/20',
+    image: '/images/learn/path-data-science.webp',
+    accent: 'from-[#14543D]/10 to-transparent',
   },
   {
     id: 'full-stack',
+    category: 'Engineering',
     title: 'Full Stack Development',
-    description: 'Learn algorithms, object-oriented programming, and system design.',
+    description: 'Learn algorithms, object-oriented programming, frontend architecture, and backend data systems.',
+    prerequisites: ['Basic Programming Logic'],
     subjectMatchers: ['computer science', 'programming'],
-    image: '/images/home/home-dc-motor.png',
-    accent: 'from-emerald-600/20 to-teal-600/20',
+    image: '/images/learn/path-full-stack.webp',
+    accent: 'from-[#14543D]/10 to-transparent',
   },
   {
     id: 'stem-explorer',
+    category: 'Science',
     title: 'STEM Explorer',
-    description: 'Cross-disciplinary physics, chemistry, biology, and engineering.',
+    description: 'Explore cross-disciplinary physics, molecular chemistry, biology, and applied engineering.',
+    prerequisites: ['Middle-School Science Foundations'],
     subjectMatchers: ['physics', 'chemistry', 'biology'],
-    image: '/images/home/home-explore-world.jpg',
-    accent: 'from-amber-600/20 to-emerald-600/20',
+    image: '/images/learn/path-stem-explorer.webp',
+    accent: 'from-[#14543D]/10 to-transparent',
   },
 ];
 
@@ -117,7 +125,9 @@ export const LearningJourneyView: React.FC<LearningJourneyViewProps> = ({
   const [store, setStore] = useState<UserStoreData | null>(propStore || null);
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(initialSubject || null);
-  const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
+  const [pathsOverlayMode, setPathsOverlayMode] = useState<'all' | string | null>(null);
+  const [pathsSearch, setPathsSearch] = useState('');
+  const [pathsCategory, setPathsCategory] = useState<string>('All');
   const [showAllContinue, setShowAllContinue] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [weekFilter, setWeekFilter] = useState<'this_week' | 'next_week'>('this_week');
@@ -166,6 +176,7 @@ export const LearningJourneyView: React.FC<LearningJourneyViewProps> = ({
         setShowNotesModal(false);
         setShowScheduleModal(false);
         setShowAccountMenu(false);
+        setPathsOverlayMode(null);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -809,7 +820,7 @@ export const LearningJourneyView: React.FC<LearningJourneyViewProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSelectedPathId((prev) => (prev ? null : 'ai-ml'))}
+                    onClick={() => setPathsOverlayMode('all')}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-[#14543D] hover:underline cursor-pointer"
                   >
                     <span>View Paths</span>
@@ -822,18 +833,15 @@ export const LearningJourneyView: React.FC<LearningJourneyViewProps> = ({
                     const matched = allConcepts.filter((c) =>
                       lp.subjectMatchers.some((m) => c.subject.toLowerCase().includes(m))
                     );
-                    const isSelected = selectedPathId === lp.id;
                     return (
                       <button
                         key={lp.id}
                         type="button"
-                        onClick={() => setSelectedPathId((prev) => (prev === lp.id ? null : lp.id))}
-                        className={`rounded-2xl overflow-hidden border text-left transition-all cursor-pointer bg-[#FAF8F2] hover:shadow-md ${
-                          isSelected ? 'border-[#14543D] ring-2 ring-[#14543D]/20' : 'border-[#E5E0D5]'
-                        }`}
+                        onClick={() => setPathsOverlayMode(lp.id)}
+                        className="rounded-2xl overflow-hidden border border-[#E5E0D5] hover:border-[#14543D] text-left transition-all cursor-pointer bg-[#FAF8F2] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14543D]"
                       >
-                        <div className="relative h-20 w-full overflow-hidden">
-                          <Image src={lp.image} alt={lp.title} fill sizes="220px" className="object-cover" />
+                        <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#E3ECE5]">
+                          <Image src={lp.image} alt={lp.title} fill sizes="240px" className="object-cover" />
                           <div className={`absolute inset-0 bg-gradient-to-t ${lp.accent}`} />
                         </div>
                         <div className="p-2.5">
@@ -850,44 +858,6 @@ export const LearningJourneyView: React.FC<LearningJourneyViewProps> = ({
                     );
                   })}
                 </div>
-
-                {selectedPathId && (
-                  <div className="mt-3 pt-3 border-t border-[#EFECE3] space-y-2">
-                    {(() => {
-                      const lp = LEARNING_PATHS.find((p) => p.id === selectedPathId);
-                      if (!lp) return null;
-                      const ordered = allConcepts.filter((c) =>
-                        lp.subjectMatchers.some((m) => c.subject.toLowerCase().includes(m))
-                      );
-                      return (
-                        <>
-                          <div className="text-xs font-bold text-[#14543D]">
-                            {lp.title} — Ordered Concepts ({ordered.length})
-                          </div>
-                          <p className="text-xs text-slate-600">{lp.description}</p>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                            {ordered.map((c, idx) => (
-                              <button
-                                key={c.id}
-                                type="button"
-                                onClick={() => openConceptDirect(c.id)}
-                                className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FAF8F2] hover:bg-[#E3ECE5]/60 border border-[#EAE5D9] text-left cursor-pointer"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span className="w-5 h-5 rounded-full bg-[#14543D] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                                    {idx + 1}
-                                  </span>
-                                  <span className="text-xs font-semibold text-[#142033] truncate">{c.title}</span>
-                                </div>
-                                <ArrowRight className="w-3.5 h-3.5 text-[#14543D] shrink-0" />
-                              </button>
-                            ))}
-                          </div>
-                        </>
-                      );
-                    })()}
-                  </div>
-                )}
               </section>
             </div>
 
@@ -1104,6 +1074,250 @@ export const LearningJourneyView: React.FC<LearningJourneyViewProps> = ({
 
       {/* Mobile Bottom Navigation */}
       <HomeMobileBottomNav />
+
+      {/* =====================================================================
+          LEARNING PATHS ACCESSIBLE OVERLAY MODAL (Replaces Inline Expansion)
+         ===================================================================== */}
+      {pathsOverlayMode && (
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Learning Paths Explorer"
+          onClick={() => setPathsOverlayMode(null)}
+        >
+          <div
+            className="bg-[#FDFCF8] rounded-[24px] border border-[#E2DDD0] shadow-2xl w-full max-w-4xl max-h-[86dvh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {pathsOverlayMode === 'all' ? (
+              <>
+                <div className="shrink-0 px-5 py-4 border-b border-[#EAE5D9] bg-[#FAF8F2] flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-extrabold text-[#142033]">Learning Paths</h2>
+                    <p className="text-xs text-slate-600">
+                      Structured, prerequisite-aware journeys built from real XPEDITION concepts.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPathsOverlayMode(null)}
+                    aria-label="Close Learning Paths overlay"
+                    className="w-8 h-8 rounded-full bg-white border border-[#E2DDD0] hover:bg-[#EFECE3] flex items-center justify-center text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Search & Category Filter */}
+                <div className="shrink-0 px-5 py-3 border-b border-[#EFECE3] flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="search"
+                      value={pathsSearch}
+                      onChange={(e) => setPathsSearch(e.target.value)}
+                      placeholder="Filter learning paths..."
+                      className="w-full h-9 pl-8 pr-3 rounded-xl bg-white border border-[#DDD7C8] text-xs text-[#142033]"
+                    />
+                  </div>
+                  {['All', 'AI & Data', 'Engineering', 'Science'].map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setPathsCategory(cat)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                        pathsCategory === cat
+                          ? 'bg-[#14543D] text-white'
+                          : 'bg-[#F2EFE7] text-slate-700 hover:bg-[#E3ECE5]'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Scrollable Paths Grid */}
+                <div className="flex-1 min-h-0 overflow-y-auto p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {LEARNING_PATHS.filter((lp) => {
+                    const matchCat = pathsCategory === 'All' || lp.category === pathsCategory;
+                    const q = pathsSearch.trim().toLowerCase();
+                    const matchQ = !q || lp.title.toLowerCase().includes(q) || lp.description.toLowerCase().includes(q);
+                    return matchCat && matchQ;
+                  }).map((lp) => {
+                    const ordered = allConcepts.filter((c) =>
+                      lp.subjectMatchers.some((m) => c.subject.toLowerCase().includes(m))
+                    );
+                    const completedCount = ordered.filter((c) =>
+                      (store?.concepts || []).some((sc) => sc.id === c.id && (sc.masteryPercentage || 0) >= 80)
+                    ).length;
+                    const pct = ordered.length > 0 ? Math.round((completedCount / ordered.length) * 100) : 0;
+
+                    return (
+                      <div
+                        key={lp.id}
+                        className="rounded-2xl bg-white border border-[#E5E0D5] flex flex-col shadow-xs"
+                      >
+                        <div className="relative h-32 w-full rounded-t-2xl overflow-hidden bg-[#E3ECE5] shrink-0">
+                          <Image src={lp.image} alt={lp.title} fill sizes="380px" className="object-cover" />
+                        </div>
+                        <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="px-2 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-[10.5px] font-bold">
+                                {lp.category}
+                              </span>
+                              <span className="text-[11px] font-semibold text-slate-500">
+                                {ordered.length} Concepts
+                              </span>
+                            </div>
+                            <h3 className="text-base font-extrabold text-[#142033] mt-1.5">{lp.title}</h3>
+                            <p className="text-xs text-slate-600 mt-1 leading-relaxed">{lp.description}</p>
+                            <p className="text-[11px] text-slate-500 mt-1.5">
+                              <strong>Prerequisites:</strong> {lp.prerequisites.join(', ')}
+                            </p>
+                          </div>
+
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-slate-600">
+                                {completedCount} of {ordered.length} mastered
+                              </span>
+                              <span className="font-bold text-[#14543D]">{pct}%</span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-[#E3ECE5] overflow-hidden">
+                              <div className="h-full rounded-full bg-[#14543D]" style={{ width: `${pct}%` }} />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setPathsOverlayMode(lp.id)}
+                              className="w-full py-2 rounded-xl bg-[#14543D] hover:bg-[#104431] text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              {completedCount > 0 ? 'Continue Path →' : 'Explore Path →'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              (() => {
+                const lp = LEARNING_PATHS.find((p) => p.id === pathsOverlayMode);
+                if (!lp) return null;
+                const ordered = allConcepts.filter((c) =>
+                  lp.subjectMatchers.some((m) => c.subject.toLowerCase().includes(m))
+                );
+                const storeConcepts = store?.concepts || [];
+                const completedSet = new Set(
+                  storeConcepts.filter((sc) => (sc.masteryPercentage || 0) >= 80).map((sc) => sc.id)
+                );
+                const recommended = ordered.find((c) => !completedSet.has(c.id)) || ordered[0];
+
+                return (
+                  <>
+                    <div className="shrink-0 px-5 py-4 border-b border-[#EAE5D9] bg-[#FAF8F2] flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setPathsOverlayMode('all')}
+                          className="px-2.5 py-1.5 rounded-xl bg-white border border-[#DDD7C8] hover:bg-[#EFECE3] text-xs font-semibold text-[#142033] cursor-pointer shrink-0"
+                        >
+                          ← All Paths
+                        </button>
+                        <h2 className="text-lg font-extrabold text-[#142033] truncate">{lp.title}</h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPathsOverlayMode(null)}
+                        aria-label="Close overlay"
+                        className="w-8 h-8 rounded-full bg-white border border-[#E2DDD0] hover:bg-[#EFECE3] flex items-center justify-center text-slate-700 cursor-pointer shrink-0"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center bg-white rounded-2xl border border-[#E5E0D5] p-4">
+                        <div className="sm:col-span-4 relative aspect-[16/9] rounded-xl overflow-hidden bg-[#E3ECE5]">
+                          <Image src={lp.image} alt={lp.title} fill sizes="280px" className="object-cover" />
+                        </div>
+                        <div className="sm:col-span-8 space-y-2">
+                          <p className="text-sm text-[#142033] leading-relaxed">{lp.description}</p>
+                          <p className="text-xs text-slate-600">
+                            <strong>Prerequisites:</strong> {lp.prerequisites.join(', ')} ·{' '}
+                            <strong>Progress:</strong> {completedSet.size} mastered / {ordered.length} concepts
+                          </p>
+                          {recommended && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPathsOverlayMode(null);
+                                openConceptDirect(recommended.id);
+                              }}
+                              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#14543D] hover:bg-[#104431] text-white text-xs font-bold cursor-pointer"
+                            >
+                              <span>
+                                {completedSet.size > 0 ? `Continue: ${recommended.title}` : `Start Learning: ${recommended.title}`}
+                              </span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#14543D]">
+                          Ordered Concepts ({ordered.length})
+                        </h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {ordered.map((c, idx) => {
+                            const done = completedSet.has(c.id);
+                            const isRec = recommended?.id === c.id;
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => {
+                                  setPathsOverlayMode(null);
+                                  openConceptDirect(c.id);
+                                }}
+                                className={`flex items-center justify-between gap-3 p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                                  isRec
+                                    ? 'bg-[#E3ECE5]/60 border-[#14543D]'
+                                    : 'bg-white hover:bg-[#FAF8F2] border-[#E5E0D5]'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span
+                                    className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+                                      done ? 'bg-[#14543D] text-white' : 'bg-[#E3ECE5] text-[#14543D]'
+                                    }`}
+                                  >
+                                    {done ? '✓' : idx + 1}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-[#142033] truncate">{c.title}</div>
+                                    <div className="text-[10.5px] text-slate-500 truncate">
+                                      {done ? 'Mastered' : isRec ? 'Recommended Next' : c.subject}
+                                    </div>
+                                  </div>
+                                </div>
+                                <Play className="w-3.5 h-3.5 text-[#14543D] shrink-0 fill-current" />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Plan Study Session Modal */}
       {showScheduleModal && (

@@ -14,11 +14,14 @@
 
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import { Sparkles, Check, LogOut, BookOpen, Box, FlaskConical, Sigma, Rocket, FileText, Trophy, Star, GraduationCap } from 'lucide-react';
 import { XpeditionLogo } from '@/components/XpeditionLogo';
 import { getStoreData } from '@/lib/store';
 import { resolveHomeState } from '@/lib/home/homeState';
+import { buildEnrichedStageContent, type LearningFrameworkStage } from '@/lib/classroom/teachingContentEnricher';
+import { RichTeachingContent } from './RichTeachingContent';
 import type { ClassroomToolType } from './types';
 import { SmartBoard } from './SmartBoard';
 import { buildStepVisualPayload } from '@/lib/classroom/visualIdentity';
@@ -43,6 +46,7 @@ import {
   resumeBuddySpeech,
   speakBuddyText,
   stopBuddySpeech,
+  subscribeBuddyPlayback,
   type BuddyPlaybackStatus,
 } from '@/lib/audio/buddySpeechController';
 import {
@@ -96,6 +100,19 @@ const INTENT_LABELS: Partial<Record<ClassIntent, string>> = {
   project: 'Project',
 };
 
+const CURATED_NEURAL_IMAGES: Array<{ stepId: string; mode: string; src: string; caption: string }> = [
+  { stepId: 'm1_single_neuron', mode: 'm1', src: '/images/neural-network/step-01-one-neuron.png', caption: 'Inputs multiplied by weights, shifted by bias, and passed through an activation function.' },
+  { stepId: 'm2_activation', mode: 'm2', src: '/images/neural-network/step-02-activation-functions.jpeg', caption: 'Non-linear activation functions (ReLU, Sigmoid, Tanh) enable networks to learn curves.' },
+  { stepId: 'm3_forward', mode: 'm3', src: '/images/neural-network/step-03-forward-propagation.png', caption: 'Forward propagation passes activations layer by layer from input to final prediction.' },
+  { stepId: 'm4_loss', mode: 'm4', src: '/images/neural-network/step-04-loss-function.jpeg', caption: 'Loss functions measure the numeric gap between predicted output and true target.' },
+  { stepId: 'm5_backprop', mode: 'm5', src: '/images/neural-network/step-05-backpropagation.png', caption: 'Backpropagation applies the chain rule to assign error gradients to every weight.' },
+  { stepId: 'm6_gradient', mode: 'm6', src: '/images/neural-network/step-06-gradient-descent.png', caption: 'Gradient descent updates weights downhill along the loss landscape.' },
+  { stepId: 'm7_embeddings', mode: 'm7', src: '/images/neural-network/step-07-tokens-embeddings.jpeg', caption: 'Tokens map discrete words into dense semantic vector embeddings.' },
+  { stepId: 'm8_attention', mode: 'm8', src: '/images/neural-network/step-08-self-attention.jpeg', caption: 'Self-attention weighs how strongly every token relates to every other token.' },
+  { stepId: 'm9_heads_position', mode: 'm9', src: '/images/neural-network/step-09-multi-head-attention.png', caption: 'Multi-head attention and positional encodings capture parallel syntax and order.' },
+  { stepId: 'm10_transformer', mode: 'm10', src: '/images/neural-network/step-10-transformer-block.png', caption: 'A complete Transformer block combines attention, residuals, normalization, and FFN.' },
+];
+
 export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
   requestedConceptId,
   concept,
@@ -112,10 +129,11 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
     () => createClassRuntimeState(lesson, intent, initialStepIndex)
   );
 
-  const [frameworkStage, setFrameworkStage] = useState<'concept' | 'visual' | 'experiment' | 'example' | 'application' | 'summary'>('concept');
+  const [frameworkStage, setFrameworkStage] = useState<LearningFrameworkStage>('concept');
   const [questSkipped, setQuestSkipped] = useState(false);
   const [learnerXp, setLearnerXp] = useState<number>(0);
   const [learnerInitial, setLearnerInitial] = useState<string>('L');
+  const [activeSentenceIdx, setActiveSentenceIdx] = useState<number>(-1);
 
   useEffect(() => {
     try {
@@ -154,6 +172,18 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
   const step = selectCurrentStep(state);
   const totalSteps = lesson.steps.length;
   const stage = resolveStepStage(step, state.stepIndex, totalSteps);
+  const enrichedStage = useMemo(
+    () => buildEnrichedStageContent(concept.id, lesson, step, frameworkStage),
+    [concept.id, lesson, step, frameworkStage]
+  );
+  const curatedNeuralVisual = useMemo(() => {
+    if (concept.id !== 'neural_network_basics') return null;
+    const mode = typeof step.visualData?.neuralMode === 'string' ? step.visualData.neuralMode : '';
+    return (
+      CURATED_NEURAL_IMAGES.find((img) => (mode && img.mode === mode) || img.stepId === step.id) ||
+      CURATED_NEURAL_IMAGES[Math.min(Math.max(state.stepIndex, 0), CURATED_NEURAL_IMAGES.length - 1)]
+    );
+  }, [concept.id, step.id, step.visualData, state.stepIndex]);
   const buddy = selectBuddy(state);
   const xiraContext = selectXiraContext(state);
   const boardView = selectBoardView(state);
@@ -249,6 +279,13 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
   const [isMobileXiraOpen, setIsMobileXiraOpen] = useState(false);
   const [audioStatus, setAudioStatus] = useState<BuddyPlaybackStatus>('idle');
   const isAudioPlaying = audioStatus === 'playing';
+
+  useEffect(() => {
+    return subscribeBuddyPlayback((snap) => {
+      setAudioStatus(snap.status);
+      setActiveSentenceIdx(snap.sentenceIndex);
+    });
+  }, []);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   // Buddy narrates the "How it works" point the learner is looking at. Feedback
   // on an answer and the class result always take priority (runtime-owned).
@@ -274,29 +311,26 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
       return;
     }
     if (audioStatus === 'playing') {
-      pauseBuddySpeech(setAudioStatus);
+      pauseBuddySpeech();
       return;
     }
     if (audioStatus === 'paused') {
-      resumeBuddySpeech(setAudioStatus);
+      resumeBuddySpeech();
       return;
     }
     speakBuddyText({
-      text: buddyDialogue,
-      lang: 'english',
-      rate: 1.0,
-      pitch: 1.05,
-      onStatusChange: setAudioStatus,
+      text: enrichedStage.narrationScript || buddyDialogue,
+      lang: /[\u0B80-\u0BFF]/.test(enrichedStage.narrationScript || buddyDialogue) ? 'tamil' : 'english',
     });
-  }, [buddyDialogue, audioStatus]);
+  }, [enrichedStage.narrationScript, buddyDialogue, audioStatus]);
 
-  // Stop narration cleanly when step/dialogue changes or classroom unmounts.
+  // Stop narration cleanly when step or teaching stage changes, or on unmount.
   useEffect(() => {
-    stopBuddySpeech(setAudioStatus);
+    stopBuddySpeech();
     return () => {
       stopBuddySpeech();
     };
-  }, [buddyDialogue]);
+  }, [state.stepIndex, state.conceptId, frameworkStage]);
 
   const handleNextStep = useCallback(() => dispatch({ type: 'NEXT_STEP' }), []);
   const handlePreviousStep = useCallback(() => dispatch({ type: 'PREVIOUS_STEP' }), []);
@@ -551,13 +585,26 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
       {/* Classroom stage: Buddy · Warm Wooden Smart Board · XIRA */}
       <main className="relative z-10 flex-1 min-h-0 w-full max-w-[1640px] mx-auto px-2 sm:px-4 lg:px-5 pt-2 pb-1 overflow-hidden">
         <div className="h-full min-h-0 overflow-hidden grid grid-cols-1 grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-1 lg:grid-cols-[minmax(195px,18%)_minmax(0,1fr)_minmax(240px,19%)] gap-2.5 lg:gap-4 items-center">
-          {/* Left: Buddy AI Tutor */}
+          {/* Left: Buddy AI Tutor (Right-facing toward Smart Board) */}
           <div
             data-testid="buddy-column"
             className="order-2 lg:order-1 min-h-0 h-[96px] sm:h-[104px] lg:h-full flex lg:flex-col lg:justify-end"
           >
-            <BuddyTeacherStage dialogue={buddyDialogue} state={buddy.mood} variant="stage" className="hidden lg:flex" />
-            <BuddyTeacherStage dialogue={buddyDialogue} state={buddy.mood} variant="compact" className="lg:hidden" accessory={xiraButton} />
+            <BuddyTeacherStage
+              dialogue={buddyDialogue}
+              narrationText={enrichedStage.narrationScript}
+              state={buddy.mood}
+              variant="stage"
+              className="hidden lg:flex"
+            />
+            <BuddyTeacherStage
+              dialogue={buddyDialogue}
+              narrationText={enrichedStage.narrationScript}
+              state={buddy.mood}
+              variant="compact"
+              className="lg:hidden"
+              accessory={xiraButton}
+            />
           </div>
 
           {/* Center: Warm Oak Wooden-Framed Smart Board */}
@@ -570,18 +617,18 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                 {/* Smart Board Teaching Surface (Stages 1–6) */}
                 <div className="flex-1 min-h-0 overflow-y-auto">
                   {frameworkStage === 'concept' ? (
-                    <div className="h-full p-4 sm:p-5 lg:p-6 flex flex-col gap-3.5 text-[#142033]">
-                      {/* Single Crisp Lesson Title Row (Matches Reference 2 — Zero Duplicate Title) */}
-                      <div className="flex items-start justify-between gap-3">
+                    <div className="h-full p-4 sm:p-5 lg:p-6 flex flex-col gap-4 text-[#142033] overflow-y-auto">
+                      {/* Single Crisp Lesson Title Row (Zero Duplicate Title) */}
+                      <div className="flex items-start justify-between gap-3 shrink-0">
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="w-10 h-10 rounded-full bg-[#E3ECE5] border border-[#C6DEC9] flex items-center justify-center text-[#14543D] shrink-0">
                             <FlaskConical className="w-5 h-5" />
                           </div>
                           <div className="min-w-0">
-                            <h1 className="font-sans text-lg sm:text-2xl font-extrabold text-[#142033] tracking-tight leading-tight truncate">
+                            <h1 className="font-sans text-xl sm:text-2xl font-extrabold text-[#142033] tracking-tight leading-tight">
                               {step.title}
                             </h1>
-                            <p className="font-sans text-xs sm:text-sm text-slate-600 truncate">
+                            <p className="font-sans text-xs sm:text-sm text-slate-600 mt-0.5">
                               {step.subtitle || lesson.learningObjective}
                             </p>
                           </div>
@@ -592,78 +639,105 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                         </span>
                       </div>
 
-                      {/* Two-Column Concept Surface: Left "The Idea" + Right Visual (Matches Reference 2) */}
-                      <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-3.5 items-stretch">
-                        {/* Left: Warm Cream Idea & Key Formula/Angle Card */}
-                        <div className="md:col-span-5 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-4 flex flex-col justify-between gap-3">
-                          <div className="space-y-2.5">
-                            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#14543D]">
-                              <BookOpen className="w-3.5 h-3.5" />
-                              <span>The Idea</span>
-                            </div>
-                            <p className="text-xs sm:text-[13px] leading-relaxed text-[#142033]">
-                              {step.boardSummary}
-                            </p>
-                            {step.realWorldAnalogy && (
-                              <p className="text-xs text-slate-600 leading-relaxed">
-                                <strong className="text-[#142033]">Why it matters:</strong> {step.realWorldAnalogy}
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="rounded-xl bg-[#FEF6DF] border border-[#EBD59A] p-3">
-                            <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#7A5409]">
-                              Key Principle
-                            </div>
-                            <div className="text-xs sm:text-[13px] font-bold text-[#14543D] mt-0.5 leading-snug">
-                              {step.keyPrinciple}
-                            </div>
-                          </div>
+                      {/* Two-Column Rich Teaching & Unified Visual Surface */}
+                      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                        {/* Left: Rich Structured Teaching Content (150-300 words, highlighted keywords, KaTeX) */}
+                        <div className="lg:col-span-6 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-4 sm:p-5">
+                          <RichTeachingContent
+                            block={enrichedStage}
+                            activeSentenceIndex={activeSentenceIdx}
+                          />
                         </div>
 
-                        {/* Right: Clean Focused Visual Panel (Zero Duplicate Buddy, Zero Overlapping Badges) */}
-                        <div className="md:col-span-7 rounded-2xl bg-[#0F2426] border border-[#1E3A3C] p-3 flex flex-col items-center justify-center overflow-hidden min-h-[220px]">
-                          <div className="w-full h-full flex items-center justify-center">
-                            <SmartBoardVisualRenderer
-                              activeConceptId={concept.id}
-                              payload={buildStepVisualPayload(concept, lesson, step, state.stepIndex)}
-                            />
-                          </div>
+                        {/* Right: Clean Unified Visual Container (Zero Dark Navy Chrome / Zero Truncated Headers) */}
+                        <div className="lg:col-span-6 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-3.5 space-y-3">
+                          {curatedNeuralVisual ? (
+                            <figure className="space-y-2.5">
+                              <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-[#101A24] border border-[#DCE4DD] shadow-sm">
+                                <Image
+                                  src={curatedNeuralVisual.src}
+                                  alt={step.title}
+                                  fill
+                                  priority
+                                  sizes="(max-width: 1024px) 100vw, 45vw"
+                                  className="object-contain"
+                                />
+                              </div>
+                              <figcaption className="text-xs sm:text-[13px] text-slate-700 leading-relaxed px-1">
+                                <strong className="text-[#14543D]">Diagram Guide: </strong>
+                                {curatedNeuralVisual.caption}
+                              </figcaption>
+                            </figure>
+                          ) : (
+                            <div className="rounded-xl overflow-hidden bg-[#0F2426] border border-[#1E3A3C] p-2.5 min-h-[260px] flex items-center justify-center">
+                              <SmartBoardVisualRenderer
+                                activeConceptId={concept.id}
+                                payload={buildStepVisualPayload(concept, lesson, step, state.stepIndex)}
+                              />
+                            </div>
+                          )}
+
+                          {step.tryThis && (
+                            <div className="rounded-xl bg-[#E3ECE5]/60 border border-[#C8DEC9] px-3.5 py-2.5 text-xs sm:text-[13px] text-[#14543D] leading-relaxed">
+                              <strong>Think About It: </strong>
+                              {step.tryThis}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
-                  ) : frameworkStage === 'summary' ? (
-                    <div className="p-5 sm:p-6 space-y-4 text-[#142033]">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-xs font-bold">
-                            Stage 6 · Summary &amp; Revision
-                          </span>
-                          <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033] mt-1">
-                            {lesson.topicTitle} — Key Takeaways
-                          </h2>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="p-4 rounded-2xl bg-[#FAF8F2] border border-[#E5E0D5] space-y-2">
-                          <h3 className="text-sm font-bold text-[#14543D]">Core Concept Summary</h3>
-                          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{step.boardSummary}</p>
-                          <div className="p-3 rounded-xl bg-[#FEF6DF] border border-[#EBD59A] text-xs font-semibold text-[#5C3F06]">
-                            Key Principle: {step.keyPrinciple}
-                          </div>
-                        </div>
-                        <div className="p-4 rounded-2xl bg-[#FAF8F2] border border-[#E5E0D5] space-y-2">
-                          <h3 className="text-sm font-bold text-[#14543D]">Common Mistakes &amp; Next Step</h3>
-                          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                            {step.commonMistake || 'Avoid memorizing formulas without understanding why each relationship holds.'}
-                          </p>
-                          {step.realWorldAnalogy && (
-                            <p className="text-xs text-slate-600">
-                              <strong>Real-World Connection:</strong> {step.realWorldAnalogy}
-                            </p>
+                  ) : frameworkStage === 'visual' ? (
+                    <div className="h-full p-4 sm:p-6 space-y-4 overflow-y-auto text-[#142033]">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-xs font-bold">
+                        Stage 2 · Visual Exploration
+                      </span>
+                      <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033]">{step.title}</h2>
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                        <div className="lg:col-span-7 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-3.5">
+                          {curatedNeuralVisual ? (
+                            <figure className="space-y-2.5">
+                              <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-[#101A24]">
+                                <Image src={curatedNeuralVisual.src} alt={step.title} fill sizes="55vw" className="object-contain" />
+                              </div>
+                              <figcaption className="text-xs sm:text-sm text-slate-700">
+                                {curatedNeuralVisual.caption}
+                              </figcaption>
+                            </figure>
+                          ) : (
+                            <div className="rounded-xl bg-[#0F2426] p-3 min-h-[280px] flex items-center justify-center">
+                              <SmartBoardVisualRenderer
+                                activeConceptId={concept.id}
+                                payload={buildStepVisualPayload(concept, lesson, step, state.stepIndex)}
+                              />
+                            </div>
                           )}
                         </div>
+                        <div className="lg:col-span-5 rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-4">
+                          <RichTeachingContent block={enrichedStage} activeSentenceIndex={activeSentenceIdx} />
+                        </div>
+                      </div>
+                    </div>
+                  ) : frameworkStage === 'example' || frameworkStage === 'application' ? (
+                    <div className="h-full p-4 sm:p-6 space-y-4 overflow-y-auto text-[#142033]">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-xs font-bold">
+                        {frameworkStage === 'example' ? 'Stage 4 · Worked Example' : 'Stage 5 · Real-World Application'}
+                      </span>
+                      <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033]">{step.title}</h2>
+                      <div className="rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-5">
+                        <RichTeachingContent block={enrichedStage} activeSentenceIndex={activeSentenceIdx} />
+                      </div>
+                    </div>
+                  ) : frameworkStage === 'summary' ? (
+                    <div className="h-full p-4 sm:p-6 space-y-4 overflow-y-auto text-[#142033]">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-xs font-bold">
+                        Stage 6 · Summary &amp; Revision
+                      </span>
+                      <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033]">
+                        {lesson.topicTitle} — Key Takeaways
+                      </h2>
+
+                      <div className="rounded-2xl bg-[#FAF8F2] border border-[#E5DFD2] p-5">
+                        <RichTeachingContent block={enrichedStage} activeSentenceIndex={activeSentenceIdx} />
                       </div>
 
                       {/* Optional Knowledge Quest Card (Never Mandatory!) */}
@@ -701,30 +775,6 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                             Skip for Now
                           </button>
                         </div>
-                      </div>
-                    </div>
-                  ) : frameworkStage === 'example' || frameworkStage === 'application' ? (
-                    <div className="p-5 sm:p-6 space-y-4 text-[#142033]">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E3ECE5] text-[#14543D] text-xs font-bold">
-                        {frameworkStage === 'example' ? 'Stage 4 · Worked Example' : 'Stage 5 · Real-World Application'}
-                      </span>
-                      <h2 className="text-xl sm:text-2xl font-extrabold text-[#142033]">
-                        {step.title}
-                      </h2>
-                      <div className="p-4 rounded-2xl bg-[#FAF8F2] border border-[#E5E0D5] space-y-2.5">
-                        <p className="text-sm text-slate-800 leading-relaxed">
-                          {frameworkStage === 'example'
-                            ? step.tryThis || step.boardSummary
-                            : step.realWorldAnalogy || step.boardSummary}
-                        </p>
-                        <div className="p-3 rounded-xl bg-[#FEF6DF] border border-[#EBD59A] text-xs font-semibold text-[#5C3F06]">
-                          Key Principle: {step.keyPrinciple}
-                        </div>
-                        {step.tryThis && (
-                          <div className="p-3 rounded-xl bg-[#E3ECE5]/60 border border-[#C8DEC9] text-xs text-[#14543D]">
-                            <strong>Try This:</strong> {step.tryThis}
-                          </div>
-                        )}
                       </div>
                     </div>
                   ) : (
