@@ -33,6 +33,7 @@ import { ClassroomXiraAssistant } from './ClassroomXiraAssistant';
 import { ClassroomToolbar } from './ClassroomToolbar';
 import { defaultClassroomIntelligence, type ClassroomTelemetryEvent } from '@/lib/classroom/classroomIntelligence';
 import { requestExternalTeachingScene } from '@/lib/classroom/integrations/classroomIntegrationRuntime';
+import { enqueueProgressSync, flushQueuedProgressSyncs } from '@/lib/classroom/progressSyncQueue';
 
 const ClassroomToolsModal = dynamic(
   () => import('./tools/ClassroomToolsModal').then((m) => m.ClassroomToolsModal),
@@ -365,6 +366,123 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
       onClassComplete?.();
     }
   }, [state.completed, onClassComplete]);
+
+  // ---- Cross-device cloud progress hydration & automatic local/cloud sync ---
+  const hydratedConceptRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (hydratedConceptRef.current === concept.id) return;
+    hydratedConceptRef.current = concept.id;
+
+    let localStepIndex = 0;
+    let localSavedAt = 0;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(`xp_classroom_resume_v1:${concept.id}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          localStepIndex = Math.max(0, Number(parsed?.stepIndex) || 0);
+          localSavedAt = Number(parsed?.savedAt) || 0;
+        }
+      } catch {
+        // ignore malformed local cache
+      }
+      // Flush any previously queued offline progress items when re-entering classroom
+      void flushQueuedProgressSyncs();
+    }
+
+    if (currentAuthMode() !== 'supabase') {
+      if (localStepIndex > 0 && localStepIndex < lesson.steps.length) {
+        dispatch({ type: 'GO_TO_STEP', index: localStepIndex });
+      }
+      return;
+    }
+
+    let cancelled = false;
+    fetch(`/api/classroom/progress?concept=${encodeURIComponent(concept.id)}`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        const cloudStep = Math.max(0, Number(data?.progress?.currentStepIndex) || 0);
+        const cloudUpdatedAt = Number(data?.progress?.updatedAt) || 0;
+        const bestStep =
+          cloudUpdatedAt >= localSavedAt ? Math.max(cloudStep, 0) : Math.max(localStepIndex, cloudStep);
+        if (bestStep > 0 && bestStep < lesson.steps.length) {
+          dispatch({ type: 'GO_TO_STEP', index: bestStep });
+        }
+      })
+      .catch(() => {
+        if (!cancelled && localStepIndex > 0 && localStepIndex < lesson.steps.length) {
+          dispatch({ type: 'GO_TO_STEP', index: localStepIndex });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [concept.id, lesson.steps.length]);
+
+  // Automatic local + cloud progress checkpoint whenever step or completion updates
+  const lastAutoSavedRef = useRef<string>('');
+  useEffect(() => {
+    const signature = `${concept.id}:${state.stepIndex}:${state.completed ? 1 : 0}`;
+    if (lastAutoSavedRef.current === signature) return;
+    if (state.stepIndex === 0 && !state.completed && lastAutoSavedRef.current === '') {
+      lastAutoSavedRef.current = signature;
+      return;
+    }
+    lastAutoSavedRef.current = signature;
+
+    const completedStepIds = lesson.steps
+      .slice(0, state.completed ? lesson.steps.length : state.stepIndex + 1)
+      .map((s) => s.id);
+    const payload = {
+      conceptSlug: concept.id,
+      currentStepIndex: state.stepIndex,
+      completedStepIds,
+      completed: state.completed,
+    };
+
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(
+          `xp_classroom_resume_v1:${concept.id}`,
+          JSON.stringify({
+            conceptId: concept.id,
+            stepIndex: state.stepIndex,
+            stepId: lesson.steps[state.stepIndex]?.id || null,
+            completed: state.completed,
+            savedAt: Date.now(),
+          })
+        );
+      } catch {
+        // ignore quota errors
+      }
+    }
+
+    if (currentAuthMode() !== 'supabase') return;
+
+    const timer = setTimeout(() => {
+      fetch('/api/classroom/progress', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+        .then(async (res) => {
+          if (!res.ok) {
+            enqueueProgressSync('/api/classroom/progress', payload);
+          }
+        })
+        .catch(() => {
+          enqueueProgressSync('/api/classroom/progress', payload);
+        });
+    }, 650);
+
+    return () => clearTimeout(timer);
+  }, [concept.id, lesson.steps, state.stepIndex, state.completed]);
 
   const toggleAudio = useCallback(() => {
     if (!isBrowserSpeechAvailable()) {
@@ -724,32 +842,41 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
                       );
                     }
 
-                    // 3. Attempt cloud progress sync (bounded 3.5s timeout; never falsely claim cloud sync if it fails)
+                    // 3. Attempt cloud progress sync (bounded 4.5s timeout; enqueue on failure and never falsely claim cloud sync)
+                    const completedStepIds = lesson.steps
+                      .slice(0, state.completed ? lesson.steps.length : state.stepIndex + 1)
+                      .map((s) => s.id);
+                    const progressPayload = {
+                      conceptSlug: concept.id,
+                      currentStepIndex: state.stepIndex,
+                      completedStepIds,
+                      completed: state.completed,
+                    };
+
                     if (currentAuthMode() === 'supabase' && !exitSyncError) {
                       const ctrl = new AbortController();
-                      const timer = setTimeout(() => ctrl.abort(), 3500);
+                      const timer = setTimeout(() => ctrl.abort(), 4500);
                       try {
                         const res = await fetch('/api/classroom/progress', {
                           method: 'POST',
                           credentials: 'same-origin',
                           headers: { 'Content-Type': 'application/json' },
                           signal: ctrl.signal,
-                          body: JSON.stringify({
-                            conceptId: concept.id,
-                            stepIndex: state.stepIndex,
-                            completed: state.completed,
-                          }),
+                          body: JSON.stringify(progressPayload),
                         });
-                        if (!res.ok && res.status !== 404) {
+                        const data = await res.json().catch(() => null);
+                        if (!res.ok || data?.persistedToCloud === false) {
+                          enqueueProgressSync('/api/classroom/progress', progressPayload);
                           setExitSyncError(
-                            'Your progress was saved locally on this device, but cloud sync could not confirm right now. Click "Save & Exit" again to leave anyway.'
+                            'Your progress was saved locally and queued for automatic cloud retry, but cloud sync could not confirm right now. Click "Exit Anyway" to leave.'
                           );
                           setExitSaving(false);
                           return;
                         }
                       } catch {
+                        enqueueProgressSync('/api/classroom/progress', progressPayload);
                         setExitSyncError(
-                          'Your progress was saved locally on this device, but cloud sync timed out. Click "Save & Exit" again to leave anyway.'
+                          'Offline or slow network: your progress was saved locally and queued for automatic cloud sync. Click "Exit Anyway" to leave.'
                         );
                         setExitSaving(false);
                         return;

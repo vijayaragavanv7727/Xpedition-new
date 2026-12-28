@@ -117,13 +117,23 @@ export default function AppLayout({
     return <>{children}</>;
   }
 
-  // Passport and XIRA are light, calm cream pages: they sit in the same shell as Home, Learn and Profile.
-  if (isPassportPage || pathname === '/xira') {
+  // Passport, XIRA, and Virtual Laboratory are theme-aware cream/mirror-glass pages in the canonical sidebar shell.
+  const isLaboratoryPage =
+    pathname === '/laboratory' ||
+    pathname.startsWith('/laboratory/') ||
+    pathname === '/labs' ||
+    pathname.startsWith('/labs/');
+
+  if (isPassportPage || pathname === '/xira' || isLaboratoryPage) {
     return (
       <div className="flex h-[100dvh] overflow-hidden bg-[#F8F7F2] text-[#142033] selection:bg-[#14543D] selection:text-white">
         <HomeDesktopSidebar />
         <main className="relative z-0 flex-1 min-w-0 min-h-0 overflow-y-auto">
-          <div className="w-full max-w-[1100px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-5 pb-24 md:pb-6">
+          <div
+            className={`w-full mx-auto px-3 sm:px-6 lg:px-8 pt-3 md:pt-5 pb-24 md:pb-6 ${
+              isLaboratoryPage ? 'max-w-[1440px]' : 'max-w-[1100px]'
+            }`}
+          >
             {children}
           </div>
         </main>

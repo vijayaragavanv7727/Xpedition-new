@@ -16,6 +16,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   Play,
@@ -30,6 +31,7 @@ import {
   FlaskConical,
   Sparkles,
   BookOpen,
+  LogOut,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { getDefaultParamsForExperiment } from '@/lib/labs/experimentCatalog';
@@ -70,6 +72,7 @@ interface LabWorkspaceProps {
 }
 
 export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
+  const router = useRouter();
   const dept = getDepartmentMeta(experiment.department);
   const [params, setParams] = useState<Record<string, number>>(() =>
     getDefaultParamsForExperiment(experiment)
@@ -86,11 +89,46 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
   const [activeTab, setActiveTab] = useState<'controls' | 'observations' | 'assessment'>('controls');
   const [xiraTip, setXiraTip] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [savingExit, setSavingExit] = useState(false);
 
   useEffect(() => {
     setQuality(detectInitialLabGraphicsQuality());
-    setObservations(loadLabObservationsLocally(experiment.id));
-  }, [experiment.id]);
+    const localObs = loadLabObservationsLocally(experiment.id);
+    setObservations(localObs);
+
+    // Hydrate cloud observations & step progress for cross-device continuity
+    let cancelled = false;
+    fetch(`/api/labs/evidence?experimentId=${encodeURIComponent(experiment.id)}`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.ok || !data.record) return;
+        const cloudObs: LabObservationRow[] = Array.isArray(data.record.observations)
+          ? data.record.observations
+          : [];
+        if (cloudObs.length > 0) {
+          const byId = new Map<string, LabObservationRow>();
+          for (const row of [...cloudObs, ...localObs]) {
+            if (row && row.id) byId.set(row.id, row);
+          }
+          const merged = Array.from(byId.values()).slice(-30);
+          setObservations(merged);
+          saveLabObservationsLocally(experiment.id, merged);
+        }
+        if (Number(data.record.stepIndex) > 0) {
+          setStepIdx(Math.min(experiment.procedure.length - 1, Number(data.record.stepIndex)));
+        }
+      })
+      .catch(() => {
+        // stay on local cache when offline
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [experiment.id, experiment.procedure.length]);
 
   const simulation = useMemo(
     () => runExperimentSimulation(experiment.id, params),
@@ -104,6 +142,36 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
     setXiraTip(null);
   };
 
+  const syncLabCheckpoint = async (nextObs: LabObservationRow[], nextStep: number) => {
+    const payload = {
+      mode: 'checkpoint',
+      experimentId: experiment.id,
+      observationsCount: nextObs.length,
+      observations: nextObs.slice(-15),
+      stepIndex: nextStep,
+    };
+    try {
+      const res = await fetch('/api/labs/evidence', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.persistedToCloud !== false) {
+        setSyncNotice('Observation saved to cloud.');
+        return true;
+      }
+      enqueueProgressSync('/api/labs/evidence', payload);
+      setSyncNotice('Saved locally; queued for automatic cloud sync.');
+      return false;
+    } catch {
+      enqueueProgressSync('/api/labs/evidence', payload);
+      setSyncNotice('Offline: saved locally and queued for automatic cloud sync.');
+      return false;
+    }
+  };
+
   const handleRecordObservation = () => {
     if (!simulation.valid) return;
     const row: LabObservationRow = {
@@ -114,9 +182,19 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
       primaryUnit: simulation.primaryMetricUnit,
     };
     const next = [...observations, row].slice(-30);
+    const nextStep = stepIdx < experiment.procedure.length - 1 ? stepIdx + 1 : stepIdx;
     setObservations(next);
     saveLabObservationsLocally(experiment.id, next);
-    if (stepIdx < experiment.procedure.length - 1) setStepIdx(stepIdx + 1);
+    setStepIdx(nextStep);
+    void syncLabCheckpoint(next, nextStep);
+  };
+
+  const handleSaveAndExit = async () => {
+    setSavingExit(true);
+    saveLabObservationsLocally(experiment.id, observations);
+    await syncLabCheckpoint(observations, stepIdx);
+    setSavingExit(false);
+    router.push('/laboratory');
   };
 
   const handleEvaluateAssessment = async () => {
@@ -129,10 +207,13 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
 
     if (evalRes.practicalEvidenceVerified) {
       const payload = {
+        mode: 'assessment',
         experimentId: experiment.id,
         conceptSlug: experiment.conceptSlug,
         scorePct: evalRes.scorePct,
         observationsCount: observations.length,
+        observations: observations.slice(-15),
+        stepIndex: stepIdx,
         modelVersion: experiment.modelVersion,
       };
       try {
@@ -142,11 +223,16 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        if (res.ok) {
-          setSyncNotice('Practical evidence verified & recorded.');
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.persistedToCloud !== false) {
+          setSyncNotice(
+            data?.alreadyVerified
+              ? 'Practical mastery already verified in cloud (duplicate reward prevented).'
+              : 'Practical evidence verified & synced to cloud.'
+          );
         } else {
           enqueueProgressSync('/api/labs/evidence', payload);
-          setSyncNotice('Saved locally and queued for cloud sync.');
+          setSyncNotice('Saved locally and queued for automatic cloud sync.');
         }
       } catch {
         enqueueProgressSync('/api/labs/evidence', payload);
@@ -201,12 +287,22 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
       <header className="xp-glass rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
-            href="/labs"
+            href="/laboratory"
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-black/5 hover:bg-black/10 text-xs font-bold"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Labs</span>
+            <span>Laboratory</span>
           </Link>
+          <button
+            type="button"
+            data-testid="lab-save-exit-btn"
+            disabled={savingExit}
+            onClick={handleSaveAndExit}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#14543D] hover:bg-[#104431] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>{savingExit ? 'Saving…' : 'Save & Exit'}</span>
+          </button>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span

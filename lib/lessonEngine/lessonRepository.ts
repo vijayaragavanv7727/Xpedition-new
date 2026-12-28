@@ -317,12 +317,18 @@ export class UniversalLessonRepository {
     }
   }
 
-  async saveLearnerProgress(userId: string, progress: LearnerLessonProgressRecord): Promise<boolean> {
+  async saveLearnerProgressDetailed(
+    userId: string,
+    progress: LearnerLessonProgressRecord
+  ): Promise<{ saved: boolean; persistedToCloud: boolean; error?: string }> {
     const key = `${userId}:${progress.conceptSlug}`;
-    this.localProgress.set(key, { ...progress, updatedAt: Date.now() });
+    const stamped = { ...progress, updatedAt: Date.now() };
+    this.localProgress.set(key, stamped);
 
     const db = this.getDb();
-    if (!db) return true;
+    if (!db) {
+      return { saved: true, persistedToCloud: false };
+    }
     try {
       const { error } = await db.from('learner_lesson_progress').upsert(
         {
@@ -343,10 +349,22 @@ export class UniversalLessonRepository {
         },
         { onConflict: 'user_id,concept_slug' }
       );
-      return !error;
-    } catch {
-      return true;
+      if (error) {
+        return { saved: false, persistedToCloud: false, error: error.message || 'Cloud upsert failed' };
+      }
+      return { saved: true, persistedToCloud: true };
+    } catch (err: any) {
+      return {
+        saved: false,
+        persistedToCloud: false,
+        error: err?.message || 'Cloud persistence exception',
+      };
     }
+  }
+
+  async saveLearnerProgress(userId: string, progress: LearnerLessonProgressRecord): Promise<boolean> {
+    const res = await this.saveLearnerProgressDetailed(userId, progress);
+    return res.saved;
   }
 
   async getLearnerProgress(userId: string, conceptSlug: string): Promise<LearnerLessonProgressRecord | null> {
@@ -360,7 +378,7 @@ export class UniversalLessonRepository {
           .eq('concept_slug', conceptSlug)
           .maybeSingle();
         if (!error && data) {
-          return {
+          const rec: LearnerLessonProgressRecord = {
             conceptSlug: data.concept_slug,
             lessonVersionId: data.lesson_version_id || undefined,
             currentStepIndex: Number(data.current_step_index) || 0,
@@ -372,12 +390,57 @@ export class UniversalLessonRepository {
             completed: Boolean(data.completed),
             updatedAt: Date.parse(data.updated_at) || Date.now(),
           };
+          this.localProgress.set(`${userId}:${conceptSlug}`, rec);
+          return rec;
         }
       } catch {
         // fallback to local
       }
     }
     return this.localProgress.get(`${userId}:${conceptSlug}`) ?? null;
+  }
+
+  async listLearnerProgressByPrefix(
+    userId: string,
+    slugPrefix: string
+  ): Promise<{ records: LearnerLessonProgressRecord[]; fromCloud: boolean }> {
+    const db = this.getDb();
+    if (db) {
+      try {
+        const { data, error } = await db
+          .from('learner_lesson_progress')
+          .select('*')
+          .eq('user_id', userId)
+          .like('concept_slug', `${slugPrefix}%`)
+          .order('updated_at', { ascending: false })
+          .limit(120);
+        if (!error && Array.isArray(data)) {
+          const records: LearnerLessonProgressRecord[] = data.map((row: any) => ({
+            conceptSlug: row.concept_slug,
+            lessonVersionId: row.lesson_version_id || undefined,
+            currentStepIndex: Number(row.current_step_index) || 0,
+            completedStepIds: Array.isArray(row.completed_step_ids) ? row.completed_step_ids : [],
+            masteryScore: Number(row.mastery_score) || 0,
+            notesText: row.notes_text || '',
+            flashcardState: row.flashcard_state_json || {},
+            assessmentResults: Array.isArray(row.assessment_results_json) ? row.assessment_results_json : [],
+            completed: Boolean(row.completed),
+            updatedAt: Date.parse(row.updated_at) || Date.now(),
+          }));
+          return { records, fromCloud: true };
+        }
+      } catch {
+        // fall through to local
+      }
+    }
+    const local: LearnerLessonProgressRecord[] = [];
+    for (const [k, v] of this.localProgress.entries()) {
+      if (k.startsWith(`${userId}:${slugPrefix}`)) {
+        local.push(v);
+      }
+    }
+    local.sort((a, b) => b.updatedAt - a.updatedAt);
+    return { records: local, fromCloud: false };
   }
 
   async getCachedXiraExplanation(cacheKey: string): Promise<{ reply: string; provider: string } | null> {

@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { Home, BookOpen, Gamepad2, CreditCard, User, Sparkles } from 'lucide-react';
+import { Home, BookOpen, Gamepad2, CreditCard, User, Sparkles, FlaskConical } from 'lucide-react';
 import { XpeditionLogo } from '@/components/XpeditionLogo';
 
 export interface NavItem {
@@ -26,6 +26,11 @@ export const HOME_PRIMARY_NAV_ITEMS: NavItem[] = [
 export const HomeDesktopSidebar: React.FC = () => {
   const pathname = usePathname();
   const isXiraActive = pathname === '/xira' || pathname.startsWith('/xira/');
+  const isLaboratoryActive =
+    pathname === '/laboratory' ||
+    pathname.startsWith('/laboratory/') ||
+    pathname === '/labs' ||
+    pathname.startsWith('/labs/');
 
   return (
     <aside
@@ -70,8 +75,8 @@ export const HomeDesktopSidebar: React.FC = () => {
           })}
         </nav>
 
-        {/* Subtle Divider + Separate XIRA AI Shortcut */}
-        <div className="pt-3 border-t border-[#E4DFD3]">
+        {/* Subtle Divider + Separate XIRA AI & Virtual Laboratory Shortcuts */}
+        <div className="pt-3 border-t border-[#E4DFD3] space-y-1">
           <Link
             href="/xira"
             aria-current={isXiraActive ? 'page' : undefined}
@@ -82,7 +87,20 @@ export const HomeDesktopSidebar: React.FC = () => {
             }`}
           >
             <Sparkles className={`w-[18px] h-[18px] shrink-0 ${isXiraActive ? 'text-white' : 'text-[#14543D]'}`} />
-            <span>XIRA</span>
+            <span className="truncate">XIRA</span>
+          </Link>
+          <Link
+            href="/laboratory"
+            data-testid="sidebar-nav-laboratory"
+            aria-current={isLaboratoryActive ? 'page' : undefined}
+            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-sans text-[13.5px] font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14543D] ${
+              isLaboratoryActive
+                ? 'bg-[#14543D] text-white shadow-[0_4px_12px_rgba(20,84,61,0.22)]'
+                : 'text-[#142033]/85 hover:text-[#14543D] hover:bg-[#E3ECE5]/70'
+            }`}
+          >
+            <FlaskConical className={`w-[18px] h-[18px] shrink-0 ${isLaboratoryActive ? 'text-white' : 'text-[#14543D]'}`} />
+            <span className="truncate">Laboratory</span>
           </Link>
         </div>
       </div>
