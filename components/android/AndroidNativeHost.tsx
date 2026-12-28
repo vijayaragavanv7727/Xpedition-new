@@ -24,6 +24,7 @@ import {
   APPEARANCE_THEME_SYNC_EVENT,
   resolveEffectiveAppearanceTheme,
 } from '@/lib/ui/appearanceTheme';
+import { flushQueuedProgressSyncs } from '@/lib/classroom/progressSyncQueue';
 
 export const AndroidNativeHost: React.FC = () => {
   const [isOffline, setIsOffline] = useState(false);
@@ -69,9 +70,13 @@ export const AndroidNativeHost: React.FC = () => {
 
     void subscribeAndroidNetworkStatus((connected) => {
       setIsOffline(!connected);
+      if (connected) {
+        void flushQueuedProgressSyncs();
+      }
     }).then((cleanup) => {
       cleanupNetwork = cleanup;
     });
+    void flushQueuedProgressSyncs();
 
     return () => {
       window.removeEventListener(APPEARANCE_THEME_SYNC_EVENT, onThemeSync);

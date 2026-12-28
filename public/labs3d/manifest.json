@@ -1,0 +1,226 @@
+{
+  "schemaVersion": "1.0.0",
+  "phase": "7C",
+  "coordinateSystem": "glTF-2.0 Right-Handed Y-Up (Meters)",
+  "assetCount": 12,
+  "totalTriangles": 3572,
+  "totalBytes": 189780,
+  "assets": [
+    {
+      "assetId": "lab_beaker",
+      "title": "Borosilicate Beaker (250 mL)",
+      "path": "/labs3d/models/lab_beaker.glb",
+      "source": "Original XPEDITION Procedural PBR (Python/NumPy glTF 2.0)",
+      "license": "MIT (Original Project Asset)",
+      "dimensionsMeters": [
+        0.09,
+        0.11,
+        0.09
+      ],
+      "arVrReady": true,
+      "lodSupport": "Runtime LOD & adaptive DPR",
+      "fileSizeBytes": 15208,
+      "triangleCount": 320,
+      "vertexCount": 338,
+      "sha256": "84a1666fdd297c6657ad84406852d7476e7a7669c428e77792ef4e981c7bcf25"
+    },
+    {
+      "assetId": "lab_flask",
+      "title": "Erlenmeyer Conical Flask",
+      "path": "/labs3d/models/lab_flask.glb",
+      "source": "Original XPEDITION Procedural PBR (Python/NumPy glTF 2.0)",
+      "license": "MIT (Original Project Asset)",
+      "dimensionsMeters": [
+        0.1,
+        0.14,
+        0.1
+      ],
+      "arVrReady": true,
+      "lodSupport": "Runtime LOD & adaptive DPR",
+      "fileSizeBytes": 14056,
+      "triangleCount": 304,
+      "vertexCount": 322,
+      "sha256": "e0f18820eea00fa3ee39406984e5d7d16744180be978977639cbb5270d35ae93"
+    },
+    {
+      "assetId": "lab_burette_stand",
+      "title": "Precision Burette & Retort Stand",
+      "path": "/labs3d/models/lab_burette_stand.glb",
+      "source": "Original XPEDITION Procedural PBR (Python/NumPy glTF 2.0)",
+      "license": "MIT (Original Project Asset)",
+      "dimensionsMeters": [
+        0.22,
+        0.66,
+        0.16
+      ],
+      "arVrReady": true,
+      "lodSupport": "Runtime LOD & adaptive DPR",
+      "fileSizeBytes": 14528,
+      "triangleCount": 244,
+      "vertexCount": 298,
+      "sha256": "7a7d0f35fa2eae4c62434b5482bd1aa05ead5fa4d3f0e6e475cfda28cb069de5"
+    },
+    {
+      "assetId": "lab_pendulum_rig",
+      "title": "Precision Pendulum & Spring Rig",
+      "path": "/labs3d/models/lab_pendulum_rig.glb",
+      "source": "Original XPEDITION Procedural PBR (Python/NumPy glTF 2.0)",
+      "license": "MIT (Original Project Asset)",
+      "dimensionsMeters": [
+        0.34,
+        0.68,
+        0.22
+      ],
+      "arVrReady": true,
+      "lodSupport": "Runtime LOD & adaptive DPR",
+      "fileSizeBytes": 12032,
+      "triangleCount": 216,
+      "vertexCount": 258,
+      "sha256": "6242f4e49b1448965a0468aca8f171a519ac4c5520e166bbdefe993d2fc15109"
+    },
+    {
+      "assetId": "lab_optics_bench",
+      "title": "Graduated Optical Bench & Lens",
+      "path": "/labs3d/models/lab_optics_bench.glb",
+      "source": "Original XPEDITION Procedural PBR (Python/NumPy glTF 2.0)",
+      "license": "MIT (Original Project Asset)",
+      "dimensionsMeters": [
+        1.05,
+        0.26,
+        0.16
+      ],
+      "arVrReady": true,
+      "lodSupport": "Runtime LOD & adaptive DPR",
+      "fileSizeBytes": 15096,
+      "triangleCount": 240,
+      "vertexCount": 324,
+      "sha256": "d471b1dd061497ebd6c0fd4ea6d8654fce73534f5822a2679f11ed0191a73998"
+    },
+    {
+      "assetId": "lab_coil_rig",
+      "title": "Copper Solenoid & Induction Rig",
+      "path": "/labs3d/models/lab_coil_rig.glb",
+      "source": "Original XPEDITION Procedural PBR (Python/NumPy glTF 2.0)",
+      "license": "MIT (Original Project Asset)",
+      "dimensionsMeters": [
+        0.34,
+        0.19,
+        0.2
+      ],
+      "arVrReady": true,
+      "lodSupport": "Runtime LOD & adaptive DPR",
+      "fileSizeBytes": 20872,
+      "triangleCount": 428,
+      "vertexCount": 470,
+      "sha256": "1f91613c9d2fb80d522bc04871299ff5ffc208f74b8d872af082ae43296130a7"
+    },
+    {
+      "assetId": "lab_microscope",
+      "title": "Compound Binocular Microscope",
+      "path": "/labs3d/models/lab_microscope.glb",
+      "source": "Original XPEDITION Procedural PBR (Python/NumPy glTF 2.0)",
+      "license": "MIT (Original Project Asset)",
+      "dimensionsMeters": [
+        0.2,
+        0.4,
+        0.26
+      ],
+      "arVrReady": true,
+      "lodSupport": "Runtime LOD & adaptive DPR",
+      "fileSizeBytes": 23604,
+      "triangleCount": 468,
+      "vertexCount": 564,
+      "sha256": "15e779d1d0a6a7b623b39dc47213098bff27eba9aafdfe3cffe5218c64060ffe"
+    },
+    {
+      "assetId": "lab_breadboard",
+      "title": "830-Point Solderless Breadboard",
+      "path": "/labs3d/models/lab_breadboard.glb",
+      "source": "Original XPEDITION Procedural PBR (Python/NumPy glTF 2.0)",
+      "license": "MIT (Original Project Asset)",
+      "dimensionsMeters": [
+        0.26,
+        0.045,
+        0.11
+      ],
+      "arVrReady": true,
+      "lodSupport": "Runtime LOD & adaptive DPR",
+      "fileSizeBytes": 18960,
+      "triangleCount": 440,
+      "vertexCount": 385,
+      "sha256": "9412ee87a55c082d8f71c4c97ea95ecf3cfc7a4db1160e8ec55d785b785a64f9"
+    },
+    {
+      "assetId": "lab_oscilloscope",
+      "title": "Dual-Channel Digital Oscilloscope",
+      "path": "/labs3d/models/lab_oscilloscope.glb",
+      "source": "Original XPEDITION Procedural PBR (Python/NumPy glTF 2.0)",
+      "license": "MIT (Original Project Asset)",
+      "dimensionsMeters": [
+        0.34,
+        0.2,
+        0.18
+      ],
+      "arVrReady": true,
+      "lodSupport": "Runtime LOD & adaptive DPR",
+      "fileSizeBytes": 17680,
+      "triangleCount": 340,
+      "vertexCount": 406,
+      "sha256": "2a56933c250db3d866a2873e8fdb980d541ce79f2fd3bdc9630ad7fbc0eb5bca"
+    },
+    {
+      "assetId": "lab_robot_arm",
+      "title": "6-DOF Articulated Robotic Arm",
+      "path": "/labs3d/models/lab_robot_arm.glb",
+      "source": "Original XPEDITION Procedural PBR (Python/NumPy glTF 2.0)",
+      "license": "MIT (Original Project Asset)",
+      "dimensionsMeters": [
+        0.44,
+        0.44,
+        0.24
+      ],
+      "arVrReady": true,
+      "lodSupport": "Runtime LOD & adaptive DPR",
+      "fileSizeBytes": 21568,
+      "triangleCount": 440,
+      "vertexCount": 518,
+      "sha256": "1d880f4eb1c363b2462bf4da9a70ffd7ca3ee5724ea79251a12cf207098fadf0"
+    },
+    {
+      "assetId": "lab_workstation",
+      "title": "AI & CS Compute Workstation",
+      "path": "/labs3d/models/lab_workstation.glb",
+      "source": "Original XPEDITION Procedural PBR (Python/NumPy glTF 2.0)",
+      "license": "MIT (Original Project Asset)",
+      "dimensionsMeters": [
+        0.68,
+        0.44,
+        0.4
+      ],
+      "arVrReady": true,
+      "lodSupport": "Runtime LOD & adaptive DPR",
+      "fileSizeBytes": 9468,
+      "triangleCount": 84,
+      "vertexCount": 168,
+      "sha256": "0c61ecd366c4b4d883609c97009b685f418c82028bb5ed4374ecf41af55b2ea8"
+    },
+    {
+      "assetId": "lab_meter",
+      "title": "Digital Lab Meter & Balance",
+      "path": "/labs3d/models/lab_meter.glb",
+      "source": "Original XPEDITION Procedural PBR (Python/NumPy glTF 2.0)",
+      "license": "MIT (Original Project Asset)",
+      "dimensionsMeters": [
+        0.2,
+        0.08,
+        0.22
+      ],
+      "arVrReady": true,
+      "lodSupport": "Runtime LOD & adaptive DPR",
+      "fileSizeBytes": 6708,
+      "triangleCount": 48,
+      "vertexCount": 96,
+      "sha256": "c1bb216a553968aaf39ca7999fdd3029a3d9d332fd3ec5b2a3837714e4e6bcf2"
+    }
+  ]
+}

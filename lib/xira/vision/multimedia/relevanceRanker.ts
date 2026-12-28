@@ -19,7 +19,7 @@ const WRONG_SUBJECT_CONFLICTS: Array<{ subjectRe: RegExp; mismatchRe: RegExp }> 
   { subjectRe: /\bphysics\b/i, mismatchRe: /\b(astrology|horoscope|tarot|cooking recipe)\b/i },
   { subjectRe: /\bbiology\b/i, mismatchRe: /\b(video game boss|fantasy dragon|horror movie)\b/i },
   { subjectRe: /\bchemistry\b/i, mismatchRe: /\b(romantic chemistry|dating advice|perfume ad)\b/i },
-  { subjectRe: /\bcomputer science|programming|ai\b/i, mismatchRe: /\b(brain surgery|medical mri scan)\b/i },
+  { subjectRe: /\bcomputer science|programming|ai|data|software\b/i, mismatchRe: /\b(abstract art|abstract painting|oil on canvas|watercolor|acrylic painting|sculpture|museum exhibition|portrait of|self-portrait|landscape painting|fine art|modern art|brain surgery|medical mri scan|fashion model|street photography)\b/i },
 ];
 
 export interface RankingBreakdown {
@@ -88,8 +88,18 @@ export function evaluateAndScoreCandidate(params: {
       : params.queryTokens.length > 0
       ? Math.min(1, matchedConcept.length / Math.max(1, Math.min(params.queryTokens.length, 4)))
       : 0.4;
-  if (c.provider !== 'xpedition_deterministic' && matchedConcept.length === 0 && c.educationalRelevanceScore < 0.35) {
-    return zeroRejection('Zero topical token overlap with requested concept.');
+  if (c.provider !== 'xpedition_deterministic') {
+    if (matchedConcept.length === 0 && c.educationalRelevanceScore < 0.35) {
+      return zeroRejection('Zero topical token overlap with requested concept.');
+    }
+    if (
+      String(c.mediaType).includes('image') &&
+      params.queryTokens.length >= 2 &&
+      matchedConcept.length < 2 &&
+      c.educationalRelevanceScore < 0.55
+    ) {
+      return zeroRejection('Insufficient multi-token topical relevance for external educational image (prevents ambiguous single-word matches such as Data Abstraction -> Abstract Art).');
+    }
   }
   if (conceptRelevance >= 0.6) reasonCodes.push('strong_concept_match');
 

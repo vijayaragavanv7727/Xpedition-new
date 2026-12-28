@@ -1,0 +1,533 @@
+'use client';
+
+/**
+ * XPEDITION Phase 7C.9 / 7C.10 / 7C.11 / 7C.12 — Interactive 3D Virtual Lab Workspace
+ *
+ * Integrates:
+ *   - Real-Time 3D University Lab Viewport (`VirtualLabScene3D`)
+ *   - Guided / Independent / Demonstration Modes + 4 Graphics Presets (Low–Ultra)
+ *   - Adjustable Scientific Variables + Reset / Pause / Resume / Fullscreen
+ *   - Live Simulated Measurements, Observation Table & Real-Time SVG Scientific Graph
+ *   - Buddy Virtual Lab Instructor + Context-Aware XIRA Guidance
+ *   - Practical Assessment (requires >= 2 logged observations + >= 70% score)
+ *   - Printable PDF Virtual Lab Record Export (`downloadVirtualLabReportPdf`)
+ *   - Save & Exit with Offline Queue Resilience (`enqueueProgressSync`)
+ */
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  ArrowLeft,
+  Play,
+  Pause,
+  RotateCcw,
+  PlusCircle,
+  Download,
+  Maximize2,
+  Minimize2,
+  ShieldAlert,
+  CheckCircle2,
+  FlaskConical,
+  Sparkles,
+  BookOpen,
+} from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { getDefaultParamsForExperiment } from '@/lib/labs/experimentCatalog';
+import { getDepartmentMeta } from '@/lib/labs/instrumentRegistry';
+import { runExperimentSimulation } from '@/lib/labs/scientificEngine';
+import {
+  downloadVirtualLabReportPdf,
+  evaluatePracticalAssessment,
+  type PracticalAssessmentEvaluation,
+} from '@/lib/labs/labAssessmentAndReport';
+import {
+  detectInitialLabGraphicsQuality,
+  loadLabObservationsLocally,
+  saveLabObservationsLocally,
+} from '@/lib/labs/labOfflineAndArVr';
+import { enqueueProgressSync } from '@/lib/classroom/progressSyncQueue';
+import type {
+  LabExecutionMode,
+  LabExperimentDefinition,
+  LabGraphicsQuality,
+  LabObservationRow,
+} from '@/lib/labs/types';
+
+const VirtualLabScene3D = dynamic(
+  () => import('./VirtualLabScene3D').then((m) => m.VirtualLabScene3D),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-full min-h-[340px] rounded-2xl bg-slate-100 flex items-center justify-center text-xs text-slate-600">
+        Initializing 3D University Laboratory…
+      </div>
+    ),
+  }
+);
+
+interface LabWorkspaceProps {
+  experiment: LabExperimentDefinition;
+}
+
+export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
+  const dept = getDepartmentMeta(experiment.department);
+  const [params, setParams] = useState<Record<string, number>>(() =>
+    getDefaultParamsForExperiment(experiment)
+  );
+  const [mode, setMode] = useState<LabExecutionMode>('guided');
+  const [quality, setQuality] = useState<LabGraphicsQuality>('medium');
+  const [paused, setPaused] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [stepIdx, setStepIdx] = useState(0);
+  const [selectedInstrument, setSelectedInstrument] = useState<string | null>(null);
+  const [observations, setObservations] = useState<LabObservationRow[]>([]);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [assessmentResult, setAssessmentResult] = useState<PracticalAssessmentEvaluation | null>(null);
+  const [activeTab, setActiveTab] = useState<'controls' | 'observations' | 'assessment'>('controls');
+  const [xiraTip, setXiraTip] = useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setQuality(detectInitialLabGraphicsQuality());
+    setObservations(loadLabObservationsLocally(experiment.id));
+  }, [experiment.id]);
+
+  const simulation = useMemo(
+    () => runExperimentSimulation(experiment.id, params),
+    [experiment.id, params]
+  );
+
+  const handleReset = () => {
+    setParams(getDefaultParamsForExperiment(experiment));
+    setPaused(false);
+    setStepIdx(0);
+    setXiraTip(null);
+  };
+
+  const handleRecordObservation = () => {
+    if (!simulation.valid) return;
+    const row: LabObservationRow = {
+      id: `obs_${Date.now().toString(36)}`,
+      recordedAt: new Date().toISOString(),
+      inputs: { ...params },
+      primaryValue: simulation.primaryMetricValue,
+      primaryUnit: simulation.primaryMetricUnit,
+    };
+    const next = [...observations, row].slice(-30);
+    setObservations(next);
+    saveLabObservationsLocally(experiment.id, next);
+    if (stepIdx < experiment.procedure.length - 1) setStepIdx(stepIdx + 1);
+  };
+
+  const handleEvaluateAssessment = async () => {
+    const evalRes = evaluatePracticalAssessment(experiment, {
+      experimentId: experiment.id,
+      observationsCount: observations.length,
+      answersByQuestionId: answers,
+    });
+    setAssessmentResult(evalRes);
+
+    if (evalRes.practicalEvidenceVerified) {
+      const payload = {
+        experimentId: experiment.id,
+        conceptSlug: experiment.conceptSlug,
+        scorePct: evalRes.scorePct,
+        observationsCount: observations.length,
+        modelVersion: experiment.modelVersion,
+      };
+      try {
+        const res = await fetch('/api/labs/evidence', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          setSyncNotice('Practical evidence verified & recorded.');
+        } else {
+          enqueueProgressSync('/api/labs/evidence', payload);
+          setSyncNotice('Saved locally and queued for cloud sync.');
+        }
+      } catch {
+        enqueueProgressSync('/api/labs/evidence', payload);
+        setSyncNotice('Offline: saved locally and queued for automatic cloud sync.');
+      }
+    }
+  };
+
+  const handleAskXiraLocalContext = () => {
+    setXiraTip(
+      `XIRA Lab Context (${experiment.title}): Current simulated reading is ${simulation.primaryMetricValue} ${simulation.primaryMetricUnit} (${simulation.equationTrace}). Governing equation: ${experiment.scientificEquations[0]}. Limitation: ${experiment.modelLimitations}`
+    );
+  };
+
+  const handleExportPdf = async () => {
+    await downloadVirtualLabReportPdf({
+      experiment,
+      studentName: 'XPEDITION Learner',
+      observations,
+      latestOutput: simulation,
+      assessmentScorePct: assessmentResult?.scorePct ?? null,
+      generatedAt: new Date().toISOString(),
+    });
+  };
+
+  // Compute SVG graph polyline path cleanly
+  const graphPath = useMemo(() => {
+    const pts = simulation.graphSeries;
+    if (pts.length < 2) return '';
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    const spanX = Math.max(1e-6, maxX - minX);
+    const spanY = Math.max(1e-6, maxY - minY);
+    return pts
+      .map((p, i) => {
+        const px = 28 + ((p.x - minX) / spanX) * 244;
+        const py = 112 - ((p.y - minY) / spanY) * 92;
+        return `${i === 0 ? 'M' : 'L'} ${px.toFixed(1)} ${py.toFixed(1)}`;
+      })
+      .join(' ');
+  }, [simulation.graphSeries]);
+
+  const currentStep = experiment.procedure[stepIdx] || experiment.procedure[0];
+
+  return (
+    <div className="min-h-[100dvh] flex flex-col gap-3 p-3 sm:p-4 max-w-[1520px] mx-auto">
+      {/* Top Bar */}
+      <header className="xp-glass rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Link
+            href="/labs"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-black/5 hover:bg-black/10 text-xs font-bold"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Labs</span>
+          </Link>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: dept.accentHex }}
+              />
+              <h1 className="text-sm sm:text-base font-extrabold truncate">{experiment.title}</h1>
+            </div>
+            <p className="text-[11px] opacity-75 truncate">
+              {dept.name} · {experiment.scientificConcept} · Virtual Simulated Data
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Mode */}
+          <select
+            aria-label="Experiment Mode"
+            value={mode}
+            onChange={(e) => setMode(e.target.value as LabExecutionMode)}
+            className="rounded-xl border border-slate-300/70 bg-white/90 text-slate-900 px-2 py-1 text-xs font-semibold"
+          >
+            <option value="guided">Guided</option>
+            <option value="independent">Independent</option>
+            <option value="demonstration">Demo</option>
+          </select>
+
+          {/* 4 Graphics Presets */}
+          <div className="flex items-center gap-0.5 rounded-xl bg-black/5 p-0.5">
+            {(['low', 'medium', 'high', 'ultra'] as LabGraphicsQuality[]).map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => setQuality(q)}
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold uppercase cursor-pointer ${
+                  quality === q ? 'bg-[#14543D] text-white' : 'hover:bg-black/5'
+                }`}
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-black/5 hover:bg-black/10 text-xs font-bold cursor-pointer"
+          >
+            {paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{paused ? 'Resume' : 'Pause'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleReset}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-black/5 hover:bg-black/10 text-xs font-bold cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Reset</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#14543D] text-white text-xs font-bold cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">PDF Record</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFullscreen((f) => !f)}
+            aria-label="Toggle Fullscreen"
+            className="p-1.5 rounded-xl bg-black/5 hover:bg-black/10 cursor-pointer"
+          >
+            {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Responsive Grid: 3D Lab Viewport + Scientific Controls / Graphs / Buddy / Assessment */}
+      <div className={`grid gap-3 flex-1 ${fullscreen ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
+        {/* 3D Viewport */}
+        <div className={`${fullscreen ? 'h-[78dvh]' : 'lg:col-span-7 xl:col-span-8 h-[46dvh] lg:h-[72dvh]'} flex flex-col gap-2`}>
+          <div className="relative flex-1 min-h-[340px]">
+            <VirtualLabScene3D
+              experiment={experiment}
+              simulation={simulation}
+              quality={quality}
+              paused={paused}
+              onSelectInstrument={setSelectedInstrument}
+            />
+            {/* Live Readout HUD Overlay */}
+            <div className="absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+              <div className="rounded-xl bg-slate-950/85 text-white px-3 py-2 shadow-lg max-w-xs">
+                <div className="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">
+                  {simulation.primaryMetricLabel} (Simulated)
+                </div>
+                <div className="text-lg sm:text-xl font-extrabold font-mono">
+                  {simulation.primaryMetricValue} {simulation.primaryMetricUnit}
+                </div>
+                <div className="text-[10px] text-slate-300 font-mono truncate">
+                  {simulation.equationTrace}
+                </div>
+              </div>
+              {selectedInstrument && (
+                <div className="rounded-xl bg-white/95 text-slate-900 px-3 py-1.5 text-xs font-bold shadow">
+                  Selected: {selectedInstrument}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Buddy Virtual Lab Instructor Bar */}
+          {mode !== 'independent' && (
+            <div className="xp-glass rounded-2xl p-3 flex items-start justify-between gap-3 text-xs">
+              <div className="space-y-0.5 min-w-0">
+                <div className="font-extrabold text-[#14543D] flex items-center gap-1.5">
+                  <FlaskConical className="w-3.5 h-3.5" />
+                  <span>Buddy Lab Instructor — Step {currentStep.stepNumber}: {currentStep.title}</span>
+                </div>
+                <p className="opacity-85">{currentStep.buddyGuidance}</p>
+                {currentStep.safetyNote && (
+                  <p className="text-[11px] text-amber-700 flex items-center gap-1 font-semibold">
+                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                    <span>Safety: {currentStep.safetyNote}</span>
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={handleAskXiraLocalContext}
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600/15 text-[#14543D] font-bold hover:bg-emerald-600/25 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Ask XIRA</span>
+              </button>
+            </div>
+          )}
+
+          {xiraTip && (
+            <div className="rounded-2xl border border-emerald-600/25 bg-emerald-500/10 p-3 text-xs">
+              {xiraTip}
+            </div>
+          )}
+        </div>
+
+        {/* Right Scientific Workbench Panel */}
+        {!fullscreen && (
+          <aside className="lg:col-span-5 xl:col-span-4 xp-glass rounded-2xl p-3.5 flex flex-col gap-3 overflow-y-auto max-h-[76dvh]">
+            <div className="flex items-center gap-1 border-b border-slate-200/70 pb-2">
+              {(
+                [
+                  ['controls', 'Controls & Graph'],
+                  ['observations', `Table (${observations.length})`],
+                  ['assessment', 'Practical Check'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveTab(id)}
+                  className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer ${
+                    activeTab === id ? 'bg-[#14543D] text-white' : 'bg-black/5 hover:bg-black/10'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {activeTab === 'controls' && (
+              <div className="space-y-3">
+                {/* Variable Sliders */}
+                <div className="space-y-2.5">
+                  {experiment.adjustableVariables.map((vr) => (
+                    <label key={vr.key} className="block space-y-1 text-xs">
+                      <div className="flex items-center justify-between font-bold">
+                        <span>{vr.label}</span>
+                        <span className="font-mono text-[#14543D]">
+                          {params[vr.key]} {vr.unit}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={vr.min}
+                        max={vr.max}
+                        step={vr.step}
+                        value={params[vr.key] ?? vr.defaultValue}
+                        onChange={(e) =>
+                          setParams((prev) => ({ ...prev, [vr.key]: Number(e.target.value) }))
+                        }
+                        className="w-full accent-[#14543D]"
+                      />
+                    </label>
+                  ))}
+                </div>
+
+                {/* Secondary Readings */}
+                <div className="grid grid-cols-2 gap-2">
+                  {simulation.secondaryMetrics.map((m, i) => (
+                    <div key={i} className="rounded-xl border border-slate-200/70 p-2 text-xs">
+                      <div className="text-[10px] opacity-70">{m.label}</div>
+                      <div className="font-bold font-mono">
+                        {m.value} {m.unit}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="record-observation-btn"
+                  onClick={handleRecordObservation}
+                  className="w-full py-2 rounded-xl bg-[#14543D] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  Record Reading to Observation Table
+                </button>
+
+                {/* Real-Time SVG Scientific Graph */}
+                <div className="rounded-2xl border border-slate-200/70 p-2.5 space-y-1">
+                  <div className="text-xs font-bold flex items-center justify-between">
+                    <span>{simulation.graphTitle}</span>
+                    <span className="text-[10px] opacity-65">{simulation.graphXLabel} → {simulation.graphYLabel}</span>
+                  </div>
+                  <svg viewBox="0 0 285 130" className="w-full h-32 bg-white/70 rounded-xl">
+                    <line x1="28" y1="112" x2="275" y2="112" stroke="#94A3B8" strokeWidth="1" />
+                    <line x1="28" y1="14" x2="28" y2="112" stroke="#94A3B8" strokeWidth="1" />
+                    {graphPath && (
+                      <path d={graphPath} fill="none" stroke={dept.accentHex} strokeWidth="2.5" />
+                    )}
+                  </svg>
+                </div>
+
+                <div className="rounded-xl bg-black/5 p-2.5 text-[11px] space-y-1">
+                  <div className="font-bold flex items-center gap-1">
+                    <BookOpen className="w-3.5 h-3.5" /> Governing Equations &amp; Limitations
+                  </div>
+                  <div className="font-mono">{experiment.scientificEquations.join(' · ')}</div>
+                  <div className="opacity-75">{experiment.modelLimitations}</div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'observations' && (
+              <div className="space-y-2 text-xs">
+                {observations.length === 0 ? (
+                  <p className="opacity-70">
+                    No observations recorded yet. Adjust parameters and click &quot;Record Reading&quot; to build your lab table.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {observations.map((o, idx) => (
+                      <div key={o.id} className="rounded-xl border border-slate-200/70 p-2 flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] truncate">
+                          #{idx + 1}: {Object.entries(o.inputs).map(([k, v]) => `${k}=${v}`).join(', ')}
+                        </span>
+                        <span className="font-mono font-bold text-[#14543D] shrink-0">
+                          {o.primaryValue} {o.primaryUnit}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'assessment' && (
+              <div className="space-y-3 text-xs">
+                <p className="opacity-80">
+                  Practical completion requires at least <strong>2 recorded observations</strong> (currently {observations.length}) and <strong>≥ 70%</strong> accuracy.
+                </p>
+                {experiment.assessmentQuestions.map((q, qi) => (
+                  <div key={q.id} className="rounded-xl border border-slate-200/70 p-2.5 space-y-1.5">
+                    <div className="font-bold">
+                      {qi + 1}. {q.prompt}
+                    </div>
+                    {q.options.map((opt, oi) => (
+                      <label key={oi} className="flex items-start gap-2 cursor-pointer">
+                        <input
+                          type="radio"
+                          name={q.id}
+                          checked={answers[q.id] === oi}
+                          onChange={() => setAnswers((prev) => ({ ...prev, [q.id]: oi }))}
+                          className="mt-0.5 accent-[#14543D]"
+                        />
+                        <span>{opt}</span>
+                      </label>
+                    ))}
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={handleEvaluateAssessment}
+                  className="w-full py-2 rounded-xl bg-[#14543D] text-white font-bold cursor-pointer"
+                >
+                  Submit Practical Verification
+                </button>
+                {assessmentResult && (
+                  <div
+                    className={`rounded-xl p-3 space-y-1 ${
+                      assessmentResult.practicalEvidenceVerified
+                        ? 'bg-emerald-500/15 border border-emerald-600/30'
+                        : 'bg-amber-500/15 border border-amber-600/30'
+                    }`}
+                  >
+                    <div className="font-extrabold flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4" />
+                      Score: {assessmentResult.scorePct}% ({assessmentResult.correctCount}/{assessmentResult.totalQuestions})
+                    </div>
+                    <p>{assessmentResult.feedback}</p>
+                    {syncNotice && <p className="text-[11px] font-semibold opacity-80">{syncNotice}</p>}
+                  </div>
+                )}
+              </div>
+            )}
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+};
