@@ -4,6 +4,7 @@ const nextConfig = {
   compress: true,
   experimental: {
     optimizePackageImports: ['lucide-react'],
+    serverComponentsExternalPackages: ['pdf-parse'],
   },
   async headers() {
     return [

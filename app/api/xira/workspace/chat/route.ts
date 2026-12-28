@@ -27,7 +27,7 @@ import { reasonAboutQuery } from '@/lib/xira/reason/mathEngine';
 import {
   formatUntrustedDocumentContext,
   retrieveRelevantChunks,
-} from '@/lib/xira/workspace/documentIntelligence';
+} from '@/lib/xira/workspace/documentRetrieval';
 import { runEducationalResearch } from '@/lib/xira/workspace/researchEngine';
 import type { XiraCitation, XiraDocumentRecord, XiraWorkspaceMode } from '@/lib/xira/workspace/types';
 

@@ -20,8 +20,7 @@ import type { XiraDocumentChunk, XiraDocumentRecord } from './types';
 // serverless routes (/api/xira/workspace/chat, /documents, /exam-prep) never trigger
 // pdf-parse/index.js's debug-mode ENOENT read of './test/data/05-versions-space.pdf'.
 async function parsePdfBufferSafe(buffer: Buffer): Promise<{ numpages?: number; text?: string }> {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const mod = require('pdf-parse/lib/pdf-parse.js');
+  const mod: any = await import('pdf-parse');
   const fn = mod?.default || mod;
   return fn(buffer);
 }
