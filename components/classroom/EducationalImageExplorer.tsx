@@ -163,7 +163,7 @@ export const EducationalImageExplorer: React.FC<EducationalImageExplorerProps> =
   const stage = fallbackStage[current.resourceId] || 'proxy';
   const resolvedSrc =
     stage === 'proxy'
-      ? buildEducationalImageProxyUrl(rawImgUrl, current.licenseName, fullscreen ? 1280 : 960)
+      ? buildEducationalImageProxyUrl(rawImgUrl, current.licenseName, fullscreen ? 1280 : 800)
       : rawImgUrl;
 
   const handleImgError = () => {
@@ -262,7 +262,9 @@ export const EducationalImageExplorer: React.FC<EducationalImageExplorerProps> =
             src={resolvedSrc}
             alt={current.accessibility.altText || current.title}
             className="w-full h-full object-contain p-1.5"
-            loading="lazy"
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
             onError={handleImgError}
           />
         </div>

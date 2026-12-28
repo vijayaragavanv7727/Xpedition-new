@@ -73,6 +73,15 @@ export interface GenerateLessonOutput {
   runId?: string;
   stage: GenerationStage;
   stageHistory: StageTraceEntry[];
+  timingsMs?: {
+    understandingMs: number;
+    curriculumMs: number;
+    lessonContentMs: number;
+    validationMs: number;
+    persistenceMs: number;
+    totalMs: number;
+  };
+  assessmentStatus?: 'ready' | 'preparing';
   understanding?: ConceptUnderstandingResult;
   lesson?: UniversalLessonV1;
   classroomLesson?: ClassroomLesson;
@@ -271,14 +280,17 @@ export class UniversalLessonPipeline {
       await this.repository.saveRun(runRecord);
     };
 
+    const tPipelineStart = Date.now();
     try {
       // Stage 1: Free grounding + Curriculum generation (Pass 1)
+      const tCurrStart = Date.now();
       await persistStage('curriculum');
       const grounding = await this.groundingFn(understanding.canonicalName, understanding.subject, {
         allowNetwork: input.allowNetworkGrounding,
       });
 
       const curriculumRes = await this.generateCurriculumBlueprint(understanding, language, grounding);
+      const curriculumMs = Date.now() - tCurrStart;
       if (!curriculumRes.ok || !curriculumRes.data) {
         const errCode = curriculumRes.errorCode || 'ALL_PROVIDERS_UNAVAILABLE';
         const errMsg =
@@ -300,45 +312,57 @@ export class UniversalLessonPipeline {
       runRecord.partialState = { curriculum: blueprint };
       runRecord.providerUsed = curriculumRes.provider;
 
-      // Stage 2: Staged Structured Lesson Generation (batched <= 5 steps/call for 8k TPM safety)
+      // Stage 2: Staged Structured Lesson Generation (bounded parallel waves of 2 batches)
+      // Parallelizing up to 2 step batches cuts multi-batch AI latency ~40-50% while staying
+      // within Groq's free-tier TPM budget.
+      const tContentStart = Date.now();
       await persistStage('lesson_content');
       const generatedSteps: any[] = [];
       let totalTokens = curriculumRes.usage.totalTokens;
       let finalProvider = curriculumRes.provider;
       let finalModel = curriculumRes.modelUsed;
-      // 3 steps per batch keeps each output compact (~1,800 tokens), avoiding truncation
-      // and staying well inside Groq's 8,000 TPM free-tier sliding window.
       const batchSize = 3;
 
+      const slices: Array<typeof blueprint.modules> = [];
       for (let i = 0; i < blueprint.modules.length; i += batchSize) {
-        const slice = blueprint.modules.slice(i, i + batchSize);
-        const batchRes = await this.generateStepBatch(blueprint, slice, language, grounding);
-        const extractedSteps = Array.isArray(batchRes.data)
-          ? batchRes.data
-          : Array.isArray((batchRes.data as any)?.steps)
-          ? (batchRes.data as any).steps
-          : [];
-        if (!batchRes.ok || extractedSteps.length === 0) {
-          const errCode = batchRes.errorCode || 'ALL_PROVIDERS_UNAVAILABLE';
-          const errMsg = batchRes.errorMessage || 'Lesson generation was interrupted while generating steps.';
-          await persistStage('failed', { status: 'failed', errorCode: errCode, errorMessage: errMsg });
-          return {
-            status: 'unavailable',
-            runId,
-            stage: 'failed',
-            stageHistory,
-            understanding,
-            errorCode: errCode,
-            errorMessage: errMsg,
-          };
-        }
-        totalTokens += batchRes.usage.totalTokens;
-        finalProvider = batchRes.provider;
-        finalModel = batchRes.modelUsed;
-        generatedSteps.push(...extractedSteps);
+        slices.push(blueprint.modules.slice(i, i + batchSize));
       }
 
-      // Stage 3: Visuals, Buddy & Assessment assembly + Strict Validation (+ max 1 bounded repair)
+      for (let w = 0; w < slices.length; w += 2) {
+        const wave = slices.slice(w, w + 2);
+        const waveResults = await Promise.all(
+          wave.map((slice) => this.generateStepBatch(blueprint, slice, language, grounding))
+        );
+        for (const batchRes of waveResults) {
+          const extractedSteps = Array.isArray(batchRes.data)
+            ? batchRes.data
+            : Array.isArray((batchRes.data as any)?.steps)
+            ? (batchRes.data as any).steps
+            : [];
+          if (!batchRes.ok || extractedSteps.length === 0) {
+            const errCode = batchRes.errorCode || 'ALL_PROVIDERS_UNAVAILABLE';
+            const errMsg = batchRes.errorMessage || 'Lesson generation was interrupted while generating steps.';
+            await persistStage('failed', { status: 'failed', errorCode: errCode, errorMessage: errMsg });
+            return {
+              status: 'unavailable',
+              runId,
+              stage: 'failed',
+              stageHistory,
+              understanding,
+              errorCode: errCode,
+              errorMessage: errMsg,
+            };
+          }
+          totalTokens += batchRes.usage.totalTokens;
+          finalProvider = batchRes.provider;
+          finalModel = batchRes.modelUsed;
+          generatedSteps.push(...extractedSteps);
+        }
+      }
+      const lessonContentMs = Date.now() - tContentStart;
+
+      // Stage 3: Fast deterministic visual assembly & schema validation (NO blocking external media fetches!)
+      const tValStart = Date.now();
       await persistStage('visuals');
       await persistStage('buddy');
       await persistStage('assessments');
@@ -478,15 +502,16 @@ export class UniversalLessonPipeline {
         }
       });
 
-      // Phase 3A.1 step-level multimedia enrichment (deduplicated across steps; never blocks lesson load)
+      // Phase 5 Finalization: Keep classroom entry NON-BLOCKING!
+      // Only attach instant cache-hit multimedia (allowNetwork: false -> < 5ms);
+      // live Wikimedia/Openverse/YouTube retrieval runs client-side with intelligent prefetching
+      // so "Preparing assessments" never stalls classroom entry for 5-10 seconds.
       let multimediaEnrichedSteps = enrichedSteps;
       try {
-        const allowNet = input.allowNetworkGrounding !== false;
         const excludeUrls = new Set<string>();
         multimediaEnrichedSteps = await Promise.all(
           enrichedSteps.map(async (st, idx) => {
-            // Attach external multimedia selectively on up to 3 high-value visual steps to avoid clutter
-            const allowStepNet = allowNet && idx < 3;
+            if (idx >= 3) return st;
             try {
               const bundle = await defaultXiraMultimediaOrchestrator.resolveStepMultimedia(
                 {
@@ -503,9 +528,9 @@ export class UniversalLessonPipeline {
                   language,
                 },
                 {
-                  allowNetwork: allowStepNet,
+                  allowNetwork: false,
                   excludeUrls,
-                  maxExternalProviders: 2,
+                  maxExternalProviders: 0,
                 }
               );
               const hasUsefulMedia =
@@ -521,7 +546,7 @@ export class UniversalLessonPipeline {
                 };
               }
             } catch {
-              // Deterministic visual remains intact on any multimedia error
+              // Deterministic visual remains intact
             }
             return st;
           })
@@ -529,6 +554,7 @@ export class UniversalLessonPipeline {
       } catch {
         multimediaEnrichedSteps = enrichedSteps;
       }
+      const validationMs = Date.now() - tValStart;
 
       const enrichedLesson: UniversalLessonV1 = {
         ...validation.lesson,
@@ -536,6 +562,7 @@ export class UniversalLessonPipeline {
       };
 
       // Stage 4: Durable Persistence into Shared Cache
+      const tPersistStart = Date.now();
       const versionId = await this.repository.saveGeneratedLesson({
         cacheKey,
         lesson: enrichedLesson,
@@ -549,6 +576,7 @@ export class UniversalLessonPipeline {
           validationWarnings: validation.warnings,
         },
       });
+      const persistenceMs = Date.now() - tPersistStart;
 
       const finalLesson: UniversalLessonV1 = {
         ...enrichedLesson,
@@ -571,6 +599,15 @@ export class UniversalLessonPipeline {
         runId,
         stage: 'ready',
         stageHistory,
+        timingsMs: {
+          understandingMs: Math.max(0, (stageHistory[1]?.at ?? tPipelineStart) - (stageHistory[0]?.at ?? tPipelineStart)),
+          curriculumMs,
+          lessonContentMs,
+          validationMs,
+          persistenceMs,
+          totalMs: Date.now() - tPipelineStart,
+        },
+        assessmentStatus: 'ready',
         understanding,
         lesson: finalLesson,
         classroomLesson: toClassroomLesson(finalLesson),

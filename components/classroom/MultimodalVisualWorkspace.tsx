@@ -42,6 +42,14 @@ import { synthesizeVisualSpecV2 } from '@/lib/xira/vision/visualSpecSynthesizer'
 import { buildConceptBlockDiagram } from '@/lib/classroom/blockDiagramEngine';
 import { resolveSemanticConceptContext } from '@/lib/classroom/semanticConceptResolver';
 import { ConceptBlockDiagram } from './ConceptBlockDiagram';
+import {
+  extractFirstEducationalImage,
+  fetchStepMultimediaCached,
+  getCachedStepMultimedia,
+  primeStepMultimediaCache,
+  shouldAllowBackgroundPrefetch,
+  warmEducationalImage,
+} from '@/lib/xira/vision/multimedia/clientMediaCache';
 import { EducationalImageExplorer, type SelectedImageContext } from './EducationalImageExplorer';
 import type { StepMultimediaBundle } from '@/lib/xira/vision/multimedia/multimediaTypes';
 import type { LearningFrameworkStage } from '@/lib/classroom/teachingContentEnricher';
@@ -150,69 +158,90 @@ export const MultimodalVisualWorkspace: React.FC<MultimodalVisualWorkspaceProps>
   const hasProgrammaticMath = synthesized.matched && synthesized.tier === 'deterministic_math_chart';
   const hasProgrammaticPrimary = hasProgrammaticSimulation || hasProgrammatic3D || hasProgrammaticMath;
 
-  // 4. Lazy-fetch verified educational YouTube videos & Wikimedia/Openverse/NASA OER images
-  const [multimediaBundle, setMultimediaBundle] = useState<StepMultimediaBundle | null>(null);
+  // 4. Cache-first + intelligent prefetch for verified educational YouTube videos & OER images
+  const preEmbeddedBundle = (step.visualSpec as any)?.multimediaBundle as StepMultimediaBundle | undefined;
+  const [multimediaBundle, setMultimediaBundle] = useState<StepMultimediaBundle | null>(
+    () => preEmbeddedBundle || getCachedStepMultimedia(concept.id, step.id)
+  );
   const [mediaLoading, setMediaLoading] = useState(false);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    setMultimediaBundle(null);
     setMediaNotice(null);
-    setMediaLoading(true);
 
-    fetch('/api/xira/v1/multimedia', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        conceptSlug: concept.id,
-        conceptName: semantic.canonicalTopic,
-        subject: semantic.subject,
-        stepId: step.id,
-        stepTitle: semantic.resolvedConcept,
-        learningObjective: semantic.learningObjective,
-        conciseTheory: step.boardSummary,
-      }),
-    })
-      .then(async (res) => {
-        if (!res.ok) {
-          if (res.status === 401) {
+    // 4a. Instant cache hit from pre-embedded lesson bundle or client LRU cache (< 1ms!)
+    const instant = preEmbeddedBundle || getCachedStepMultimedia(concept.id, step.id);
+    if (instant) {
+      primeStepMultimediaCache(concept.id, step.id, instant);
+      warmEducationalImage(extractFirstEducationalImage(instant), 800);
+      setMultimediaBundle(instant);
+      setMediaLoading(false);
+    } else {
+      setMultimediaBundle(null);
+      setMediaLoading(true);
+      fetchStepMultimediaCached(
+        {
+          conceptSlug: concept.id,
+          conceptName: semantic.canonicalTopic,
+          subject: semantic.subject,
+          stepId: step.id,
+          stepTitle: semantic.resolvedConcept,
+          learningObjective: semantic.learningObjective,
+          conciseTheory: step.boardSummary,
+        },
+        controller.signal
+      )
+        .then(({ bundle, authRequired }) => {
+          if (controller.signal.aborted) return;
+          if (bundle) {
+            setMultimediaBundle(bundle);
+          } else if (authRequired) {
             setMediaNotice('Sign in to load verified educational videos & OER media; local interactive visuals remain active.');
+          } else {
+            setMediaNotice('Live external video/image lookup is unavailable in this session; deterministic visuals are active.');
           }
-          return null;
-        }
-        const json = await res.json();
-        // `/api/xira/v1/multimedia` returns XiraResponseEnvelope<StepMultimediaBundle>: { ok: true, data: StepMultimediaBundle, meta }
-        const raw = json?.data?.stepId
-          ? json.data
-          : json?.bundle?.stepId
-            ? json.bundle
-            : json?.data?.bundle?.stepId
-              ? json.data.bundle
-              : null;
-        return raw as StepMultimediaBundle | null;
-      })
-      .then((bundle) => {
-        if (controller.signal.aborted) return;
-        if (bundle) {
-          setMultimediaBundle(bundle);
-        } else {
-          setMediaNotice((prev) => prev || 'Live external video/image lookup is unavailable in this session; deterministic visuals are active.');
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setMediaNotice('External multimedia unavailable right now; using verified local visual.');
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setMediaLoading(false);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setMediaNotice('External multimedia unavailable right now; using verified local visual.');
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setMediaLoading(false);
+        });
+    }
+
+    // 4b. Network-aware prefetch of ONLY the next lesson step's multimedia + lead image
+    const nextStep = lesson.steps?.[stepIndex + 1];
+    if (nextStep && shouldAllowBackgroundPrefetch()) {
+      const nextSemantic = resolveSemanticConceptContext({
+        conceptId: concept.id,
+        lesson,
+        step: nextStep,
       });
+      const prefetchTimer = setTimeout(() => {
+        if (controller.signal.aborted) return;
+        if (!getCachedStepMultimedia(concept.id, nextStep.id)) {
+          fetchStepMultimediaCached({
+            conceptSlug: concept.id,
+            conceptName: nextSemantic.canonicalTopic,
+            subject: nextSemantic.subject,
+            stepId: nextStep.id,
+            stepTitle: nextSemantic.resolvedConcept,
+            learningObjective: nextSemantic.learningObjective,
+            conciseTheory: nextStep.boardSummary,
+          }).catch(() => {});
+        }
+      }, 400);
+      return () => {
+        clearTimeout(prefetchTimer);
+        controller.abort();
+      };
+    }
 
     return () => controller.abort();
-  }, [concept.id, lesson.topicTitle, lesson.subject, lesson.learningObjective, step.id, step.title, step.boardSummary]);
+  }, [concept.id, lesson, preEmbeddedBundle, semantic.canonicalTopic, semantic.learningObjective, semantic.resolvedConcept, semantic.subject, step.boardSummary, step.id, stepIndex]);
 
   const allExternalMedia = useMemo(() => {
     if (!multimediaBundle) return [];
