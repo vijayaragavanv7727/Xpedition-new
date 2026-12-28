@@ -69,3 +69,12 @@ assets-src/world3d/*.blend1
 assets-src/world3d/textures/
 
 
+
+# Android build outputs, local SDK paths & release signing keystores (NEVER commit keys or binaries)
+android-builds/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.keystore
+*.jks

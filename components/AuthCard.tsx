@@ -9,6 +9,11 @@ import { persistenceManager } from '@/lib/persistence';
 import { getNextStep } from '@/lib/onboarding';
 import { resolveBrowserAuthOrigin, sanitizeNextPath } from '@/lib/auth/redirectSafety';
 import { attemptGoogleGisIdToken, getConfiguredGoogleClientId } from '@/lib/auth/googleIdentity';
+import {
+  isAndroidNativeApp,
+  openAndroidOAuthBrowser,
+  XPEDITION_ANDROID_AUTH_CALLBACK_URI,
+} from '@/lib/android/nativeBridge';
 import { retryTransientAuthCall } from '@/lib/auth/sessionManager';
 import { extractUserDisplayName } from '@/lib/auth/xpeditionIdentity';
 import { Eye, EyeOff, Mail, AlertCircle, ArrowRight, LogOut, CheckCircle2 } from 'lucide-react';
@@ -263,6 +268,31 @@ export const AuthCard: React.FC<AuthCardProps> = ({
           }
           // If ID-token exchange fails due to misconfiguration, fall back to OAuth PKCE below
           console.warn('[AuthCard] GIS ID-token exchange fallback:', error?.message);
+        }
+      }
+
+      // Android Native App: Use Chrome Custom Tabs + custom-scheme deep link
+      // (`com.xpedition.app://auth/callback`) to comply with Google's OAuth
+      // policy (avoiding WebView 403 disallowed_useragent).
+      if (isAndroidNativeApp()) {
+        const { data, error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: XPEDITION_ANDROID_AUTH_CALLBACK_URI,
+            skipBrowserRedirect: true,
+            scopes: 'openid email profile',
+          },
+        });
+        if (error) {
+          setFormError(mapSupabaseError(error));
+          emailInputRef.current?.focus();
+          return;
+        }
+        if (data?.url) {
+          const opened = await openAndroidOAuthBrowser(data.url);
+          if (opened) return;
+          window.location.href = data.url;
+          return;
         }
       }
 

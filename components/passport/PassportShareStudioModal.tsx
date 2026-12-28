@@ -27,6 +27,7 @@ import {
   type ShareCardPayload,
 } from '@/lib/passport/shareCardCanvas';
 import { generateQrMatrix } from '@/lib/passport/qrSvgGenerator';
+import { nativeShareContent } from '@/lib/android/nativeBridge';
 
 interface PassportShareStudioModalProps {
   isOpen: boolean;
@@ -123,17 +124,15 @@ export const PassportShareStudioModal: React.FC<PassportShareStudioModalProps> =
   };
 
   const handleNativeShare = async () => {
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      try {
-        await navigator.share({
-          title: 'XPEDITION Digital Learning Passport',
-          text: shareText,
-          url: publicUrl || undefined,
-        });
-        return;
-      } catch {
-        // User cancelled or unsupported
-      }
+    const result = await nativeShareContent({
+      title: 'XPEDITION Digital Learning Passport',
+      text: shareText,
+      url: publicUrl || undefined,
+      dataUrl: previewUrl || undefined,
+      fileName: `XPEDITION-Passport-${payload.xpeditionId}-${format}.png`,
+    });
+    if (result === 'shared' || result === 'cancelled') {
+      return;
     }
     handleDownloadPng();
   };

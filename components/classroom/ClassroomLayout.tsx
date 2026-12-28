@@ -65,6 +65,7 @@ import { resolveStepStage } from '@/lib/classroom/classStage';
 import { currentAuthMode } from '@/lib/auth/authMode';
 import { supabase } from '@/lib/supabase';
 import { shouldRequestServerSession, type ClassPersistence } from '@/lib/classroom/classPersistence';
+import { ANDROID_BACK_EVENT, ANDROID_LIFECYCLE_EVENT } from '@/lib/android/nativeBridge';
 import type { CanonicalConcept, ClassIntent } from '@/lib/concepts/types';
 import type { ClassroomLesson } from './types';
 
@@ -171,6 +172,31 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
       dispatch({ type: 'INIT', lesson, intent });
     }
   }, [lesson, intent, state.conceptId, state.lessonId, state.intent]);
+
+  // Android native hardware Back button & background lifecycle integration
+  useEffect(() => {
+    const onAndroidBack = (event: Event) => {
+      event.preventDefault();
+      if (exitModalOpen) {
+        if (!exitSaving) setExitModalOpen(false);
+        return;
+      }
+      setExitSyncError(null);
+      setExitModalOpen(true);
+    };
+    const onAndroidLifecycle = (event: Event) => {
+      const detail = (event as CustomEvent<{ isActive?: boolean }>).detail;
+      if (detail && detail.isActive === false) {
+        stopBuddySpeech();
+      }
+    };
+    window.addEventListener(ANDROID_BACK_EVENT, onAndroidBack);
+    window.addEventListener(ANDROID_LIFECYCLE_EVENT, onAndroidLifecycle);
+    return () => {
+      window.removeEventListener(ANDROID_BACK_EVENT, onAndroidBack);
+      window.removeEventListener(ANDROID_LIFECYCLE_EVENT, onAndroidLifecycle);
+    };
+  }, [exitModalOpen, exitSaving]);
 
   const step = selectCurrentStep(state);
   const totalSteps = lesson.steps.length;

@@ -56,6 +56,15 @@
     "test:e2e:class": "npx playwright test -c test/playwright.class.config.ts"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/browser": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/network": "^9.0.3",
+    "@capacitor/share": "^9.0.3",
+    "@capacitor/splash-screen": "^9.0.3",
+    "@capacitor/status-bar": "^9.0.4",
     "@react-three/drei": "^9.122.0",
     "@react-three/fiber": "^8.17.10",
     "@supabase/ssr": "^0.12.5",
@@ -73,6 +82,7 @@
     "three": "^0.185.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
     "@playwright/test": "^1.63.0",
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^20.14.12",

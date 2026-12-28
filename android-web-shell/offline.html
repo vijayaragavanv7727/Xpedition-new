@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>XPEDITION — Offline Mode</title>
+    <style>
+      :root {
+        --bg: #f8f7f2;
+        --card: #ffffff;
+        --primary: #14543d;
+        --primary-hover: #0f4230;
+        --text: #142033;
+        --muted: #4b5563;
+        --border: rgba(20, 84, 61, 0.16);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1220;
+          --card: #131e33;
+          --primary: #34d399;
+          --primary-hover: #10b981;
+          --text: #f3f4f6;
+          --muted: #9ca3af;
+          --border: rgba(52, 211, 153, 0.22);
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+      }
+      .card {
+        width: 100%;
+        max-width: 420px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        padding: 28px 24px;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.12);
+        text-align: center;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 64px;
+        height: 64px;
+        border-radius: 18px;
+        background: #14543d;
+        color: #ffffff;
+        font-weight: 800;
+        font-size: 28px;
+        margin-bottom: 16px;
+        box-shadow: 0 10px 24px rgba(20, 84, 61, 0.25);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0 0 16px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+      .list {
+        text-align: left;
+        background: rgba(20, 84, 61, 0.06);
+        border-radius: 14px;
+        padding: 12px 14px;
+        margin-bottom: 20px;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .list strong { display: block; margin-bottom: 4px; color: var(--text); }
+      .btn {
+        width: 100%;
+        border: none;
+        border-radius: 14px;
+        padding: 14px 18px;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        background: var(--primary);
+        color: #ffffff;
+        transition: transform 0.12s ease, opacity 0.12s ease;
+      }
+      @media (prefers-color-scheme: dark) {
+        .btn { color: #06281c; }
+      }
+      .btn:active { transform: scale(0.98); }
+      .status {
+        margin-top: 12px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card" role="main">
+      <div class="badge" aria-hidden="true">X</div>
+      <h1>You are currently offline</h1>
+      <p>
+        XPEDITION could not reach the cloud learning server. Check your Wi-Fi or mobile data
+        connection and tap Retry to continue your learning expedition.
+      </p>
+      <div class="list">
+        <strong>What requires an internet connection:</strong>
+        • Dynamic AI lesson generation &amp; XIRA chat<br />
+        • Educational videos &amp; live cloud sync<br />
+        • Google sign-in &amp; Passport QR verification
+      </div>
+      <button id="retry-btn" class="btn" type="button">Retry Connection</button>
+      <div id="status" class="status">Waiting for network connectivity...</div>
+    </main>
+    <script>
+      (function () {
+        var btn = document.getElementById('retry-btn');
+        var status = document.getElementById('status');
+        function retry() {
+          status.textContent = 'Checking connection...';
+          window.location.reload();
+        }
+        btn.addEventListener('click', retry);
+        window.addEventListener('online', function () {
+          status.textContent = 'Connection restored! Reconnecting to XPEDITION...';
+          setTimeout(retry, 400);
+        });
+      })();
+    </script>
+  </body>
+</html>

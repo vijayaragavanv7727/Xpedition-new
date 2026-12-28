@@ -83,6 +83,7 @@ import {
   type WorldDrawerTab,
 } from './WorldHudPanels';
 import { DevLevelPreviewPanel, isDevLevelPreviewAllowed } from './DevLevelPreviewPanel';
+import { ANDROID_LIFECYCLE_EVENT } from '@/lib/android/nativeBridge';
 
 // Preload ONLY Chapter-1 core + lightweight LOD1 forest GLBs (Chapters 2–10 lazy-load on unlock!)
 useGLTF.preload('/world3d/models/academy_hall.glb');
@@ -266,9 +267,17 @@ export default function KingdomWorld3D() {
     }
 
     const onVisibility = () => setTabHidden(document.visibilityState === 'hidden');
+    const onAndroidLifecycle = (event: Event) => {
+      const detail = (event as CustomEvent<{ isActive?: boolean }>).detail;
+      if (detail && typeof detail.isActive === 'boolean') {
+        setTabHidden(!detail.isActive);
+      }
+    };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener(ANDROID_LIFECYCLE_EVENT, onAndroidLifecycle);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener(ANDROID_LIFECYCLE_EVENT, onAndroidLifecycle);
       engine.dispose();
       audioRef.current = null;
     };
@@ -514,7 +523,7 @@ export default function KingdomWorld3D() {
 
   return (
     <div
-      className="relative w-full h-[calc(100dvh-3.75rem)] min-h-[540px] bg-[#7fb2de] overflow-hidden select-none"
+      className="relative w-full h-[calc(100dvh-3.75rem)] min-h-[540px] bg-[#7fb2de] overflow-hidden select-none touch-none"
       data-testid="xpedition-world-3d"
       data-quality={quality}
       onPointerDown={handleFirstGestureAudio}

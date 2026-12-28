@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">XPEDITION</string>
+    <string name="title_activity_main">XPEDITION</string>
+    <string name="package_name">com.xpedition.app</string>
+    <string name="custom_url_scheme">com.xpedition.app</string>
+</resources>
