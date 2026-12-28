@@ -47,6 +47,7 @@ export async function GET(request: Request) {
   const code = requestUrl.searchParams.get('code');
   const tokenHash = requestUrl.searchParams.get('token_hash');
   const rawType = requestUrl.searchParams.get('type');
+  const androidHandoff = requestUrl.searchParams.get('android_handoff') === '1';
   const safeNext = sanitizeNextPath(requestUrl.searchParams.get('next'), '/home');
   const errorParam = requestUrl.searchParams.get('error');
   const errorDescription = requestUrl.searchParams.get('error_description');
@@ -56,6 +57,24 @@ export async function GET(request: Request) {
     request.headers,
     process.env.NEXT_PUBLIC_APP_URL
   );
+
+  // Android Chrome Custom Tabs OAuth Handoff:
+  // When returning from Google OAuth inside Android Custom Tabs on the whitelisted
+  // Preview origin, hand the PKCE code directly back to `com.xpedition.app://auth/callback`
+  // WITHOUT consuming it in Custom Tabs' isolated cookie jar so the Android WebView
+  // exchanges the code on the exact Preview origin and never falls back to old production.
+  if (androidHandoff && code) {
+    const deepLinkParams = new URLSearchParams({ code, next: safeNext });
+    const deepLinkUrl = `com.xpedition.app://auth/callback?${deepLinkParams.toString()}`;
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Returning to XPEDITION…</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#14543D;color:#F8F7F2;font-family:system-ui,sans-serif;text-align:center;padding:24px}a{display:inline-block;margin-top:16px;padding:12px 22px;border-radius:12px;background:#F8F7F2;color:#14543D;font-weight:700;text-decoration:none}</style></head><body><div><h2>Signing you into XPEDITION…</h2><p>Returning to the Android app.</p><a href="${deepLinkUrl.replace(/"/g, '&quot;')}">Open XPEDITION App</a></div><script>window.location.replace(${JSON.stringify(deepLinkUrl)});</script></body></html>`;
+    return new NextResponse(html, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
 
   // 1. Handle OAuth provider error parameters cleanly without echoing raw provider internals
   if (errorParam || errorDescription) {

@@ -160,7 +160,6 @@ export function resolveDeepLinkToAppPath(rawUrl: string): string | null {
 
     if (parsed.protocol === 'https:') {
       const allowedHosts = new Set([
-        'xpedition-new.vercel.app',
         'xpedition-new-git-phase-4b-audit-and-precision-solo-5eb0.vercel.app',
       ]);
       if (allowedHosts.has(parsed.hostname.toLowerCase())) {

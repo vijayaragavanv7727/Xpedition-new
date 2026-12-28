@@ -271,14 +271,22 @@ export const AuthCard: React.FC<AuthCardProps> = ({
         }
       }
 
-      // Android Native App: Use Chrome Custom Tabs + custom-scheme deep link
-      // (`com.xpedition.app://auth/callback`) to comply with Google's OAuth
-      // policy (avoiding WebView 403 disallowed_useragent).
+      // Android Native App: Use Chrome Custom Tabs targeting the active Preview/App
+      // HTTPS callback with `android_handoff=1` so Supabase never falls back to an
+      // older Site URL when custom schemes are not yet whitelisted, and `/auth/callback`
+      // hands the PKCE code cleanly back to `com.xpedition.app://auth/callback`.
       if (isAndroidNativeApp()) {
+        const windowOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+        const activeOrigin = resolveBrowserAuthOrigin(windowOrigin, process.env.NEXT_PUBLIC_APP_URL);
+        const handoffParams = new URLSearchParams({ android_handoff: '1' });
+        if (safeNext && safeNext !== '/home') {
+          handoffParams.set('next', safeNext);
+        }
+        const androidRedirectTo = `${activeOrigin}/auth/callback?${handoffParams.toString()}`;
         const { data, error } = await supabase.auth.signInWithOAuth({
           provider: 'google',
           options: {
-            redirectTo: XPEDITION_ANDROID_AUTH_CALLBACK_URI,
+            redirectTo: androidRedirectTo,
             skipBrowserRedirect: true,
             scopes: 'openid email profile',
           },

@@ -1,10 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
-  <rect width="100" height="100" rx="22" fill="#120E22"/>
-  <path d="M 28 25 L 50 48 L 72 25 L 82 35 L 60 58 L 82 81 L 72 91 L 50 68 L 28 91 L 18 81 L 40 58 L 18 35 Z" fill="url(#cyanGrad)"/>
-  <defs>
-    <linearGradient id="cyanGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#22D3EE"/>
-      <stop offset="100%" stop-color="#8B5CF6"/>
-    </linearGradient>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <rect width="48" height="48" rx="12" fill="#F8F7F2"/>
+  <g transform="translate(6 6)">
+    <path d="M18 18 C14 8 8 4 5 7 C2 10 6 16 18 18 Z" fill="#1B5E43"/>
+    <path d="M17 17 C13.5 9 8.5 6 6 8.5 C3.5 11 7 15 17 17 Z" fill="#32956D" opacity="0.65"/>
+    <path d="M18 18 C22 8 28 4 31 7 C34 10 30 16 18 18 Z" fill="#16513A"/>
+    <path d="M19 17 C22.5 9 27.5 6 30 8.5 C32.5 11 29 15 19 17 Z" fill="#2C8862" opacity="0.65"/>
+    <path d="M18 18 C14 28 8 32 5 29 C2 26 6 20 18 18 Z" fill="#134733"/>
+    <path d="M17 19 C13.5 27 8.5 30 6 27.5 C3.5 25 7 21 17 19 Z" fill="#277D5A" opacity="0.65"/>
+    <path d="M18 18 C22 28 28 32 31 29 C34 26 30 20 18 18 Z" fill="#103D2C"/>
+    <path d="M19 19 C22.5 27 27.5 30 30 27.5 C32.5 25 29 21 19 19 Z" fill="#216E4F" opacity="0.65"/>
+    <circle cx="18" cy="18" r="2.2" fill="#F8F7F2"/>
+  </g>
 </svg>

@@ -1,9 +1,11 @@
 /**
- * XPEDITION Phase 6 — Android Brand Icon & Splash Generator
+ * XPEDITION Phase 6 / v1.0.1 — Official Four-Petal Green Logo Asset Generator
  *
- * Generates crisp adaptive & legacy launcher icons across all Android DPI
- * buckets (mdpi -> xxxhdpi) plus splash drawables from XPEDITION's official
- * vector logo (`public/favicon.svg`) using `sharp`.
+ * Uses the exact four-petal green XPEDITION mark from `components/XpeditionLogo.tsx`
+ * to generate:
+ *   - Android adaptive & legacy launcher icons (`mdpi` -> `xxxhdpi`)
+ *   - Android splash screens (`drawable` + `drawable-port-*`)
+ *   - Website `public/apple-touch-icon.png` (180x180)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,39 +13,42 @@ import sharp from 'sharp';
 
 const ROOT = process.cwd();
 const RES_DIR = path.join(ROOT, 'android', 'app', 'src', 'main', 'res');
-const BRAND_BG = '#14543D';
+const BRAND_BG = '#F8F7F2';
+
+// Exact 4-petal XPEDITION green logo from components/XpeditionLogo.tsx
+const FOUR_PETAL_MARK = `
+  <path d="M18 18 C14 8 8 4 5 7 C2 10 6 16 18 18 Z" fill="#1B5E43"/>
+  <path d="M17 17 C13.5 9 8.5 6 6 8.5 C3.5 11 7 15 17 17 Z" fill="#32956D" opacity="0.65"/>
+  <path d="M15 15 C11 10 8 8 7 9 C6 10 8 13 15 15 Z" fill="#47B888" opacity="0.45"/>
+
+  <path d="M18 18 C22 8 28 4 31 7 C34 10 30 16 18 18 Z" fill="#16513A"/>
+  <path d="M19 17 C22.5 9 27.5 6 30 8.5 C32.5 11 29 15 19 17 Z" fill="#2C8862" opacity="0.65"/>
+  <path d="M21 15 C25 10 28 8 29 9 C30 10 28 13 21 15 Z" fill="#47B888" opacity="0.45"/>
+
+  <path d="M18 18 C14 28 8 32 5 29 C2 26 6 20 18 18 Z" fill="#134733"/>
+  <path d="M17 19 C13.5 27 8.5 30 6 27.5 C3.5 25 7 21 17 19 Z" fill="#277D5A" opacity="0.65"/>
+  <path d="M15 21 C11 26 8 28 7 27 C6 26 8 23 15 21 Z" fill="#47B888" opacity="0.45"/>
+
+  <path d="M18 18 C22 28 28 32 31 29 C34 26 30 20 18 18 Z" fill="#103D2C"/>
+  <path d="M19 19 C22.5 27 27.5 30 30 27.5 C32.5 25 29 21 19 19 Z" fill="#216E4F" opacity="0.65"/>
+  <path d="M21 21 C25 26 28 28 29 27 C30 26 28 23 21 21 Z" fill="#47B888" opacity="0.45"/>
+
+  <circle cx="18" cy="18" r="2.2" fill="#F8F7F2"/>
+`;
 
 const ICON_SVG = Buffer.from(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#19664A"/>
-      <stop offset="100%" stop-color="#0E3D2C"/>
-    </linearGradient>
-    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#F8F7F2"/>
-      <stop offset="100%" stop-color="#D1FAE5"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <g transform="translate(256 256)">
-    <path d="M-120 -120 C-50 -120 -10 -70 0 -18 C10 -70 50 -120 120 -120 C120 -50 70 -10 18 0 C70 10 120 50 120 120 C50 120 10 70 0 18 C-10 70 -50 120 -120 120 C-120 50 -70 10 -18 0 C-70 -10 -120 -50 -120 -120 Z" fill="url(#leaf)"/>
-    <circle cx="0" cy="0" r="24" fill="#14543D"/>
+  <rect width="512" height="512" rx="112" fill="#F8F7F2"/>
+  <g transform="translate(56 56) scale(11.1111)">
+    ${FOUR_PETAL_MARK}
   </g>
 </svg>
 `);
 
 const FOREGROUND_SVG = Buffer.from(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 432">
-  <defs>
-    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#D1FAE5"/>
-    </linearGradient>
-  </defs>
-  <g transform="translate(216 216) scale(0.76)">
-    <path d="M-120 -120 C-50 -120 -10 -70 0 -18 C10 -70 50 -120 120 -120 C120 -50 70 -10 18 0 C70 10 120 50 120 120 C50 120 10 70 0 18 C-10 70 -50 120 -120 120 C-120 50 -70 10 -18 0 C-70 -10 -120 -50 -120 -120 Z" fill="url(#leaf)"/>
-    <circle cx="0" cy="0" r="24" fill="#14543D"/>
+  <g transform="translate(88 88) scale(7.1111)">
+    ${FOUR_PETAL_MARK}
   </g>
 </svg>
 `);
@@ -58,10 +63,9 @@ const SPLASH_SVG = Buffer.from(`
     </linearGradient>
   </defs>
   <rect width="1080" height="1920" fill="url(#sbg)"/>
-  <g transform="translate(540 860) scale(1.15)">
-    <rect x="-130" y="-130" width="260" height="260" rx="64" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.22)" stroke-width="4"/>
-    <path d="M-82 -82 C-34 -82 -7 -48 0 -12 C7 -48 34 -82 82 -82 C82 -34 48 -7 12 0 C48 7 82 34 82 82 C34 82 7 48 0 12 C-7 48 -34 82 -82 82 C-82 34 -48 7 -12 0 C-48 -7 -82 -34 -82 -82 Z" fill="#F8F7F2"/>
-    <circle cx="0" cy="0" r="16" fill="#14543D"/>
+  <rect x="405" y="725" width="270" height="270" rx="68" fill="#F8F7F2"/>
+  <g transform="translate(432 752) scale(6.0)">
+    ${FOUR_PETAL_MARK}
   </g>
   <text x="540" y="1095" text-anchor="middle" fill="#F8F7F2" font-family="sans-serif" font-size="68" font-weight="800" letter-spacing="10">XPEDITION</text>
   <text x="540" y="1152" text-anchor="middle" fill="#D1FAE5" font-family="sans-serif" font-size="30" font-weight="500" letter-spacing="2">Plan. Learn. Explore. Grow.</text>
@@ -85,7 +89,7 @@ async function run() {
     await sharp(FOREGROUND_SVG).resize(m.foreground, m.foreground).png().toFile(path.join(outDir, 'ic_launcher_foreground.png'));
   }
 
-  // Update adaptive icon background color to XPEDITION forest green (#14543D)
+  // Adaptive icon background warm ivory (#F8F7F2) to showcase the official green 4-petal mark cleanly
   const bgValuesPath = path.join(RES_DIR, 'values', 'ic_launcher_background.xml');
   fs.mkdirSync(path.dirname(bgValuesPath), { recursive: true });
   fs.writeFileSync(
@@ -94,7 +98,7 @@ async function run() {
     'utf8'
   );
 
-  // Update drawable splash image
+  // Splash screens
   const splashTargets = [
     { dir: 'drawable', w: 720, h: 1280 },
     { dir: 'drawable-port-mdpi', w: 320, h: 480 },
@@ -110,7 +114,10 @@ async function run() {
     }
   }
 
-  console.log('Generated XPEDITION Android launcher icons and splash screens.');
+  // Sync website apple-touch-icon.png with the exact same official green 4-petal logo
+  await sharp(ICON_SVG).resize(180, 180).png().toFile(path.join(ROOT, 'public', 'apple-touch-icon.png'));
+
+  console.log('Generated official 4-petal green XPEDITION icons, splash screens, and apple-touch-icon.');
 }
 
 run().catch((err) => {

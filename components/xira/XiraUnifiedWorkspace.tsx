@@ -32,7 +32,9 @@ import {
   ArrowRight,
   ChevronLeft,
   MoreVertical,
+  Brain,
 } from 'lucide-react';
+import { XiraLearningIntelligenceModal } from './XiraLearningIntelligenceModal';
 import { useXiraWorkspace } from '@/lib/xira/workspace/conversationStore';
 import { exportXiraMarkdownToPdf } from '@/lib/xira/workspace/pdfExport';
 import type {
@@ -139,6 +141,7 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showIntelligenceModal, setShowIntelligenceModal] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -516,6 +519,17 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
               <span className="hidden sm:inline">Home</span>
             </Link>
           )}
+
+          <button
+            type="button"
+            onClick={() => setShowIntelligenceModal(true)}
+            title="Learning Intelligence (Digital Twin, Verifier, FSRS, Curriculum)"
+            aria-label="Open Learning Intelligence Hub"
+            data-testid="open-intelligence-hub-btn"
+            className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white transition-colors cursor-pointer"
+          >
+            <Brain className="w-3.5 h-3.5" />
+          </button>
 
           <button
             type="button"
@@ -1257,6 +1271,10 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
           </form>
         </div>
       </div>
+      <XiraLearningIntelligenceModal
+        isOpen={showIntelligenceModal}
+        onClose={() => setShowIntelligenceModal(false)}
+      />
     </section>
   );
 };

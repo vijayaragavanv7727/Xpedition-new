@@ -28,7 +28,6 @@ const config: CapacitorConfig = {
     errorPath: 'offline.html',
     allowNavigation: [
       'xpedition-new-git-phase-4b-audit-and-precision-solo-5eb0.vercel.app',
-      'xpedition-new.vercel.app',
       'trkiwjifuaaeitvyxwpb.supabase.co',
       'accounts.google.com',
       '*.googleusercontent.com',

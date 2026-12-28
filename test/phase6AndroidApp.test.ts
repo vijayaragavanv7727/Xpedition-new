@@ -104,8 +104,11 @@ async function run() {
   const buildGradlePath = path.join(ROOT, 'android', 'app', 'build.gradle');
   const buildGradle = fs.readFileSync(buildGradlePath, 'utf8');
   assert.ok(buildGradle.includes('applicationId "com.xpedition.app"'));
-  assert.ok(buildGradle.includes('versionName "1.0.0"'));
+  assert.ok(buildGradle.includes('versionName "1.0.1"'));
+  assert.ok(buildGradle.includes('versionCode 2'));
   assert.ok(buildGradle.includes('debuggable false'));
+  const capConfig = fs.readFileSync(path.join(ROOT, 'capacitor.config.ts'), 'utf8');
+  assert.ok(!capConfig.includes("'xpedition-new.vercel.app'"), 'Dev APK must not allowNavigation to old prod');
   passed++;
 
   // 8. Offline fallback HTML exists and is self-contained
