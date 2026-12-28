@@ -608,3 +608,163 @@ html[data-glass-quality='solid'] .xp-glass-input {
     border-color: #CFC8B8 !important;
   }
 }
+
+
+/* ===========================================================================
+   XPEDITION PHASE 5 FINAL — 5 CENTRALIZED APPEARANCE THEMES
+   1. Nature (default, untouched)
+   2. Midnight (premium dark slate)
+   3. Ocean (calm coastal blue)
+   4. AMOLED (true #000000 black)
+   5. System Default (resolves to Nature or Midnight via prefers-color-scheme)
+   NOTE: Scientific Smart Board visuals & 3D World canvas remain crisp/untouched.
+   =========================================================================== */
+
+/* OCEAN THEME (Calm Coastal Blue) */
+html[data-theme='ocean'] {
+  --xp-cream-canvas: #EEF6FB;
+  --xp-forest: #0F4C75;
+  --xp-forest-dark: #0A3857;
+  --xp-sage-tint: #D6EAF8;
+  --xp-ink-dark: #0D2235;
+  --xp-glass-frosted-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.86) 0%, rgba(238, 246, 251, 0.78) 60%, rgba(214, 234, 248, 0.62) 100%);
+  --xp-glass-nav-bg: linear-gradient(180deg, rgba(247, 251, 255, 0.88) 0%, rgba(235, 245, 252, 0.80) 100%);
+  --xp-glass-elevated-bg: linear-gradient(150deg, rgba(255, 255, 255, 0.95) 0%, rgba(238, 246, 251, 0.90) 100%);
+  --xp-glass-border-sage: rgba(15, 76, 117, 0.16);
+}
+html[data-theme='ocean'] .bg-\[\#F8F7F2\],
+html[data-theme='ocean'] .bg-\[\#FAF8F2\],
+html[data-theme='ocean'] .bg-\[\#EFECE3\] {
+  background-color: #EEF6FB !important;
+}
+html[data-theme='ocean'] .bg-\[\#14543D\] {
+  background-color: #0F4C75 !important;
+}
+html[data-theme='ocean'] .text-\[\#14543D\] {
+  color: #0F4C75 !important;
+}
+html[data-theme='ocean'] .bg-\[\#E3ECE5\] {
+  background-color: #D6EAF8 !important;
+}
+html[data-theme='ocean'] .border-\[\#E2DDD0\],
+html[data-theme='ocean'] .border-\[\#E4DFD3\],
+html[data-theme='ocean'] .border-\[\#DDD7C8\] {
+  border-color: #C7DFEE !important;
+}
+
+/* MIDNIGHT THEME (Premium Dark Mode) */
+html[data-theme='midnight'] {
+  color-scheme: dark;
+  --xp-cream-canvas: #0B1220;
+  --xp-forest: #10B981;
+  --xp-forest-dark: #059669;
+  --xp-sage-tint: #132A2E;
+  --xp-ink-dark: #F1F5F9;
+  --xp-glass-clear-bg: linear-gradient(135deg, rgba(22, 34, 56, 0.65) 0%, rgba(15, 23, 42, 0.55) 100%);
+  --xp-glass-frosted-bg: linear-gradient(145deg, rgba(22, 34, 56, 0.84) 0%, rgba(15, 23, 42, 0.78) 100%);
+  --xp-glass-dense-bg: linear-gradient(155deg, rgba(19, 29, 49, 0.94) 0%, rgba(15, 23, 42, 0.92) 100%);
+  --xp-glass-elevated-bg: linear-gradient(150deg, rgba(24, 37, 62, 0.95) 0%, rgba(15, 23, 42, 0.92) 100%);
+  --xp-glass-nav-bg: linear-gradient(180deg, rgba(15, 23, 42, 0.92) 0%, rgba(11, 18, 32, 0.90) 100%);
+  --xp-glass-solid-bg: #131D31;
+  --xp-glass-border-sage: rgba(148, 163, 184, 0.18);
+  --xp-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+html[data-theme='midnight'] .bg-\[\#F8F7F2\],
+html[data-theme='midnight'] .bg-\[\#FAF8F2\],
+html[data-theme='midnight'] .bg-\[\#EFECE3\],
+html[data-theme='midnight'] .bg-\[\#EFE6D5\],
+html[data-theme='midnight'] .bg-\[\#FDFCF8\] {
+  background-color: #0B1220 !important;
+  color: #F1F5F9;
+}
+html[data-theme='midnight'] .bg-white,
+html[data-theme='midnight'] .bg-white\/90,
+html[data-theme='midnight'] .bg-white\/95 {
+  background-color: #131D31 !important;
+  color: #F1F5F9;
+}
+html[data-theme='midnight'] .text-\[\#142033\],
+html[data-theme='midnight'] .text-slate-900,
+html[data-theme='midnight'] .text-slate-800 {
+  color: #F1F5F9 !important;
+}
+html[data-theme='midnight'] .text-slate-700,
+html[data-theme='midnight'] .text-slate-600,
+html[data-theme='midnight'] .text-slate-500 {
+  color: #CBD5E1 !important;
+}
+html[data-theme='midnight'] .border-\[\#E2DDD0\],
+html[data-theme='midnight'] .border-\[\#E4DFD3\],
+html[data-theme='midnight'] .border-\[\#DDD7C8\],
+html[data-theme='midnight'] .border-\[\#E5DFD2\] {
+  border-color: rgba(148, 163, 184, 0.22) !important;
+}
+html[data-theme='midnight'] .xp-glass-input,
+html[data-theme='midnight'] input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html[data-theme='midnight'] select,
+html[data-theme='midnight'] textarea {
+  background-color: #0F172A !important;
+  color: #F8FAFC !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+}
+/* Keep scientific OER diagrams & Smart Board white canvas crisp in dark modes */
+html[data-theme='midnight'] [data-testid='oer-verified-image'] > div,
+html[data-theme='amoled'] [data-testid='oer-verified-image'] > div {
+  background-color: #FFFFFF !important;
+}
+
+/* AMOLED THEME (True Black #000000) */
+html[data-theme='amoled'] {
+  color-scheme: dark;
+  --xp-cream-canvas: #000000;
+  --xp-forest: #14B8A6;
+  --xp-forest-dark: #0D9488;
+  --xp-sage-tint: #091E1C;
+  --xp-ink-dark: #FFFFFF;
+  --xp-glass-clear-bg: rgba(10, 14, 18, 0.72);
+  --xp-glass-frosted-bg: rgba(12, 16, 22, 0.88);
+  --xp-glass-dense-bg: rgba(10, 14, 18, 0.96);
+  --xp-glass-elevated-bg: rgba(15, 20, 27, 0.96);
+  --xp-glass-nav-bg: rgba(0, 0, 0, 0.95);
+  --xp-glass-solid-bg: #0A0D12;
+  --xp-glass-border-sage: rgba(255, 255, 255, 0.14);
+  --xp-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+html[data-theme='amoled'] .bg-\[\#F8F7F2\],
+html[data-theme='amoled'] .bg-\[\#FAF8F2\],
+html[data-theme='amoled'] .bg-\[\#EFECE3\],
+html[data-theme='amoled'] .bg-\[\#EFE6D5\],
+html[data-theme='amoled'] .bg-\[\#FDFCF8\] {
+  background-color: #000000 !important;
+  color: #FFFFFF;
+}
+html[data-theme='amoled'] .bg-white,
+html[data-theme='amoled'] .bg-white\/90,
+html[data-theme='amoled'] .bg-white\/95 {
+  background-color: #0B0F14 !important;
+  color: #F8FAFC;
+}
+html[data-theme='amoled'] .text-\[\#142033\],
+html[data-theme='amoled'] .text-slate-900,
+html[data-theme='amoled'] .text-slate-800 {
+  color: #FFFFFF !important;
+}
+html[data-theme='amoled'] .text-slate-700,
+html[data-theme='amoled'] .text-slate-600,
+html[data-theme='amoled'] .text-slate-500 {
+  color: #CBD5E1 !important;
+}
+html[data-theme='amoled'] .border-\[\#E2DDD0\],
+html[data-theme='amoled'] .border-\[\#E4DFD3\],
+html[data-theme='amoled'] .border-\[\#DDD7C8\],
+html[data-theme='amoled'] .border-\[\#E5DFD2\] {
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+html[data-theme='amoled'] .xp-glass-input,
+html[data-theme='amoled'] input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html[data-theme='amoled'] select,
+html[data-theme='amoled'] textarea {
+  background-color: #070A0E !important;
+  color: #FFFFFF !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}

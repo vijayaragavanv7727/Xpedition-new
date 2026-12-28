@@ -31,6 +31,7 @@ import {
   AlertCircle,
   ArrowRight,
   ChevronLeft,
+  MoreVertical,
 } from 'lucide-react';
 import { useXiraWorkspace } from '@/lib/xira/workspace/conversationStore';
 import { exportXiraMarkdownToPdf } from '@/lib/xira/workspace/pdfExport';
@@ -124,6 +125,7 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
     togglePinConversation,
     renameConversation,
     deleteConversation,
+    deleteAllConversations,
     addDocument,
     removeDocument,
     updateSettings,
@@ -141,6 +143,8 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [openMenuConvId, setOpenMenuConvId] = useState<string | null>(null);
+  const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   // Exam Prep form state (fullscreen & tab)
@@ -665,9 +669,53 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
 
           {/* Recent Chats List */}
           <div className="pt-1.5 border-t border-[#EAE5D9] flex-1 min-h-0 flex flex-col">
-            <div className="px-1.5 pb-1 text-[10.5px] font-bold text-[#142033]/75 tracking-tight">
-              {activeTab === 'pinned' ? 'Pinned Chats' : 'Recent Chats'}
+            <div className="px-1.5 pb-1 flex items-center justify-between gap-1">
+              <span className="text-[10.5px] font-bold text-[#142033]/75 tracking-tight">
+                {activeTab === 'pinned' ? 'Pinned Chats' : 'Recent Chats'}
+              </span>
+              {state.conversations.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="xira-delete-all-trigger"
+                  onClick={() => setConfirmDeleteAll(true)}
+                  title="Delete all conversations"
+                  aria-label="Delete all conversations"
+                  className="text-[10px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                >
+                  Clear all
+                </button>
+              )}
             </div>
+
+            {confirmDeleteAll && (
+              <div
+                data-testid="xira-delete-all-confirm"
+                className="mx-1 mb-1.5 p-2 rounded-lg bg-rose-50 border border-rose-200 text-[10.5px] space-y-1.5"
+              >
+                <p className="font-bold text-rose-800">Delete all chats? Uploaded documents stay safe.</p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="xira-delete-all-confirm-btn"
+                    onClick={() => {
+                      deleteAllConversations();
+                      setConfirmDeleteAll(false);
+                      setOpenMenuConvId(null);
+                    }}
+                    className="px-2 py-0.5 rounded bg-rose-600 text-white font-bold cursor-pointer"
+                  >
+                    Delete All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteAll(false)}
+                    className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-semibold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
 
             {recentList.length === 0 ? (
               <p className="px-1.5 text-[11px] text-slate-400 leading-snug">
@@ -725,35 +773,63 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
                         </button>
                       )}
 
-                      {!isEmbedded && renamingId !== conv.id && (
-                        <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                      {renamingId !== conv.id && (
+                        <div className="relative shrink-0">
                           <button
                             type="button"
-                            onClick={() => togglePinConversation(conv.id)}
-                            title={conv.pinned ? 'Unpin' : 'Pin'}
-                            className="p-0.5 hover:text-[#14543D]"
-                          >
-                            <Pin className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRenamingId(conv.id);
-                              setRenameDraft(conv.title);
+                            data-testid={`xira-conv-menu-btn-${conv.id}`}
+                            aria-label={`Conversation options for ${conv.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuConvId((prev) => (prev === conv.id ? null : conv.id));
                             }}
-                            title="Rename"
-                            className="p-0.5 hover:text-[#14543D]"
+                            className="p-0.5 rounded hover:bg-black/5 text-slate-500 hover:text-[#14543D] cursor-pointer"
                           >
-                            <Pencil className="w-3 h-3" />
+                            <MoreVertical className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(conv.id)}
-                            title="Delete"
-                            className="p-0.5 hover:text-rose-600"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
+
+                          {openMenuConvId === conv.id && (
+                            <div
+                              role="menu"
+                              data-testid="xira-conv-menu"
+                              className="absolute right-0 top-6 z-40 w-32 rounded-xl xp-glass-elevated py-1 text-[11px] font-semibold text-[#142033]"
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setRenamingId(conv.id);
+                                  setRenameDraft(conv.title);
+                                  setOpenMenuConvId(null);
+                                }}
+                                className="w-full px-2.5 py-1.5 text-left hover:bg-[#E3ECE5]/70 flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Pencil className="w-3 h-3" /> Rename
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  togglePinConversation(conv.id);
+                                  setOpenMenuConvId(null);
+                                }}
+                                className="w-full px-2.5 py-1.5 text-left hover:bg-[#E3ECE5]/70 flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Pin className="w-3 h-3" /> {conv.pinned ? 'Unpin' : 'Pin'}
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  deleteConversation(conv.id);
+                                  setOpenMenuConvId(null);
+                                }}
+                                className="w-full px-2.5 py-1.5 text-left hover:bg-rose-50 text-rose-600 flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" /> Delete
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

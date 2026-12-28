@@ -70,6 +70,12 @@ import {
   saveGlassQualityPreference,
   type GlassQualityPreference,
 } from '@/lib/ui/glassQuality';
+import {
+  APPEARANCE_THEME_OPTIONS,
+  readAppearanceThemePreference,
+  saveAppearanceThemePreference,
+  type AppearanceThemePreference,
+} from '@/lib/ui/appearanceTheme';
 
 type ProfileTab = 'overview' | 'learning' | 'achievements' | 'projects' | 'goals' | 'settings';
 
@@ -93,6 +99,7 @@ export const PremiumProfileDashboard: React.FC = () => {
   const [saveMessage, setSaveMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [newGoalTitle, setNewGoalTitle] = useState('');
   const [glassPref, setGlassPref] = useState<GlassQualityPreference>('auto');
+  const [themePref, setThemePref] = useState<AppearanceThemePreference>('nature');
   const [shareOpen, setShareOpen] = useState(false);
   const [togglingPublic, setTogglingPublic] = useState(false);
   const [showDanger, setShowDanger] = useState(false);
@@ -105,6 +112,7 @@ export const PremiumProfileDashboard: React.FC = () => {
     const s = getStoreData();
     setStore(s);
     setGlassPref(readGlassQualityPreference());
+    setThemePref(readAppearanceThemePreference());
     setLanguage(s.learnerProfile?.language || 'english');
     setDailyMinutes(s.learnerProfile?.dailyMinutes || 60);
     setStartingLevel(s.learnerProfile?.startingLevel || 'Complete beginner');
@@ -1145,6 +1153,54 @@ export const PremiumProfileDashboard: React.FC = () => {
                         <option value="Intermediate">Intermediate — Balanced Depth</option>
                         <option value="Advanced">Advanced — Rigorous Technical</option>
                       </select>
+                    </label>
+                    <label className="space-y-1 sm:col-span-2">
+                      <span className="font-bold text-slate-700 block">Appearance Theme</span>
+                      <div
+                        data-testid="profile-appearance-themes"
+                        className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1"
+                        role="radiogroup"
+                        aria-label="Appearance theme"
+                      >
+                        {APPEARANCE_THEME_OPTIONS.map((opt) => {
+                          const selected = themePref === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              data-testid={`theme-option-${opt.id}`}
+                              onClick={() => {
+                                setThemePref(opt.id);
+                                saveAppearanceThemePreference(opt.id);
+                                setPrefs({ ...prefs, appearanceTheme: opt.id });
+                              }}
+                              className={`rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                                selected
+                                  ? 'border-[#14543D] bg-[#E3ECE5]/70 ring-2 ring-[#14543D]/25'
+                                  : 'border-[#DDD7C8] bg-[#FAF8F2] hover:border-[#14543D]/40'
+                              }`}
+                            >
+                              <div className="flex items-center gap-1 mb-1.5">
+                                {opt.swatches.map((hex, i) => (
+                                  <span
+                                    key={i}
+                                    className="w-3.5 h-3.5 rounded-full border border-black/15"
+                                    style={{ backgroundColor: hex }}
+                                  />
+                                ))}
+                              </div>
+                              <div className="text-[11.5px] font-extrabold text-[#142033] leading-tight">
+                                {opt.label}
+                              </div>
+                              <div className="text-[10px] text-slate-500 leading-snug mt-0.5 line-clamp-2">
+                                {opt.description}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </label>
                     <label className="space-y-1">
                       <span className="font-bold text-slate-700">Glass Surface Quality</span>

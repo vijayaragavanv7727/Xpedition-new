@@ -14,6 +14,7 @@
 
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { Sparkles, Check, LogOut, BookOpen, Box, FlaskConical, Sigma, Rocket, FileText, Trophy, Star, GraduationCap } from 'lucide-react';
 import { XpeditionLogo } from '@/components/XpeditionLogo';
@@ -126,8 +127,12 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
     () => createClassRuntimeState(lesson, intent, initialStepIndex)
   );
 
+  const router = useRouter();
   const [frameworkStage, setFrameworkStage] = useState<LearningFrameworkStage>('concept');
   const [questSkipped, setQuestSkipped] = useState(false);
+  const [exitModalOpen, setExitModalOpen] = useState(false);
+  const [exitSaving, setExitSaving] = useState(false);
+  const [exitSyncError, setExitSyncError] = useState<string | null>(null);
   const [learnerXp, setLearnerXp] = useState<number>(0);
   const [learnerInitial, setLearnerInitial] = useState<string>('L');
   const [activeSentenceIdx, setActiveSentenceIdx] = useState<number>(-1);
@@ -603,16 +608,146 @@ export const ClassroomLayout: React.FC<ClassroomLayoutProps> = ({
             {learnerInitial}
           </Link>
 
-          <Link
-            href={backHref}
+          <button
+            type="button"
+            data-testid="classroom-exit-btn"
             aria-label="Exit Classroom"
-            className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl bg-white hover:bg-[#EFECE3] text-[#142033] border border-[#DDD7C8] font-sans text-xs font-semibold shrink-0"
+            onClick={() => {
+              setExitSyncError(null);
+              setExitModalOpen(true);
+            }}
+            className="flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl bg-white hover:bg-[#EFECE3] text-[#142033] border border-[#DDD7C8] font-sans text-xs font-semibold shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Exit</span>
-          </Link>
+          </button>
         </div>
       </header>
+
+      {/* Exit Classroom Confirmation Modal (Save & Exit + Resource Cleanup) */}
+      {exitModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Exit Classroom confirmation"
+          data-testid="classroom-exit-modal"
+          onClick={() => !exitSaving && setExitModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl xp-glass-elevated p-5 space-y-4 text-[#142033]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <h2 className="text-base font-extrabold">Exit Classroom?</h2>
+              <p className="text-xs text-slate-600">
+                Current lesson: <strong>{lesson.topicTitle}</strong>
+              </p>
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#E3ECE5] text-[#14543D] text-xs font-bold mt-1">
+                <span>
+                  Progress: Lesson {state.stepIndex + 1} of {totalSteps} (
+                  {Math.round(((state.stepIndex + 1) / Math.max(1, totalSteps)) * 100)}%)
+                </span>
+              </div>
+            </div>
+
+            {exitSyncError && (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-800 font-medium">
+                {exitSyncError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="classroom-continue-btn"
+                disabled={exitSaving}
+                onClick={() => setExitModalOpen(false)}
+                className="px-4 py-2 rounded-xl xp-glass-btn text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                Continue Learning
+              </button>
+              <button
+                type="button"
+                data-testid="classroom-save-exit-btn"
+                disabled={exitSaving}
+                onClick={async () => {
+                  setExitSaving(true);
+                  setExitSyncError(null);
+                  try {
+                    // 1. Stop Buddy narration & pause active media immediately
+                    stopBuddySpeech();
+                    if (typeof document !== 'undefined') {
+                      document.querySelectorAll('video, audio').forEach((el) => {
+                        try {
+                          (el as HTMLMediaElement).pause();
+                        } catch {}
+                      });
+                    }
+
+                    // 2. Persist local resume checkpoint immediately
+                    if (typeof window !== 'undefined') {
+                      window.localStorage.setItem(
+                        `xp_classroom_resume_v1:${concept.id}`,
+                        JSON.stringify({
+                          conceptId: concept.id,
+                          stepIndex: state.stepIndex,
+                          stepId: lesson.steps[state.stepIndex]?.id || null,
+                          savedAt: Date.now(),
+                        })
+                      );
+                    }
+
+                    // 3. Attempt cloud progress sync (bounded 3.5s timeout; never falsely claim cloud sync if it fails)
+                    if (currentAuthMode() === 'supabase' && !exitSyncError) {
+                      const ctrl = new AbortController();
+                      const timer = setTimeout(() => ctrl.abort(), 3500);
+                      try {
+                        const res = await fetch('/api/classroom/progress', {
+                          method: 'POST',
+                          credentials: 'same-origin',
+                          headers: { 'Content-Type': 'application/json' },
+                          signal: ctrl.signal,
+                          body: JSON.stringify({
+                            conceptId: concept.id,
+                            stepIndex: state.stepIndex,
+                            completed: state.completed,
+                          }),
+                        });
+                        if (!res.ok && res.status !== 404) {
+                          setExitSyncError(
+                            'Your progress was saved locally on this device, but cloud sync could not confirm right now. Click "Save & Exit" again to leave anyway.'
+                          );
+                          setExitSaving(false);
+                          return;
+                        }
+                      } catch {
+                        setExitSyncError(
+                          'Your progress was saved locally on this device, but cloud sync timed out. Click "Save & Exit" again to leave anyway.'
+                        );
+                        setExitSaving(false);
+                        return;
+                      } finally {
+                        clearTimeout(timer);
+                      }
+                    }
+
+                    setExitModalOpen(false);
+                    router.push(backHref);
+                  } catch {
+                    window.location.assign(backHref);
+                  } finally {
+                    setExitSaving(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-[#14543D] hover:bg-[#0F4330] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {exitSaving ? 'Saving…' : exitSyncError ? 'Exit Anyway' : 'Save & Exit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Classroom stage: Buddy · Warm Wooden Smart Board · XIRA */}
       <main className="relative z-10 flex-1 min-h-0 w-full max-w-[1640px] mx-auto px-2 sm:px-4 lg:px-5 pt-2 pb-1 overflow-hidden">

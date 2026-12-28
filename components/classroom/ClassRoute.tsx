@@ -40,16 +40,32 @@ const ORDERED_STAGES: Array<{ id: GenerationStage; label: string }> = [
 
 function resolveInitialStepIndex(
   rawStep: string | null | undefined,
-  steps: Array<{ id: string; stepNumber?: number }>
+  steps: Array<{ id: string; stepNumber?: number }>,
+  conceptId?: string
 ): number {
-  if (!rawStep || !steps.length) return 0;
-  const trimmed = rawStep.trim();
-  if (!trimmed) return 0;
-  const byId = steps.findIndex((s) => s.id === trimmed);
-  if (byId >= 0) return byId;
-  const asNum = Number(trimmed);
-  if (Number.isInteger(asNum) && asNum >= 1 && asNum <= steps.length) {
-    return asNum - 1;
+  if (!steps.length) return 0;
+  const trimmed = (rawStep || '').trim();
+  if (trimmed) {
+    const byId = steps.findIndex((s) => s.id === trimmed);
+    if (byId >= 0) return byId;
+    const asNum = Number(trimmed);
+    if (Number.isInteger(asNum) && asNum >= 1 && asNum <= steps.length) {
+      return asNum - 1;
+    }
+  }
+  if (conceptId && typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(`xp_classroom_resume_v1:${conceptId}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const savedIdx = Number(parsed?.stepIndex);
+        if (Number.isInteger(savedIdx) && savedIdx >= 0 && savedIdx < steps.length) {
+          return savedIdx;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
   }
   return 0;
 }
@@ -220,7 +236,7 @@ export const ClassRoute: React.FC<ClassRouteProps> = ({ rawConceptId, rawIntent,
 
   // 1. Curated first-class lessons resolve synchronously (zero AI calls)
   if (resolution.status === 'resolved') {
-    const initialStepIndex = resolveInitialStepIndex(rawStep, resolution.lesson.steps);
+    const initialStepIndex = resolveInitialStepIndex(rawStep, resolution.lesson.steps, resolution.conceptId);
     return (
       <ClassroomLayout
         key={`${resolution.conceptId}|${resolution.intent}|${initialStepIndex}`}
@@ -240,7 +256,7 @@ export const ClassRoute: React.FC<ClassRouteProps> = ({ rawConceptId, rawIntent,
 
   // 2. Dynamically generated lesson ready -> mount standard ClassroomLayout
   if (dynamicState.kind === 'ready') {
-    const initialStepIndex = resolveInitialStepIndex(rawStep, dynamicState.lesson.steps);
+    const initialStepIndex = resolveInitialStepIndex(rawStep, dynamicState.lesson.steps, dynamicState.concept.id);
     return (
       <ClassroomLayout
         key={`gen|${dynamicState.lesson.conceptId}|${resolution.intent}|${initialStepIndex}`}

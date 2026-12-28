@@ -9,6 +9,11 @@
 
 import { getStoreData, saveLearnerProfile, type UserStoreData } from '@/lib/store';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import {
+  isValidAppearanceTheme,
+  saveAppearanceThemePreference,
+  type AppearanceThemePreference,
+} from '@/lib/ui/appearanceTheme';
 
 export interface StudentGoalItem {
   id: string;
@@ -19,6 +24,7 @@ export interface StudentGoalItem {
 
 export interface StudentPreferences {
   displayNameOverride?: string;
+  appearanceTheme?: AppearanceThemePreference;
   institution: string;
   courseOrDegree: string;
   yearOfStudy: string;
@@ -190,8 +196,15 @@ export async function loadUnifiedStudentIdentity(store?: UserStoreData): Promise
   }
 
   const localPrefs = loadStudentPreferences(internalUserId);
+  const cloudTheme = isValidAppearanceTheme(cloudMeta.xp_appearance_theme)
+    ? cloudMeta.xp_appearance_theme
+    : undefined;
+  if (cloudTheme && !localPrefs.appearanceTheme) {
+    saveAppearanceThemePreference(cloudTheme);
+  }
   const mergedPrefs: StudentPreferences = {
     ...localPrefs,
+    appearanceTheme: localPrefs.appearanceTheme || cloudTheme || 'nature',
     institution: localPrefs.institution || (typeof cloudMeta.xp_institution === 'string' ? cloudMeta.xp_institution : ''),
     courseOrDegree: localPrefs.courseOrDegree || (typeof cloudMeta.xp_course === 'string' ? cloudMeta.xp_course : ''),
     yearOfStudy: localPrefs.yearOfStudy || (typeof cloudMeta.xp_year === 'string' ? cloudMeta.xp_year : ''),
@@ -273,6 +286,7 @@ export async function persistUnifiedStudentProfile(params: {
           xp_course: cleanPrefs.courseOrDegree,
           xp_year: cleanPrefs.yearOfStudy,
           xp_location: cleanPrefs.location,
+          xp_appearance_theme: cleanPrefs.appearanceTheme || 'nature',
         },
       });
       if (!error) persistedToCloud = true;

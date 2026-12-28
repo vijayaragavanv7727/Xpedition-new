@@ -142,8 +142,12 @@ export function useXiraWorkspace(ownerId: string) {
 
   const createConversation = useCallback(
     (mode: XiraWorkspaceMode = 'chat', title = 'New Chat'): XiraConversation => {
+      const id =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `conv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
       const conv: XiraConversation = {
-        id: `conv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        id,
         title,
         mode,
         pinned: false,
@@ -157,6 +161,12 @@ export function useXiraWorkspace(ownerId: string) {
         activeConversationId: conv.id,
         conversations: [conv, ...prev.conversations].slice(0, 80),
       }));
+      fetch('/api/xira/workspace/conversations', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: conv.id, title: conv.title, mode: conv.mode, pinned: false }),
+      }).catch(() => {});
       return conv;
     },
     [commit]
@@ -218,12 +228,21 @@ export function useXiraWorkspace(ownerId: string) {
 
   const togglePinConversation = useCallback(
     (conversationId: string) => {
+      let nextPinned = false;
       commit((prev) => ({
         ...prev,
-        conversations: prev.conversations.map((c) =>
-          c.id === conversationId ? { ...c, pinned: !c.pinned } : c
-        ),
+        conversations: prev.conversations.map((c) => {
+          if (c.id !== conversationId) return c;
+          nextPinned = !c.pinned;
+          return { ...c, pinned: nextPinned };
+        }),
       }));
+      fetch('/api/xira/workspace/conversations', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: conversationId, pinned: nextPinned }),
+      }).catch(() => {});
     },
     [commit]
   );
@@ -238,6 +257,12 @@ export function useXiraWorkspace(ownerId: string) {
           c.id === conversationId ? { ...c, title: clean, updatedAt: Date.now() } : c
         ),
       }));
+      fetch('/api/xira/workspace/conversations', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: conversationId, title: clean }),
+      }).catch(() => {});
     },
     [commit]
   );
@@ -255,9 +280,26 @@ export function useXiraWorkspace(ownerId: string) {
               : prev.activeConversationId,
         };
       });
+      fetch(`/api/xira/workspace/conversations?id=${encodeURIComponent(conversationId)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      }).catch(() => {});
     },
     [commit]
   );
+
+  const deleteAllConversations = useCallback(() => {
+    commit((prev) => ({
+      ...prev,
+      activeConversationId: null,
+      conversations: [],
+      // Uploaded documents are explicitly preserved when deleting conversations
+    }));
+    fetch('/api/xira/workspace/conversations?all=true&confirm=DELETE_ALL', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    }).catch(() => {});
+  }, [commit]);
 
   const addDocument = useCallback(
     (doc: XiraDocumentRecord, conversationId?: string | null) => {
@@ -314,6 +356,7 @@ export function useXiraWorkspace(ownerId: string) {
     togglePinConversation,
     renameConversation,
     deleteConversation,
+    deleteAllConversations,
     addDocument,
     removeDocument,
     updateSettings,

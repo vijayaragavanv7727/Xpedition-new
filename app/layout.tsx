@@ -3,6 +3,7 @@ import { Inter, Orbitron, JetBrains_Mono, Caveat, Kalam } from 'next/font/google
 import './globals.css';
 import { AuthIdentitySync } from '@/components/auth/AuthIdentitySync';
 import { GlassQualityInitializer } from '@/components/ui/GlassQualityInitializer';
+import { APPEARANCE_THEME_INIT_SCRIPT } from '@/lib/ui/appearanceTheme';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 const orbitron = Orbitron({ subsets: ['latin'], variable: '--font-orbitron', display: 'swap' });
@@ -25,7 +26,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${orbitron.variable} ${jetbrainsMono.variable} ${caveat.variable} ${kalam.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${orbitron.variable} ${jetbrainsMono.variable} ${caveat.variable} ${kalam.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: APPEARANCE_THEME_INIT_SCRIPT }} />
+      </head>
       <body className="bg-ink text-text selection:bg-violet selection:text-white antialiased min-h-screen">
         <AuthIdentitySync />
         <GlassQualityInitializer />
