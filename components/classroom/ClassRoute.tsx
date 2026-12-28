@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import { Sparkles, RotateCcw, ArrowLeft, HelpCircle, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import { resolveClassLesson } from '@/lib/concepts/lessonResolver';
+import { resolveTopicRoute } from '@/lib/concepts/topicRouter';
 import type { CanonicalConcept } from '@/lib/concepts/types';
 import type { ClassroomLesson } from './types';
 import { ClassroomLayout } from './ClassroomLayout';
@@ -23,6 +24,7 @@ import type { GenerationStage } from '@/lib/lessonEngine/lessonRepository';
 
 export interface ClassRouteProps {
   rawConceptId: string | null | undefined;
+  rawQuery?: string | null | undefined;
   rawIntent: string | null | undefined;
   rawStep?: string | null | undefined;
   backHref?: string;
@@ -31,11 +33,9 @@ export interface ClassRouteProps {
 const ORDERED_STAGES: Array<{ id: GenerationStage; label: string }> = [
   { id: 'understanding', label: 'Understanding your concept' },
   { id: 'curriculum', label: 'Preparing your learning journey' },
-  { id: 'lesson_content', label: 'Generating lesson content' },
-  { id: 'visuals', label: 'Preparing educational visuals' },
-  { id: 'buddy', label: 'Preparing Buddy' },
-  { id: 'assessments', label: 'Preparing assessments' },
-  { id: 'ready', label: 'Classroom ready' },
+  { id: 'lesson_content', label: 'Generating essential lesson content' },
+  { id: 'visuals', label: 'Preparing educational visuals & Buddy' },
+  { id: 'ready', label: 'Opening classroom (assessments load in background)' },
 ];
 
 function resolveInitialStepIndex(
@@ -100,15 +100,26 @@ type DynamicState =
   | { kind: 'ready'; lesson: ClassroomLesson; concept: CanonicalConcept; cached: boolean }
   | { kind: 'error'; query: string; code: string; message: string; retryable: boolean };
 
-export const ClassRoute: React.FC<ClassRouteProps> = ({ rawConceptId, rawIntent, rawStep, backHref = '/learn' }) => {
-  const resolution = useMemo(() => resolveClassLesson(rawConceptId ?? '', rawIntent ?? undefined), [rawConceptId, rawIntent]);
+export const ClassRoute: React.FC<ClassRouteProps> = ({ rawConceptId, rawQuery, rawIntent, rawStep, backHref = '/learn' }) => {
+  const topicRoute = useMemo(
+    () => resolveTopicRoute(rawConceptId ?? '', rawQuery ?? undefined),
+    [rawConceptId, rawQuery]
+  );
+  const resolution = useMemo(() => {
+    if (topicRoute.valid && topicRoute.kind === 'curated') {
+      return resolveClassLesson(topicRoute.conceptId, rawIntent ?? undefined);
+    }
+    return resolveClassLesson(rawConceptId ?? '', rawIntent ?? undefined);
+  }, [topicRoute, rawConceptId, rawIntent]);
   const [dynamicState, setDynamicState] = useState<DynamicState>({ kind: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
 
   const shouldGenerateDynamically =
     resolution.status !== 'resolved' &&
-    resolution.reason === 'unknown_concept' &&
-    Boolean((rawConceptId || '').trim());
+    topicRoute.valid &&
+    topicRoute.kind === 'dynamic';
+
+  const dynamicQueryText = topicRoute.valid ? topicRoute.query : '';
 
   const runDynamicGeneration = useCallback(async (queryText: string, skipClarification = false) => {
     abortRef.current?.abort();
@@ -118,9 +129,9 @@ export const ClassRoute: React.FC<ClassRouteProps> = ({ rawConceptId, rawIntent,
     const cleanQuery = queryText.replace(/_/g, ' ').trim();
     setDynamicState({ kind: 'loading', query: cleanQuery, activeStageIndex: 0 });
 
-    // Reflect honest stage progression bounds while server request runs
+    // Reflect honest non-blocking stage progression bounds while server request runs
     const stageTimers: ReturnType<typeof setTimeout>[] = [];
-    [1, 2, 3, 4, 5].forEach((idx, i) => {
+    [1, 2, 3].forEach((idx, i) => {
       stageTimers.push(
         setTimeout(() => {
           setDynamicState((prev) =>
@@ -128,7 +139,7 @@ export const ClassRoute: React.FC<ClassRouteProps> = ({ rawConceptId, rawIntent,
               ? { ...prev, activeStageIndex: idx }
               : prev
           );
-        }, (i + 1) * 1800)
+        }, (i + 1) * 1400)
       );
     });
 
@@ -224,15 +235,15 @@ export const ClassRoute: React.FC<ClassRouteProps> = ({ rawConceptId, rawIntent,
   }, []);
 
   useEffect(() => {
-    if (!shouldGenerateDynamically) {
+    if (!shouldGenerateDynamically || !dynamicQueryText) {
       setDynamicState({ kind: 'idle' });
       return;
     }
-    runDynamicGeneration(rawConceptId ?? '', false);
+    runDynamicGeneration(dynamicQueryText, false);
     return () => {
       abortRef.current?.abort();
     };
-  }, [shouldGenerateDynamically, rawConceptId, runDynamicGeneration]);
+  }, [shouldGenerateDynamically, dynamicQueryText, runDynamicGeneration]);
 
   // 1. Curated first-class lessons resolve synchronously (zero AI calls)
   if (resolution.status === 'resolved') {

@@ -61,6 +61,7 @@ export const HomeDesktopSidebar: React.FC = () => {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={item.href === '/world' ? false : undefined}
                 aria-current={isActive ? 'page' : undefined}
                 className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-sans text-[13.5px] font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14543D] ${
                   isActive
@@ -143,6 +144,7 @@ export const HomeMobileBottomNav: React.FC = () => {
             <Link
               key={item.href}
               href={item.href}
+              prefetch={item.href === '/world' ? false : undefined}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
               className={`flex-1 h-full min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 ${

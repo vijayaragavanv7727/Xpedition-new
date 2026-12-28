@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { HomeDesktopSidebar, HomeMobileBottomNav } from '@/components/home/HomeNavigation';
 import { TopicSearchAutocomplete } from './TopicSearchAutocomplete';
 import { listCanonicalConcepts } from '@/lib/concepts/conceptRegistry';
+import { buildClassroomHref } from '@/lib/concepts/topicRouter';
 import { resolveConceptVisual } from '@/lib/home/homeDashboardModel';
 import { getStoreData, UserStoreData } from '@/lib/store';
 import type { LearningJourneyData } from '@/lib/learningJourney/learningJourneyModel';
@@ -198,7 +199,7 @@ export const LearningJourneyView: React.FC<LearningJourneyViewProps> = ({
         // ignore
       }
     }
-    router.push(`/class?concept=${encodeURIComponent(conceptIdOrQuery.trim())}`);
+    router.push(buildClassroomHref(conceptIdOrQuery, saveAsSearch));
   };
 
   // Inline Search Matches (Case-insensitive + token/typo-tolerant)

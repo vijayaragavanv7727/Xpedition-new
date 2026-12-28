@@ -85,16 +85,60 @@ import {
 import { DevLevelPreviewPanel, isDevLevelPreviewAllowed } from './DevLevelPreviewPanel';
 import { ANDROID_LIFECYCLE_EVENT } from '@/lib/android/nativeBridge';
 
-// Preload ONLY Chapter-1 core + lightweight LOD1 forest GLBs (Chapters 2–10 lazy-load on unlock!)
-useGLTF.preload('/world3d/models/academy_hall.glb');
-useGLTF.preload('/world3d/models/craftsman_workshop.glb');
-useGLTF.preload('/world3d/models/scholar_cottage.glb');
-useGLTF.preload('/world3d/models/stone_arch_bridge.glb');
-useGLTF.preload('/world3d/models/villager_scholar.glb');
-useGLTF.preload('/world3d/models/tree_oak_broadleaf_lod1.glb');
-useGLTF.preload('/world3d/models/tree_birch_golden_lod1.glb');
-useGLTF.preload('/world3d/models/tree_alpine_pine_lod1.glb');
-useGLTF.preload('/world3d/models/mossy_boulder_cluster_lod1.glb');
+// Progressive GLB preloading: NEVER block module evaluation or Stage 1/2 WebGL mount.
+// Core models are preloaded lazily AFTER Stage 2 renders its first genuine 3D frame.
+const STAGE3_CORE_GLBS = [
+  '/world3d/models/academy_hall.glb',
+  '/world3d/models/craftsman_workshop.glb',
+  '/world3d/models/scholar_cottage.glb',
+  '/world3d/models/stone_arch_bridge.glb',
+];
+const STAGE4_FLORA_GLBS = [
+  '/world3d/models/villager_scholar.glb',
+  '/world3d/models/tree_oak_broadleaf_lod1.glb',
+  '/world3d/models/tree_birch_golden_lod1.glb',
+  '/world3d/models/tree_alpine_pine_lod1.glb',
+  '/world3d/models/mossy_boulder_cluster_lod1.glb',
+];
+
+/**
+ * Lightweight genuine 3D procedural ground & river fallback rendered on Frame 1
+ * while high-resolution CC0 terrain PBR textures stream in (prevents black screen).
+ */
+function ProceduralBaseTerrain3D() {
+  return (
+    <group name="stage2-procedural-base-terrain">
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 1.4, 0]}>
+        <planeGeometry args={[180, 180, 16, 16]} />
+        <meshStandardMaterial color="#4e7a46" roughness={0.92} metalness={0.02} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[9, 1.45, 0]}>
+        <planeGeometry args={[7.5, 180]} />
+        <meshStandardMaterial color="#3c89b8" roughness={0.28} metalness={0.1} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Fires once on the very first real WebGL rendered frame so the loading overlay clears immediately. */
+function FirstFrameProbe({ onFirstFrame }: { onFirstFrame: () => void }) {
+  const firedRef = useRef(false);
+  useFrame(() => {
+    if (!firedRef.current) {
+      firedRef.current = true;
+      onFirstFrame();
+    }
+  });
+  return null;
+}
+
+const PROGRESSIVE_STAGE_LABELS: Record<number, string> = {
+  1: 'Initializing 3D WebGL renderer & camera',
+  2: 'Rendering 3D terrain & natural lighting',
+  3: 'Streaming kingdom buildings & landmarks',
+  4: 'Streaming forest vegetation & villagers',
+  5: 'Finalizing sky atmosphere & details',
+};
 
 function detectWebGLAvailable(): boolean {
   if (typeof window === 'undefined') return true;
@@ -157,7 +201,12 @@ export default function KingdomWorld3D() {
   const [webglSupported, setWebglSupported] = useState<boolean>(true);
   const [contextLost, setContextLost] = useState<boolean>(false);
   const [tabHidden, setTabHidden] = useState<boolean>(false);
-  const [quality, setQuality] = useState<GraphicsQuality>('medium');
+  const [quality, setQuality] = useState<GraphicsQuality>('low');
+  const [safeGraphicsMode, setSafeGraphicsMode] = useState<boolean>(false);
+  const [canvasKey, setCanvasKey] = useState<number>(0);
+  const [loadStage, setLoadStage] = useState<number>(1);
+  const [firstFrameReady, setFirstFrameReady] = useState<boolean>(false);
+  const [initStalled, setInitStalled] = useState<boolean>(false);
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
   const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false); // Strictly hidden by default
   const [selectedBuilding, setSelectedBuilding] = useState<KingdomBuildingDefinition | null>(null);
@@ -201,7 +250,28 @@ export default function KingdomWorld3D() {
 
   useEffect(() => {
     setWebglSupported(detectWebGLAvailable());
-    setQuality(detectInitialGraphicsQuality());
+    const detectedQuality = detectInitialGraphicsQuality();
+    setQuality(detectedQuality);
+
+    // Progressive 5-stage 3D loader so Android WebView renders genuine 3D terrain in < 2s
+    const tStage2 = setTimeout(() => setLoadStage((s) => Math.max(s, 2)), 60);
+    const tStage3 = setTimeout(() => {
+      setLoadStage((s) => Math.max(s, 3));
+      STAGE3_CORE_GLBS.forEach((url) => {
+        try { useGLTF.preload(url); } catch {}
+      });
+    }, 180);
+    const tStage4 = setTimeout(() => {
+      setLoadStage((s) => Math.max(s, 4));
+      STAGE4_FLORA_GLBS.forEach((url) => {
+        try { useGLTF.preload(url); } catch {}
+      });
+    }, 450);
+    const tStage5 = setTimeout(() => setLoadStage((s) => Math.max(s, 5)), 850);
+    // Watchdog: if first WebGL frame hasn't rendered in 10s, offer explicit recovery
+    const tWatchdog = setTimeout(() => {
+      setInitStalled(true);
+    }, 10000);
 
     const engine = new WorldAudioEngine();
     audioRef.current = engine;
@@ -276,6 +346,11 @@ export default function KingdomWorld3D() {
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener(ANDROID_LIFECYCLE_EVENT, onAndroidLifecycle);
     return () => {
+      clearTimeout(tStage2);
+      clearTimeout(tStage3);
+      clearTimeout(tStage4);
+      clearTimeout(tStage5);
+      clearTimeout(tWatchdog);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener(ANDROID_LIFECYCLE_EVENT, onAndroidLifecycle);
       engine.dispose();
@@ -529,11 +604,12 @@ export default function KingdomWorld3D() {
       onPointerDown={handleFirstGestureAudio}
     >
       {/* =====================================================================
-          GENUINE REAL-TIME 3D WEBGL CANVAS (All 4 Presets Genuine 3D!)
+          GENUINE REAL-TIME 3D WEBGL CANVAS (Progressive 5-Stage Loader!)
           ===================================================================== */}
       <Canvas
-        shadows={presetConfig.shadowsEnabled ? 'percentage' : false}
-        dpr={[1, presetConfig.maxDpr]}
+        key={canvasKey}
+        shadows={!safeGraphicsMode && presetConfig.shadowsEnabled ? 'percentage' : false}
+        dpr={safeGraphicsMode ? 1 : [1, presetConfig.maxDpr]}
         frameloop={tabHidden ? 'demand' : 'always'}
         camera={{
           position: CAMERA_PRESETS.aerial.position,
@@ -542,12 +618,13 @@ export default function KingdomWorld3D() {
           far: 260,
         }}
         gl={{
-          antialias: quality !== 'low',
-          powerPreference: 'high-performance',
+          antialias: !safeGraphicsMode && quality !== 'low',
+          powerPreference: safeGraphicsMode || quality === 'low' ? 'default' : 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 0.94,
+          toneMappingExposure: 0.96,
         }}
         onCreated={({ gl }) => {
+          setLoadStage((s) => Math.max(s, 2));
           const dom = gl.domElement;
           dom.addEventListener(
             'webglcontextlost',
@@ -563,6 +640,12 @@ export default function KingdomWorld3D() {
           setSelectedBuilding(null);
         }}
       >
+        <FirstFrameProbe
+          onFirstFrame={() => {
+            setFirstFrameReady(true);
+            setInitStalled(false);
+          }}
+        />
         <color attach="background" args={[envLighting.backgroundHex]} />
         <fog attach="fog" args={[envLighting.fogHex, envLighting.fogNear, envLighting.fogFar]} />
 
@@ -579,20 +662,23 @@ export default function KingdomWorld3D() {
           />
         )}
 
-        <Suspense fallback={null}>
-          <Environment
-            files="/world3d/env/kingdom_daylight_1k.hdr"
-            background={false}
-            environmentIntensity={envLighting.envIntensity}
-          />
-        </Suspense>
+        {/* Stage 5: Optional 1K HDRI IBL (skipped in Low / Safe mode to avoid Android WebView PMREM stalls) */}
+        {loadStage >= 5 && !safeGraphicsMode && quality !== 'low' && (
+          <Suspense fallback={null}>
+            <Environment
+              files="/world3d/env/kingdom_daylight_1k.hdr"
+              background={false}
+              environmentIntensity={envLighting.envIntensity}
+            />
+          </Suspense>
+        )}
 
         <hemisphereLight args={[envLighting.hemiSky, envLighting.hemiGround, envLighting.hemiIntensity]} />
         <directionalLight
           position={envLighting.sunPosition}
           intensity={envLighting.sunIntensity}
           color={envLighting.sunColor}
-          castShadow={presetConfig.shadowsEnabled}
+          castShadow={!safeGraphicsMode && presetConfig.shadowsEnabled}
           shadow-mapSize={[presetConfig.shadowMapSize, presetConfig.shadowMapSize]}
           shadow-camera-left={-42}
           shadow-camera-right={42}
@@ -605,57 +691,163 @@ export default function KingdomWorld3D() {
         />
         <directionalLight position={[-26, 16, -20]} intensity={envLighting.rimIntensity} color={envLighting.rimColor} />
 
-        <Suspense fallback={null}>
+        {/* Stage 2: Genuine 3D Terrain & Water (renders instant procedural terrain fallback while CC0 PBR textures stream) */}
+        <Suspense fallback={<ProceduralBaseTerrain3D />}>
           <TerrainAndWater3D preset={presetConfig} reducedMotion={reducedMotion} />
-          <ForestInstanced3D preset={presetConfig} reducedMotion={reducedMotion} />
-          <SettlementBuildings3D
-            selectedId={selectedBuilding?.id ?? null}
-            onSelect={handleSelectBuilding}
-            preset={presetConfig}
-            playerLevel={previewLevel !== null ? previewLevel : Math.max(5, levelSnap.level)}
-            buildingTiers={effectiveBuildingTiers}
-            nightGlowFactor={envLighting.nightGlowFactor}
-            upgradingBuildingId={upgradingBuildingId}
-            reducedMotion={reducedMotion}
-          />
-          <AnimatedVillagers3D
-            shadowsEnabled={presetConfig.shadowsEnabled}
-            reducedMotion={reducedMotion}
-            primaryVillagerPosRef={primaryVillagerPosRef}
-            playerLevel={previewLevel !== null ? previewLevel : Math.max(5, levelSnap.level)}
-            maxVillagers={presetConfig.id === 'low' ? 3 : 6}
-            celebrating={celebrating}
-            isNight={kingdom.timeOfDay === 'night'}
-          />
-          <LivingWorldAnimations3D
-            preset={presetConfig}
-            reducedMotion={reducedMotion}
-            celebrationActive={celebrating}
-            playerLevel={levelSnap.level}
-            nightGlowFactor={envLighting.nightGlowFactor}
-          />
-          <WeatherEffects3D
-            rainDropCount={envLighting.rainDropCount}
-            showStars={envLighting.showStars}
-            reducedMotion={reducedMotion}
-          />
-          {presetConfig.enableAtmosphereMotes && kingdom.weather === 'clear' && (
-            <SunlitAtmosphereMotes
-              count={presetConfig.id === 'ultra' ? 140 : 80}
+        </Suspense>
+
+        {/* Stage 3: Essential Kingdom Buildings (independent Suspense — never blocks Stage 2 terrain!) */}
+        {loadStage >= 3 && (
+          <Suspense fallback={null}>
+            <SettlementBuildings3D
+              selectedId={selectedBuilding?.id ?? null}
+              onSelect={handleSelectBuilding}
+              preset={presetConfig}
+              playerLevel={previewLevel !== null ? previewLevel : Math.max(5, levelSnap.level)}
+              buildingTiers={effectiveBuildingTiers}
+              nightGlowFactor={envLighting.nightGlowFactor}
+              upgradingBuildingId={upgradingBuildingId}
               reducedMotion={reducedMotion}
             />
-          )}
-        </Suspense>
+          </Suspense>
+        )}
+
+        {/* Stage 4: Instanced Forest & Animated Villagers (independent Suspense boundaries) */}
+        {loadStage >= 4 && (
+          <Suspense fallback={null}>
+            <ForestInstanced3D preset={presetConfig} reducedMotion={reducedMotion} />
+          </Suspense>
+        )}
+        {loadStage >= 4 && (
+          <Suspense fallback={null}>
+            <AnimatedVillagers3D
+              shadowsEnabled={!safeGraphicsMode && presetConfig.shadowsEnabled}
+              reducedMotion={reducedMotion}
+              primaryVillagerPosRef={primaryVillagerPosRef}
+              playerLevel={previewLevel !== null ? previewLevel : Math.max(5, levelSnap.level)}
+              maxVillagers={presetConfig.id === 'low' || safeGraphicsMode ? 3 : 6}
+              celebrating={celebrating}
+              isNight={kingdom.timeOfDay === 'night'}
+            />
+          </Suspense>
+        )}
+
+        {/* Stage 5: Environmental animations, weather & atmospheric motes */}
+        {loadStage >= 5 && (
+          <Suspense fallback={null}>
+            <LivingWorldAnimations3D
+              preset={presetConfig}
+              reducedMotion={reducedMotion}
+              celebrationActive={celebrating}
+              playerLevel={levelSnap.level}
+              nightGlowFactor={envLighting.nightGlowFactor}
+            />
+            <WeatherEffects3D
+              rainDropCount={envLighting.rainDropCount}
+              showStars={envLighting.showStars}
+              reducedMotion={reducedMotion}
+            />
+            {!safeGraphicsMode && presetConfig.enableAtmosphereMotes && kingdom.weather === 'clear' && (
+              <SunlitAtmosphereMotes
+                count={presetConfig.id === 'ultra' ? 140 : 80}
+                reducedMotion={reducedMotion}
+              />
+            )}
+          </Suspense>
+        )}
 
         <CameraRig3D goal={cameraGoal} quality={quality} onDiagnostics={setDiagnostics} />
       </Canvas>
 
+      {/* Progressive Loading Progress Card (clears immediately on first rendered 3D frame; never blank/black!) */}
+      {!firstFrameReady && !contextLost && (
+        <div
+          data-testid="world-progressive-loader"
+          className="absolute inset-0 z-30 bg-gradient-to-b from-[#16364d]/92 via-[#1d4a41]/90 to-[#122620]/95 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="max-w-sm w-full rounded-2xl bg-slate-950/85 border border-emerald-400/30 p-5 text-white shadow-2xl space-y-3">
+            <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
+              <span>Loading 3D Kingdom</span>
+              <span>Stage {loadStage} / 5</span>
+            </div>
+            <p className="text-xs text-slate-200">{PROGRESSIVE_STAGE_LABELS[loadStage]}</p>
+            <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                style={{ width: `${Math.min(100, loadStage * 20)}%` }}
+              />
+            </div>
+            {initStalled && (
+              <div className="pt-2 space-y-2 border-t border-slate-800">
+                <p className="text-[11px] text-amber-200">
+                  3D initialization is taking longer than expected on this device.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInitStalled(false);
+                      setLoadStage(1);
+                      setCanvasKey((k) => k + 1);
+                    }}
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer"
+                  >
+                    Retry 3D
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSafeGraphicsMode(true);
+                      setQuality('low');
+                      setInitStalled(false);
+                      setLoadStage(1);
+                      setCanvasKey((k) => k + 1);
+                    }}
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white cursor-pointer"
+                  >
+                    Safe 3D Mode
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* WebGL Context-Lost Recovery Banner */}
       {contextLost && (
-        <div className="absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="max-w-sm rounded-xl bg-slate-900 border border-amber-400/40 p-5 text-center space-y-2">
-            <p className="text-sm font-semibold text-amber-200">Restoring 3D Graphics Context…</p>
-            <p className="text-xs text-slate-300">Resuming automatically once WebGL restores.</p>
+        <div className="absolute inset-0 z-40 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="max-w-sm rounded-2xl bg-slate-900 border border-amber-400/40 p-5 text-center space-y-3">
+            <p className="text-sm font-semibold text-amber-200">3D Graphics Context Paused</p>
+            <p className="text-xs text-slate-300">
+              WebGL paused due to device memory pressure or backgrounding. You can retry or switch to Safe 3D Graphics Mode.
+            </p>
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setContextLost(false);
+                  setFirstFrameReady(false);
+                  setCanvasKey((k) => k + 1);
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSafeGraphicsMode(true);
+                  setQuality('low');
+                  setContextLost(false);
+                  setFirstFrameReady(false);
+                  setCanvasKey((k) => k + 1);
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white cursor-pointer"
+              >
+                Safe Graphics Mode
+              </button>
+            </div>
           </div>
         </div>
       )}

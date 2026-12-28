@@ -29,24 +29,24 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPresetConfig> = {
   low: {
     id: 'low',
     label: 'Low (3D)',
-    description: 'Optimized mobile/iGPU genuine 3D (1x DPR, LOD1 trees, lean flora, 1024px shadows)',
+    description: 'Optimized mobile/Android WebView genuine 3D (1x DPR, LOD1 trees, lean flora, fast lighting)',
     maxDpr: 1.0,
-    shadowsEnabled: true,
-    shadowMapSize: 1024,
+    shadowsEnabled: false,
+    shadowMapSize: 512,
     envIntensity: 0.36,
     enableTerrainNormalMaps: false,
     enableAtmosphereMotes: false,
-    terrainSegments: 72,
-    oakTreeCount: 28,
-    birchTreeCount: 16,
-    pineTreeCount: 34,
-    bushCount: 32,
-    fernCount: 40,
-    boulderCount: 24,
-    grassClusterCount: 160,
+    terrainSegments: 64,
+    oakTreeCount: 24,
+    birchTreeCount: 14,
+    pineTreeCount: 28,
+    bushCount: 28,
+    fernCount: 32,
+    boulderCount: 20,
+    grassClusterCount: 120,
     useForestLod1: true,
-    waterfallParticleCount: 20,
-    chimneySmokeCount: 10,
+    waterfallParticleCount: 16,
+    chimneySmokeCount: 8,
     waterWaveDetail: 1,
     fogNear: 74,
     fogFar: 195,
@@ -270,7 +270,12 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPresetSpec> = {
 export function detectInitialGraphicsQuality(): GraphicsQuality {
   if (typeof window === 'undefined') return 'medium';
   const cores = navigator.hardwareConcurrency || 4;
+  const deviceMemory = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+  const ua = navigator.userAgent || '';
+  const isAndroidOrMobileUa = /Android|Mobile|iPhone|iPad|wv\b/i.test(ua);
   const isSmallViewport = window.innerWidth < 768;
-  if (isSmallViewport || cores <= 4) return 'low';
+  if (isAndroidOrMobileUa || isSmallViewport || cores <= 4 || (typeof deviceMemory === 'number' && deviceMemory <= 4)) {
+    return 'low';
+  }
   return 'medium';
 }

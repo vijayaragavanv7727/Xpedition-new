@@ -26,6 +26,7 @@ export default function ConceptClassPage() {
   return (
     <ClassRoute
       rawConceptId={rawId}
+      rawQuery={searchParams?.get('q')}
       rawIntent={searchParams?.get('intent')}
       rawStep={searchParams?.get('step')}
       backHref="/learn"

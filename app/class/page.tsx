@@ -16,6 +16,7 @@ function ClassPageContent() {
   return (
     <ClassRoute
       rawConceptId={searchParams.get('concept')}
+      rawQuery={searchParams.get('q')}
       rawIntent={searchParams.get('intent')}
       rawStep={searchParams.get('step')}
       backHref="/learn"

@@ -2,32 +2,24 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { getStoreData, UserStoreData } from '@/lib/store';
-import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { getCachedAuthUser, type CachedAuthUser } from '@/lib/cache/userSessionCache';
 import { resolveHomeDashboardData } from '@/lib/home/homeDashboardModel';
 import { HomeDesktopSidebar, HomeMobileBottomNav } from '@/components/home/HomeNavigation';
 import { HomeDashboardView } from '@/components/home/HomeDashboardView';
 
 export default function HomePage() {
   const [storeData, setStoreData] = useState<UserStoreData | null>(null);
-  const [authUser, setAuthUser] = useState<{
-    id?: string;
-    user_metadata?: { full_name?: string; name?: string };
-    email?: string;
-  } | null>(null);
+  const [authUser, setAuthUser] = useState<CachedAuthUser | null>(null);
 
   useEffect(() => {
     setStoreData(getStoreData());
-
-    if (isSupabaseConfigured && supabase) {
-      supabase.auth
-        .getSession()
-        .then(({ data }) => {
-          if (data?.session?.user) {
-            setAuthUser(data.session.user);
-          }
-        })
-        .catch(() => {});
-    }
+    let active = true;
+    void getCachedAuthUser().then((user) => {
+      if (active && user) setAuthUser(user);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const dashboardData = useMemo(() => {
