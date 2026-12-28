@@ -16,7 +16,15 @@ import crypto from 'crypto';
 import zlib from 'zlib';
 import type { XiraDocumentChunk, XiraDocumentRecord } from './types';
 
-const pdfParse = require('pdf-parse');
+// Lazy-loaded inside extractDocumentRecord() ONLY when parsing PDFs so Next.js/Vercel
+// serverless routes (/api/xira/workspace/chat, /documents, /exam-prep) never trigger
+// pdf-parse/index.js's debug-mode ENOENT read of './test/data/05-versions-space.pdf'.
+async function parsePdfBufferSafe(buffer: Buffer): Promise<{ numpages?: number; text?: string }> {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const mod = require('pdf-parse/lib/pdf-parse.js');
+  const fn = mod?.default || mod;
+  return fn(buffer);
+}
 
 export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024; // 8 MB
 export const MAX_DOCUMENT_PAGES = 120;
@@ -314,7 +322,7 @@ export async function extractDocumentRecord(params: {
 
   if (kind === 'pdf') {
     try {
-      const parsed = await pdfParse(buffer);
+      const parsed = await parsePdfBufferSafe(buffer);
       pageCount = Math.max(1, Number(parsed?.numpages) || 1);
       if (pageCount > MAX_DOCUMENT_PAGES) {
         return {
