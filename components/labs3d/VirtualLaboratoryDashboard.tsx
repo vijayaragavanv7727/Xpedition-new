@@ -21,7 +21,7 @@ import {
   FlaskConical,
   Cpu,
   ArrowRight,
-  WifiOff,
+  Download,
   AlertTriangle,
   Activity,
   Sparkles,
@@ -447,8 +447,8 @@ export const VirtualLaboratoryDashboard: React.FC = () => {
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/5">
-                          <WifiOff className="w-3 h-3" />
-                          Offline Ready
+                          <Download className="w-3 h-3" />
+                          Available to Download
                         </span>
                       )}
                     </div>

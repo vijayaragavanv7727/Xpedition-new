@@ -78,7 +78,7 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
     getDefaultParamsForExperiment(experiment)
   );
   const [mode, setMode] = useState<LabExecutionMode>('guided');
-  const [quality, setQuality] = useState<LabGraphicsQuality>('medium');
+  const [quality, setQuality] = useState<LabGraphicsQuality>('low');
   const [paused, setPaused] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [stepIdx, setStepIdx] = useState(0);

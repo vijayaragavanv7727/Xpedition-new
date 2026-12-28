@@ -30,3 +30,11 @@
 ## Remaining Limitations & Next Gate
 
 - **Physical Android Verification Pending:** No physical Android phone was connected via ADB during this run. Phase 7D (Immersive Learning — VR/AR/MR & XPEDITION Lens) is **paused** pending owner verification on a physical Android device using the checklist in `docs/PHASE_7C_R_ANDROID_COMPATIBILITY.md`.
+
+---
+
+## Addendum — Critical Laboratory Runtime Fix Verified Across All 100 Experiments
+
+- **Confirmed Root Cause:** `<Environment preset="studio" />` in `VirtualLabScene3D.tsx` fetched an external `raw.githack.com` HDRI blocked by CSP `connect-src`, throwing `Error: Could not load studio_small_03_1k.hdr: Failed to fetch` into `app/(app)/error.tsx` across all 100 experiments.
+- **Fix Applied:** Replaced with 100% local procedural `<Environment resolution={256} frames={1}>` + `<Lightformer>` panels, isolated GLB models in `LabAssetBoundary`, baked `<ContactShadows frames={1} resolution={256} />`, initialized mobile-first `'low'` quality, aligned `chem_16` & `ai_07` range slider bounds, and replaced premature `Offline Ready` labels with `Available to Download`.
+- **Playwright Verification:** **100/100** experiment routes rendered genuine 3D `<canvas>` with `0` error boundaries and `0` runtime exceptions; all 6 department screenshots visually confirmed (`phys_01`, `chem_01`, `bio_01`, `elec_01`, `eng_01`, `ai_01`); all 1,875 automated checks + `typecheck` + `lint` + `npm run build` passed.

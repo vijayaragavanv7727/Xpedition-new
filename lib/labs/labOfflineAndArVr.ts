@@ -72,10 +72,10 @@ export const LAB_GRAPHICS_PRESETS: Readonly<Record<LabGraphicsQuality, LabGraphi
 });
 
 export function detectInitialLabGraphicsQuality(): LabGraphicsQuality {
-  if (typeof window === 'undefined') return 'medium';
+  if (typeof window === 'undefined') return 'low';
   const cores = navigator.hardwareConcurrency || 4;
-  const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
-  if (isMobile) return cores >= 6 ? 'medium' : 'low';
+  const isMobile = /Android|iPhone|iPad|Mobile|wv\b/i.test(navigator.userAgent || '') || window.innerWidth < 768;
+  if (isMobile) return 'low';
   return cores >= 8 ? 'high' : 'medium';
 }
 

@@ -15,7 +15,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { ContactShadows, Environment, OrbitControls, useGLTF } from '@react-three/drei';
+import { ContactShadows, Environment, Lightformer, OrbitControls, useGLTF } from '@react-three/drei';
 import { getDepartmentMeta, getInstrumentById } from '@/lib/labs/instrumentRegistry';
 import { LAB_GRAPHICS_PRESETS } from '@/lib/labs/labOfflineAndArVr';
 import { ANDROID_LIFECYCLE_EVENT } from '@/lib/android/nativeBridge';
@@ -27,6 +27,26 @@ interface VirtualLabScene3DProps {
   quality: LabGraphicsQuality;
   paused: boolean;
   onSelectInstrument?: (instrumentName: string) => void;
+}
+
+class LabAssetBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.warn('[VirtualLabScene3D] Apparatus asset fallback:', error);
+  }
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
 }
 
 function LabGlbModel({
@@ -378,7 +398,7 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
         camera={{ position: [0.35, 1.55, 1.75], fov: 44, near: 0.05, far: 40 }}
         gl={{
           antialias: preset.antialias,
-          powerPreference: 'high-performance',
+          powerPreference: quality === 'low' ? 'default' : 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.05,
         }}
@@ -401,33 +421,73 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
         />
         <pointLight position={[-1.8, 2.6, 1.2]} intensity={0.45} color="#E0F2FE" />
 
-        <Suspense fallback={null}>
-          {quality !== 'low' && (
-            <Environment preset="studio" environmentIntensity={preset.envMapIntensity * 0.45} />
-          )}
-          <UniversityLabEnvironment
-            departmentId={experiment.department}
-            shadowsEnabled={preset.shadowsEnabled}
-          />
-          {apparatusList.map((inst, idx) => (
-            <LabGlbModel
-              key={inst.id}
-              modelKey={inst.glbModelKey}
-              position={slots[idx] || [0, benchY, 0]}
-              scale={idx === 0 ? 1.15 : 0.95}
-              onClick={() => onSelectInstrument?.(inst.name)}
+        {/* 100% Local Procedural University Lab Studio IBL (Zero external CDN / zero CSP failures) */}
+        {quality !== 'low' && (
+          <Environment resolution={256} frames={1} environmentIntensity={preset.envMapIntensity * 0.55}>
+            <Lightformer
+              form="rect"
+              intensity={2.2}
+              color="#FFFFFF"
+              position={[0, 4, 0]}
+              rotation={[Math.PI / 2, 0, 0]}
+              scale={[5, 1.8, 1]}
             />
-          ))}
-          <ScientificVisualEffects3D
-            experiment={experiment}
-            simulation={simulation}
-            paused={paused}
-            particleCount={preset.particleCount}
-          />
-          {preset.shadowsEnabled && (
-            <ContactShadows position={[0, benchY + 0.002, 0]} opacity={0.35} scale={2.5} blur={1.8} />
-          )}
-        </Suspense>
+            <Lightformer
+              form="rect"
+              intensity={1.1}
+              color="#E0F2FE"
+              position={[-3.5, 2, 1.5]}
+              rotation={[0, Math.PI / 2, 0]}
+              scale={[3.5, 2, 1]}
+            />
+            <Lightformer
+              form="rect"
+              intensity={0.9}
+              color="#F8FAFC"
+              position={[3.5, 2, -0.5]}
+              rotation={[0, -Math.PI / 2, 0]}
+              scale={[3.5, 2, 1]}
+            />
+          </Environment>
+        )}
+
+        <UniversityLabEnvironment
+          departmentId={experiment.department}
+          shadowsEnabled={preset.shadowsEnabled}
+        />
+
+        {apparatusList.map((inst, idx) => (
+          <LabAssetBoundary key={inst.id}>
+            <Suspense fallback={null}>
+              <LabGlbModel
+                modelKey={inst.glbModelKey}
+                position={slots[idx] || [0, benchY, 0]}
+                scale={idx === 0 ? 1.15 : 0.95}
+                onClick={() => onSelectInstrument?.(inst.name)}
+              />
+            </Suspense>
+          </LabAssetBoundary>
+        ))}
+
+        <ScientificVisualEffects3D
+          experiment={experiment}
+          simulation={simulation}
+          paused={paused}
+          particleCount={preset.particleCount}
+        />
+
+        {preset.shadowsEnabled && (
+          <Suspense fallback={null}>
+            <ContactShadows
+              position={[0, benchY + 0.002, 0]}
+              opacity={0.35}
+              scale={2.5}
+              blur={1.8}
+              frames={1}
+              resolution={256}
+            />
+          </Suspense>
+        )}
 
         <OrbitControls
           target={[0, 1.05, 0]}

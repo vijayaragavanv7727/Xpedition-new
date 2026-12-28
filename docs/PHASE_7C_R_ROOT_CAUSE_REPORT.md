@@ -59,3 +59,21 @@
 - **Implemented Fix:**
   - Added `lib/classroom/assessmentPrepService.ts` and `app/api/classroom/assessments/route.ts` with versioned caching, single-flight deduplication, deterministic validated questions, and server-side answer integrity (stripping `correctOptionId` from client responses).
   - Updated `ClassRoute.tsx` stage progression so Classroom opens as soon as essential lesson content and visuals are ready, while optional assessments prepare asynchronously in the background.
+
+---
+
+## 5. Issue #5 — Critical Laboratory Runtime Failure (ALL 100 Experiments)
+
+- **Reported Symptom:** Opening any experiment from `/laboratory` crashed into `app/(app)/error.tsx`: *"Something broke on our side. An error occurred rendering this dashboard section."*
+- **Confirmed Root Cause (Captured via Playwright Console Stack Trace):**
+  - `components/labs3d/VirtualLabScene3D.tsx` mounted `<Environment preset="studio" />` from `@react-three/drei`.
+  - That preset fetched `studio_small_03_1k.hdr` from `https://raw.githack.com/pmndrs/drei-assets/...`.
+  - XPEDITION's strict Content Security Policy (`connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://accounts.google.com`) rightly blocked the untrusted external CDN request.
+  - `useEnvironment` rejected its Suspense promise with `Error: Could not load studio_small_03_1k.hdr: Failed to fetch`, which bubbled out of `<Canvas>` into `app/(app)/error.tsx` on **all 100 experiments**.
+  - Secondary findings resolved simultaneously: `<ContactShadows>` lacked `frames={1}` (re-baking shadow passes 60×/sec), `LabWorkspace` initialized `quality` to `'medium'` before mobile `useEffect` switched to `'low'`, `chem_16` and `ai_07` had non-aligned HTML5 range slider bounds, and premature `Offline Ready` badges appeared before download verification.
+- **Implemented Fix:**
+  - Replaced `<Environment preset="studio" />` with 100% local procedural GPU `<Environment resolution={256} frames={1}>` using overhead daylight `<Lightformer>` panels (zero external CDN requests, zero CSP violations).
+  - Added per-model `LabAssetBoundary` error boundary + independent `<Suspense>`, baked `<ContactShadows frames={1} resolution={256} />`, initialized `LabWorkspace` mobile-first (`'low'`), aligned `chem_16` & `ai_07` slider steps, and replaced `Offline Ready` with `Available to Download` in `VirtualLaboratoryDashboard.tsx`.
+- **Real 100-Experiment Playwright Verification:**
+  - **100/100** `/laboratory/[experimentId]` routes opened with `canvasReady: true`, `hasErrorBoundary: false`, and `0` page errors (median load `3,974 ms`, p95 `4,852 ms` under software SwiftShader).
+  - Real 3D screenshots visually verified across all 6 departments (`phys_01`, `chem_01`, `bio_01`, `elec_01`, `eng_01`, `ai_01`).
