@@ -24,10 +24,8 @@ import {
   UNTRUSTED_INPUT_SECURITY_RULE,
 } from '@/lib/security/piiScrubber';
 import { reasonAboutQuery } from '@/lib/xira/reason/mathEngine';
-import {
-  formatUntrustedDocumentContext,
-  retrieveRelevantChunks,
-} from '@/lib/xira/workspace/documentRetrieval';
+import { executeBoundedAgentPipeline } from '@/lib/xira/agents/agentOrchestrator';
+import { buildIntelligentTutorPlan, type TutoringStyle } from '@/lib/xira/tutoring/intelligentTutorEngine';
 import { runEducationalResearch } from '@/lib/xira/workspace/researchEngine';
 import type { XiraCitation, XiraDocumentRecord, XiraWorkspaceMode } from '@/lib/xira/workspace/types';
 
@@ -274,12 +272,39 @@ export async function POST(request: Request) {
         content: scrubPii(m.content, 1000),
       }));
 
-    // Document chunk retrieval (if user attached documents and consented)
-    const attachedDocs: XiraDocumentRecord[] = Array.isArray(body.documents)
+    // Document chunk retrieval & bounded agent orchestration (owner-isolated Hybrid RAG + Neuro-Symbolic + Verification)
+    const attachedDocs: Array<XiraDocumentRecord & { ownerId?: string }> = Array.isArray(body.documents)
       ? body.documents.slice(0, 5)
       : [];
-    const docExcerpts = attachedDocs.length > 0 ? retrieveRelevantChunks(attachedDocs, userMessage, 5) : [];
-    const documentContextBlock = formatUntrustedDocumentContext(docExcerpts);
+
+    const agentOutput = executeBoundedAgentPipeline({
+      query: userMessage,
+      userId: user.id,
+      explicitMode: rawMode,
+      documents: attachedDocs,
+      inClassroom: Boolean(body.classroomContext),
+    });
+
+    const docExcerpts = (agentOutput.ragResult?.passages || []).map((p) => ({
+      documentName: p.documentName,
+      pageNumber: p.pageNumber,
+      content: p.compressedExcerpt || p.content,
+    }));
+
+    const tutorStyle: TutoringStyle | undefined =
+      body.tutorStyle === 'socratic' ||
+      body.tutorStyle === 'worked_example' ||
+      body.tutorStyle === 'hint_ladder' ||
+      body.tutorStyle === 'real_life_application' ||
+      body.tutorStyle === 'direct_step_by_step'
+        ? body.tutorStyle
+        : undefined;
+
+    const tutorPlan = buildIntelligentTutorPlan({
+      query: userMessage,
+      preferredStyle: tutorStyle,
+      classroomContext: body.classroomContext || undefined,
+    });
 
     // Live source-grounded research when mode === 'research'
     let citations: XiraCitation[] = [];
@@ -311,10 +336,16 @@ export async function POST(request: Request) {
       }
     }
 
-    // Deterministic math verification when applicable
-    const mathCheck = reasonAboutQuery(userMessage);
-    const mathVerificationBlock = mathCheck?.verified
-      ? `DETERMINISTIC MATH VERIFICATION: ${mathCheck.resultText} (Steps: ${mathCheck.steps.map((s) => `${s.label}: ${s.expression}`).join(' -> ')})`
+    // Deterministic math/science verification (Neuro-Symbolic primary, legacy fallback)
+    const verifiedNeuro = agentOutput.neuroSymbolicResult?.verified ? agentOutput.neuroSymbolicResult : null;
+    const legacyMathCheck = !verifiedNeuro ? reasonAboutQuery(userMessage) : null;
+    const verifiedMathSummary = verifiedNeuro
+      ? `${verifiedNeuro.resultText} (${verifiedNeuro.domain}/${verifiedNeuro.operation})`
+      : legacyMathCheck?.verified
+        ? legacyMathCheck.resultText
+        : null;
+    const mathVerificationBlock = verifiedMathSummary
+      ? `DETERMINISTIC VERIFICATION: ${verifiedMathSummary}`
       : '';
 
     const citationsPromptBlock =
@@ -341,8 +372,9 @@ export async function POST(request: Request) {
       'Formatting: Use clean Markdown with clear headings, bullet points, tables when comparing concepts, fenced code blocks with language tags for code, and LaTeX math ($...$ or $$...$$) for equations.',
       'Pedagogy: Teach clearly with intuition first, then structured explanation, worked example, and a brief check-for-understanding question when helpful.',
       UNTRUSTED_INPUT_SECURITY_RULE,
+      tutorPlan.systemPromptDirectives,
+      agentOutput.systemContextAddendum,
       mathVerificationBlock,
-      documentContextBlock,
       citationsPromptBlock,
     ]
       .filter(Boolean)
@@ -377,7 +409,7 @@ export async function POST(request: Request) {
           mode,
           citations,
           docExcerpts,
-          mathResult: mathCheck?.verified ? mathCheck.resultText : null,
+          mathResult: verifiedMathSummary,
         });
       }
     }
@@ -394,6 +426,23 @@ export async function POST(request: Request) {
         model,
         mode,
         citations,
+        agentPlan: {
+          primaryAgent: agentOutput.plan.primaryAgent,
+          supportingAgents: agentOutput.plan.supportingAgents,
+          isSimpleFastPath: agentOutput.plan.isSimpleFastPath,
+          verificationPassed: agentOutput.verificationPassed,
+        },
+        neuroSymbolic: verifiedNeuro
+          ? {
+              verified: verifiedNeuro.verified,
+              domain: verifiedNeuro.domain,
+              operation: verifiedNeuro.operation,
+              resultText: verifiedNeuro.resultText,
+              source: verifiedNeuro.source,
+            }
+          : null,
+        ragConfidence: agentOutput.ragResult?.confidence ?? 'none',
+        tutorDifficulty: tutorPlan.resolvedDifficulty,
         documentReferences: docExcerpts.map((d) => ({
           documentName: d.documentName,
           pageNumber: d.pageNumber,

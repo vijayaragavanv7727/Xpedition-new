@@ -650,3 +650,78 @@ export class ConceptKnowledgeGraph {
 }
 
 export const defaultConceptKnowledgeGraph = new ConceptKnowledgeGraph();
+
+
+// ============================================================================
+// XPEDITION Phase 7B.1 — Rich Typed Knowledge Graph Relationships & Interactive Map
+// ============================================================================
+
+export type KnowledgeEdgeRelation =
+  | 'prerequisite'
+  | 'subtopic'
+  | 'related'
+  | 'application'
+  | 'misconception'
+  | 'formula'
+  | 'experiment'
+  | 'assessment'
+  | 'curriculum_outcome'
+  | 'practical_skill';
+
+export interface TypedKnowledgeEdge {
+  from: string;
+  to: string;
+  relation: KnowledgeEdgeRelation;
+  label: string;
+  crossDisciplinary?: boolean;
+}
+
+export const PHASE_7B_TYPED_RELATIONSHIPS: readonly TypedKnowledgeEdge[] = Object.freeze([
+  { from: 'calculus_derivatives', to: 'gradient_descent', relation: 'prerequisite', label: 'Derivatives power gradient updates', crossDisciplinary: true },
+  { from: 'calculus_derivatives', to: 'kinematics_motion', relation: 'application', label: 'Instantaneous velocity & acceleration', crossDisciplinary: true },
+  { from: 'probability_basics', to: 'machine_learning_basics', relation: 'prerequisite', label: 'Statistical inference foundation', crossDisciplinary: true },
+  { from: 'neural_network_basics', to: 'activation_functions', relation: 'subtopic', label: 'Non-linearity in neural layers' },
+  { from: 'kinematics_motion', to: 'velocity_acceleration_confusion', relation: 'misconception', label: 'Constant velocity vs acceleration pitfall' },
+  { from: 'kinematics_motion', to: 'formula_v_u_at', relation: 'formula', label: 'v = u + a·t' },
+  { from: 'photosynthesis', to: 'lab_photosynthesis_light_co2', relation: 'experiment', label: 'Light & CO2 oxygen-yield virtual lab' },
+  { from: 'electromagnetic_induction', to: 'world_power_station', relation: 'application', label: 'Hydroelectric generator power station', crossDisciplinary: true },
+  { from: 'python_variables', to: 'python_assignment_vs_equality', relation: 'misconception', label: 'Assignment (=) vs equality (==)' },
+  { from: 'python_oop', to: 'polymorphism', relation: 'practical_skill', label: 'Extensible interface design' },
+  { from: 'neural_network_basics', to: 'assess_nn_backprop', relation: 'assessment', label: 'Verified gradient & activation check' },
+  { from: 'algebra_basics', to: 'outcome_linear_isolation', relation: 'curriculum_outcome', label: 'Solve linear equations accurately' },
+]);
+
+export function getTypedEdgesForConcept(conceptSlug: string): TypedKnowledgeEdge[] {
+  const norm = normalizeConceptId(conceptSlug);
+  return PHASE_7B_TYPED_RELATIONSHIPS.filter((e) => e.from === norm || e.to === norm);
+}
+
+export function buildInteractiveKnowledgeMap(masteryBySlug: Record<string, number> = {}): {
+  nodes: Array<{ id: string; title: string; subject: string; difficulty: string; masteryPct: number }>;
+  edges: TypedKnowledgeEdge[];
+} {
+  const baseNodes = CORE_GRAPH_SEED.map((n) => ({
+    id: n.conceptSlug,
+    title: n.title,
+    subject: n.subject,
+    difficulty: n.difficulty,
+    masteryPct: Math.round((masteryBySlug[n.conceptSlug] ?? 0) * 100),
+  }));
+
+  const prereqEdges: TypedKnowledgeEdge[] = [];
+  for (const n of CORE_GRAPH_SEED) {
+    for (const pre of n.prerequisites) {
+      prereqEdges.push({
+        from: pre,
+        to: n.conceptSlug,
+        relation: 'prerequisite',
+        label: 'Prerequisite for',
+      });
+    }
+  }
+
+  return {
+    nodes: baseNodes,
+    edges: [...prereqEdges, ...PHASE_7B_TYPED_RELATIONSHIPS],
+  };
+}

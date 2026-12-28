@@ -258,3 +258,98 @@ export function buildExamPrepAnalysis(input: ExamPrepInput): XiraExamPrepResult 
     disclaimer: EXAM_DISCLAIMER,
   };
 }
+
+
+// ============================================================================
+// XPEDITION Phase 7A.8 — Marks Distribution, Bloom Difficulty & Weak-Topic PYQ Analytics
+// ============================================================================
+
+export type QuestionDifficultyEstimate = 'easy' | 'medium' | 'hard';
+
+export interface PyqAnalyticsSummary {
+  totalActualQuestions: number;
+  marksDistribution: Array<{ unit: string; totalMarks: number; questionCount: number }>;
+  difficultyBreakdown: Record<QuestionDifficultyEstimate, number>;
+  syllabusCoverageRatio: number | null;
+  weakTopicsNeedingPriority: Array<{ topic: string; occurrences: number; masteryEstimate: number }>;
+  integrityNotice: string;
+}
+
+export function estimateQuestionDifficultyBloom(questionText: string, marks?: number | null): QuestionDifficultyEstimate {
+  const lower = (questionText || '').toLowerCase();
+  if (
+    (marks && marks >= 10) ||
+    /\b(derive|prove|design|evaluate|critique|synthesize|optimize|compare and contrast)\b/.test(lower)
+  ) {
+    return 'hard';
+  }
+  if (
+    (marks && marks >= 5) ||
+    /\b(explain|calculate|solve|apply|illustrate|differentiate|implement|analyze)\b/.test(lower)
+  ) {
+    return 'medium';
+  }
+  return 'easy';
+}
+
+export function computePyqAnalytics(params: {
+  actualQuestions: XiraExamQuestionEntry[];
+  recurringTopics: XiraExamTopicFrequency[];
+  syllabusTopics?: string[];
+  masteryByTopic?: Record<string, number>;
+}): PyqAnalyticsSummary {
+  const unitMap = new Map<string, { totalMarks: number; questionCount: number }>();
+  const difficultyBreakdown: Record<QuestionDifficultyEstimate, number> = {
+    easy: 0,
+    medium: 0,
+    hard: 0,
+  };
+
+  for (const q of params.actualQuestions) {
+    const unit = q.unit || 'General / Unspecified Unit';
+    const cur = unitMap.get(unit) || { totalMarks: 0, questionCount: 0 };
+    cur.questionCount += 1;
+    cur.totalMarks += typeof q.marks === 'number' && q.marks > 0 ? q.marks : 0;
+    unitMap.set(unit, cur);
+
+    const diff = estimateQuestionDifficultyBloom(q.text, q.marks);
+    difficultyBreakdown[diff] += 1;
+  }
+
+  let syllabusCoverageRatio: number | null = null;
+  if (params.syllabusTopics && params.syllabusTopics.length > 0) {
+    const corpus = params.actualQuestions.map((q) => q.text.toLowerCase()).join(' ');
+    const covered = params.syllabusTopics.filter((t) => corpus.includes(t.toLowerCase())).length;
+    syllabusCoverageRatio = Number((covered / params.syllabusTopics.length).toFixed(3));
+  }
+
+  const weakTopicsNeedingPriority: Array<{ topic: string; occurrences: number; masteryEstimate: number }> = [];
+  if (params.masteryByTopic) {
+    for (const rt of params.recurringTopics) {
+      const key = rt.topic.toLowerCase();
+      const matchedEntry = Object.entries(params.masteryByTopic).find(
+        ([k]) => key.includes(k.toLowerCase()) || k.toLowerCase().includes(key)
+      );
+      if (matchedEntry && matchedEntry[1] < 0.65) {
+        weakTopicsNeedingPriority.push({
+          topic: rt.topic,
+          occurrences: rt.occurrences,
+          masteryEstimate: matchedEntry[1],
+        });
+      }
+    }
+  }
+
+  return {
+    totalActualQuestions: params.actualQuestions.length,
+    marksDistribution: Array.from(unitMap.entries()).map(([unit, stats]) => ({
+      unit,
+      ...stats,
+    })),
+    difficultyBreakdown,
+    syllabusCoverageRatio,
+    weakTopicsNeedingPriority,
+    integrityNotice:
+      'Analytics are computed strictly from uploaded previous-year papers. Practice questions are never guaranteed to appear on future exams.',
+  };
+}

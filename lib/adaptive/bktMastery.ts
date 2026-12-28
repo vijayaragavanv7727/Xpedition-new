@@ -383,3 +383,66 @@ export function applyEvidenceToMastery(
     deltaMastery: Number((nextRecord.pMastery - prevP).toFixed(6)),
   };
 }
+
+
+// ============================================================================
+// XPEDITION Phase 7B.2 — Synthetic BKT Calibration Evaluator
+// Explicitly labeled `synthetic_validation` (NOT real student cohort calibration).
+// ============================================================================
+
+export interface SyntheticBktTrajectory {
+  label: string;
+  outcomes: boolean[];
+  hintsPerAttempt?: number[];
+}
+
+export interface SyntheticBktCalibrationReport {
+  validationKind: 'synthetic_validation';
+  disclosure: string;
+  trajectoriesEvaluated: number;
+  totalPredictions: number;
+  brierScore: number;
+  logLoss: number;
+  nextStepAccuracy: number;
+}
+
+/**
+ * Evaluates BKT next-step prediction calibration across synthetic student trajectories.
+ */
+export function evaluateSyntheticBktCalibration(
+  trajectories: SyntheticBktTrajectory[],
+  params: BktParameters = DEFAULT_BKT_PARAMETERS
+): SyntheticBktCalibrationReport {
+  let totalPredictions = 0;
+  let brierSum = 0;
+  let logLossSum = 0;
+  let correctPreds = 0;
+
+  for (const traj of trajectories) {
+    let pL = clampProbability(params.pL0);
+    for (let i = 0; i < traj.outcomes.length; i++) {
+      const actual = traj.outcomes[i] ? 1 : 0;
+      const pCorrect = clampProbability(pL * (1 - params.pS) + (1 - pL) * params.pG);
+      brierSum += Math.pow(pCorrect - actual, 2);
+      const eps = 1e-6;
+      logLossSum += -(actual * Math.log(Math.max(eps, pCorrect)) + (1 - actual) * Math.log(Math.max(eps, 1 - pCorrect)));
+      if ((pCorrect >= 0.5 ? 1 : 0) === actual) correctPreds += 1;
+      totalPredictions += 1;
+
+      const hintsUsed = traj.hintsPerAttempt?.[i] ?? 0;
+      const updated = computeBktNextMastery(pL, traj.outcomes[i], params, { hintsUsed });
+      pL = updated.nextMastery;
+    }
+  }
+
+  return {
+    validationKind: 'synthetic_validation',
+    disclosure:
+      'Metrics reflect synthetic learner trajectories for algorithmic verification only; real student cohort calibration requires longitudinal production data.',
+    trajectoriesEvaluated: trajectories.length,
+    totalPredictions,
+    brierScore: totalPredictions > 0 ? Number((brierSum / totalPredictions).toFixed(4)) : 0,
+    logLoss: totalPredictions > 0 ? Number((logLossSum / totalPredictions).toFixed(4)) : 0,
+    nextStepAccuracy: totalPredictions > 0 ? Number((correctPreds / totalPredictions).toFixed(4)) : 0,
+  };
+}

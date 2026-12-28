@@ -145,8 +145,106 @@ async function searchArxiv(query: string, limit = 2): Promise<XiraCitation[]> {
     .filter((c: XiraCitation | null): c is XiraCitation => c !== null);
 }
 
+async function searchCrossref(query: string, limit = 2): Promise<XiraCitation[]> {
+  const url = `https://api.crossref.org/works?query=${encodeURIComponent(query)}&rows=${limit}&select=DOI,title,author,published-print,published-online,URL,container-title`;
+  const res = await fetchWithTimeout(url, 6000);
+  if (!res.ok) return [];
+  const data = await res.json();
+  const items = Array.isArray(data?.message?.items) ? data.message.items : [];
+
+  return items
+    .map((item: any, idx: number): XiraCitation | null => {
+      const title = Array.isArray(item?.title) ? String(item.title[0] || '').trim() : '';
+      const doi = item?.DOI ? String(item.DOI).trim() : '';
+      const link = doi ? `https://doi.org/${doi}` : String(item?.URL || '');
+      if (!title || !link.startsWith('http')) return null;
+      const authors = Array.isArray(item?.author)
+        ? item.author.slice(0, 3).map((a: any) => [a?.given, a?.family].filter(Boolean).join(' ')).filter(Boolean)
+        : [];
+      const yearPart = item?.['published-print']?.['date-parts']?.[0]?.[0] || item?.['published-online']?.['date-parts']?.[0]?.[0];
+      const journal = Array.isArray(item?.['container-title']) ? item['container-title'][0] : undefined;
+      return {
+        id: `cr_${idx}_${Date.now().toString(36)}`,
+        title,
+        url: link,
+        provider: 'crossref' as any,
+        publishedAt: yearPart ? String(yearPart) : null,
+        authors,
+        snippet: journal ? `${journal}${doi ? ` · DOI: ${doi}` : ''}` : doi ? `DOI: ${doi}` : undefined,
+        verificationStatus: 'verified_live',
+      };
+    })
+    .filter((c: XiraCitation | null): c is XiraCitation => c !== null);
+}
+
 /**
- * Runs parallel source-grounded educational research across Wikipedia, OpenAlex, and arXiv.
+ * Formats a verified citation into APA or IEEE style without inventing missing fields.
+ */
+export function formatVerifiedCitation(c: XiraCitation, style: 'apa' | 'ieee' = 'apa'): string {
+  const authorStr = c.authors && c.authors.length > 0 ? c.authors.join(', ') : c.provider.toUpperCase();
+  const year = c.publishedAt ? c.publishedAt.slice(0, 4) : 'n.d.';
+  if (style === 'ieee') {
+    return `${authorStr}, "${c.title}," ${year}. [Online]. Available: ${c.url}`;
+  }
+  return `${authorStr} (${year}). ${c.title}. ${c.url}`;
+}
+
+export interface StructuredResearchReport {
+  query: string;
+  verifiedSourceCount: number;
+  comparativeMatrix: Array<{
+    title: string;
+    provider: string;
+    year: string;
+    authors: string;
+    url: string;
+    focusSummary: string;
+  }>;
+  identifiedResearchGaps: string[];
+  formattedCitationsApa: string[];
+  formattedCitationsIeee: string[];
+  fullTextAccessDisclosure: string;
+}
+
+/**
+ * Builds a structured comparative research report strictly from verified metadata & abstracts.
+ * NEVER claims full-text inspection of unread paywalled papers.
+ */
+export function buildStructuredResearchReport(result: ResearchQueryResult): StructuredResearchReport {
+  const matrix = result.citations.map((c) => ({
+    title: c.title,
+    provider: c.provider,
+    year: c.publishedAt ? c.publishedAt.slice(0, 4) : 'n.d.',
+    authors: c.authors && c.authors.length > 0 ? c.authors.join(', ') : 'Listed at source',
+    url: c.url,
+    focusSummary: (c.snippet || 'Metadata & abstract indexed at source.').slice(0, 200),
+  }));
+
+  const providers = new Set(result.citations.map((c) => c.provider));
+  const gaps: string[] = [];
+  if (result.citations.length === 0) {
+    gaps.push('No verified live literature records were returned; refine search keywords or check network connectivity.');
+  } else {
+    if (!providers.has('arxiv') && !providers.has('openalex')) {
+      gaps.push('Peer-reviewed or preprint empirical studies were limited in this query; try adding domain methodology terms.');
+    }
+    gaps.push('Direct full-text empirical datasets and ablation tables require opening the linked source URLs directly.');
+  }
+
+  return {
+    query: result.query,
+    verifiedSourceCount: result.citations.length,
+    comparativeMatrix: matrix,
+    identifiedResearchGaps: gaps,
+    formattedCitationsApa: result.citations.map((c) => formatVerifiedCitation(c, 'apa')),
+    formattedCitationsIeee: result.citations.map((c) => formatVerifiedCitation(c, 'ieee')),
+    fullTextAccessDisclosure:
+      'Integrity Notice: Summaries and comparisons are strictly based on retrieved public metadata and abstracts. Unread full-text articles are never represented as fully read.',
+  };
+}
+
+/**
+ * Runs parallel source-grounded educational research across Wikipedia, OpenAlex, arXiv, and Crossref.
  */
 export async function runEducationalResearch(rawQuery: string): Promise<ResearchQueryResult> {
   const query = (rawQuery || '').trim().slice(0, 240);
@@ -161,13 +259,14 @@ export async function runEducationalResearch(rawQuery: string): Promise<Research
     };
   }
 
-  const providersQueried = ['wikipedia', 'openalex', 'arxiv'];
+  const providersQueried = ['wikipedia', 'openalex', 'arxiv', 'crossref'];
   const providersSucceeded: string[] = [];
 
-  const [wikiRes, oaRes, arxivRes] = await Promise.allSettled([
+  const [wikiRes, oaRes, arxivRes, crRes] = await Promise.allSettled([
     searchWikipedia(query, 3),
     searchOpenAlex(query, 3),
     searchArxiv(query, 2),
+    searchCrossref(query, 2),
   ]);
 
   const citations: XiraCitation[] = [];
@@ -182,6 +281,10 @@ export async function runEducationalResearch(rawQuery: string): Promise<Research
   if (arxivRes.status === 'fulfilled' && arxivRes.value.length > 0) {
     providersSucceeded.push('arxiv');
     citations.push(...arxivRes.value);
+  }
+  if (crRes.status === 'fulfilled' && crRes.value.length > 0) {
+    providersSucceeded.push('crossref');
+    citations.push(...crRes.value);
   }
 
   // Deduplicate by URL
