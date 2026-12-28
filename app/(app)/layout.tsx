@@ -117,21 +117,29 @@ export default function AppLayout({
     return <>{children}</>;
   }
 
-  // Passport, XIRA, and Virtual Laboratory are theme-aware cream/mirror-glass pages in the canonical sidebar shell.
-  const isLaboratoryPage =
+  // Passport, XIRA, Virtual Laboratory, Code Lab, Courses, Certificates, Campus Ambassador & Admin Studio
+  // render in the canonical theme-aware cream/mirror-glass sidebar shell.
+  const isWideEduPage =
     pathname === '/laboratory' ||
     pathname.startsWith('/laboratory/') ||
     pathname === '/labs' ||
-    pathname.startsWith('/labs/');
+    pathname.startsWith('/labs/') ||
+    pathname === '/code-lab' ||
+    pathname.startsWith('/code-lab/') ||
+    pathname === '/courses' ||
+    pathname.startsWith('/courses/') ||
+    pathname.startsWith('/certificates/') ||
+    pathname.startsWith('/campus-ambassador') ||
+    pathname.startsWith('/admin/');
 
-  if (isPassportPage || pathname === '/xira' || isLaboratoryPage) {
+  if (isPassportPage || pathname === '/xira' || isWideEduPage) {
     return (
       <div className="flex h-[100dvh] overflow-hidden bg-[#F8F7F2] text-[#142033] selection:bg-[#14543D] selection:text-white">
         <HomeDesktopSidebar />
         <main className="relative z-0 flex-1 min-w-0 min-h-0 overflow-y-auto">
           <div
             className={`w-full mx-auto px-3 sm:px-6 lg:px-8 pt-3 md:pt-5 pb-24 md:pb-6 ${
-              isLaboratoryPage ? 'max-w-[1440px]' : 'max-w-[1100px]'
+              isWideEduPage ? 'max-w-[1440px]' : 'max-w-[1100px]'
             }`}
           >
             {children}

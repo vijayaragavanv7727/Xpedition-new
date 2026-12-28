@@ -576,27 +576,33 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1.58fr)_minmax(390px,1fr)] gap-2.5 xl:gap-3 items-stretch">
         {/* LEFT DASHBOARD COLUMN */}
         <div className="flex flex-col justify-between gap-2 xl:gap-2.5 min-h-0">
-          {/* Mobile-only Quick Access Card for 3D Virtual Laboratory (keeps 5-tab bottom nav uncrowded) */}
-          <Link
-            href="/laboratory"
-            data-testid="mobile-home-laboratory-link"
-            className="md:hidden flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[#E3ECE5] border border-[#CBE0D1] text-[#142033] shadow-[0_2px_8px_rgba(20,84,61,0.08)] active:scale-[0.99] transition-transform"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-[#14543D] text-white flex items-center justify-center shrink-0">
-                <FlaskConical className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="font-sans text-xs font-extrabold text-[#142033] truncate">
-                  3D Virtual Laboratory
-                </div>
-                <div className="font-sans text-[10.5px] text-slate-600 truncate">
-                  100 interactive experiments &amp; 6 Digital Twins
-                </div>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-[#14543D] shrink-0" />
-          </Link>
+          {/* Mobile-only Quick Access Strip for Laboratory, Code Lab & Courses (keeps 5-tab bottom nav uncrowded) */}
+          <div className="md:hidden grid grid-cols-3 gap-1.5">
+            <Link
+              href="/laboratory"
+              data-testid="mobile-home-laboratory-link"
+              className="flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-[#E3ECE5] border border-[#CBE0D1] text-[#142033] text-center"
+            >
+              <FlaskConical className="w-4 h-4 text-[#14543D]" />
+              <span className="font-sans text-[10.5px] font-extrabold leading-tight">Laboratory</span>
+            </Link>
+            <Link
+              href="/code-lab"
+              data-testid="mobile-home-codelab-link"
+              className="flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-[#E3ECE5] border border-[#CBE0D1] text-[#142033] text-center"
+            >
+              <Code2 className="w-4 h-4 text-[#14543D]" />
+              <span className="font-sans text-[10.5px] font-extrabold leading-tight">Code Lab</span>
+            </Link>
+            <Link
+              href="/courses"
+              data-testid="mobile-home-courses-link"
+              className="flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-[#E3ECE5] border border-[#CBE0D1] text-[#142033] text-center"
+            >
+              <BookOpen className="w-4 h-4 text-[#14543D]" />
+              <span className="font-sans text-[10.5px] font-extrabold leading-tight">Courses</span>
+            </Link>
+          </div>
 
           {/* ROW 1: 8 QUICK ACTION TOOLS */}
           <section aria-label="Quick Action Tools" className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 xl:gap-2">
