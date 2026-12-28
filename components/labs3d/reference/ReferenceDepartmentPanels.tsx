@@ -27,6 +27,7 @@ import {
   computeLinearRegressionMetrics,
   type InteractiveLabState,
 } from '@/lib/labs/interactionEngine';
+import { getExperimentInteractionSpec } from '@/lib/labs/experimentArchetypes';
 import type { LabExperimentDefinition, LabSimulationOutput } from '@/lib/labs/types';
 
 interface ReferenceDepartmentPanelsProps {
@@ -126,7 +127,7 @@ export const ReferenceDepartmentPanels: React.FC<ReferenceDepartmentPanelsProps>
 
   // 2. CHEMISTRY — ACID-BASE TITRATION
   if (experiment.id === 'chem_01') {
-    const naoh = params.naoh_ml ?? 0;
+    const naoh = params.base_ml ?? params.naoh_ml ?? 0;
     const ph = simulation.primaryMetricValue;
     const swatchHex = ph < 7.8 ? '#E0F2FE' : ph < 8.6 ? '#F9A8D4' : '#EC4899';
     return (
@@ -165,7 +166,7 @@ export const ReferenceDepartmentPanels: React.FC<ReferenceDepartmentPanelsProps>
             type="button"
             data-testid="chem-add-drop-btn"
             disabled={!interactive.flaskSnapped}
-            onClick={() => onChangeParams({ naoh_ml: Math.min(50, Number((naoh + 0.5).toFixed(1))) })}
+            onClick={() => onChangeParams({ base_ml: Math.min(50, Number((naoh + 0.5).toFixed(1))) })}
             className="px-2.5 py-1.5 rounded-xl bg-[#14543D] text-white font-bold cursor-pointer disabled:opacity-45"
           >
             +1 Drop (+0.5 mL)
@@ -196,7 +197,7 @@ export const ReferenceDepartmentPanels: React.FC<ReferenceDepartmentPanelsProps>
 
   // 3. BIOLOGY — COMPOUND MICROSCOPE OPERATION (with Live Optical Eyepiece View!)
   if (experiment.id === 'bio_01') {
-    const objective = params.objective ?? 40;
+    const objective = params.objective_x ?? params.objective ?? 40;
     const fineFocus = params.focus_pct ?? 85;
     const coarseErr = Math.abs(interactive.coarseFocus - 52) * 0.14;
     const fineErr = Math.abs(100 - fineFocus) * 0.08;
@@ -473,8 +474,8 @@ export const ReferenceDepartmentPanels: React.FC<ReferenceDepartmentPanelsProps>
 
   // 6. AI & COMPUTER SCIENCE — LINEAR REGRESSION (Computational-First Interactive Dataset!)
   if (experiment.id === 'ai_01') {
-    const m = params.m ?? 2;
-    const b = params.b ?? 1;
+    const m = params.slope_m ?? params.m ?? 2;
+    const b = params.intercept_b ?? params.b ?? 1;
     const metrics = computeLinearRegressionMetrics(interactive.datasetPoints, m, b);
 
     const handlePlotClick = (e: React.MouseEvent<SVGSVGElement>) => {
@@ -571,8 +572,8 @@ export const ReferenceDepartmentPanels: React.FC<ReferenceDepartmentPanelsProps>
             data-testid="ai-autofit-btn"
             onClick={() =>
               onChangeParams({
-                m: Math.max(-2, Math.min(5, Number(metrics.optimalM.toFixed(1)))),
-                b: Math.max(-5, Math.min(5, Number(metrics.optimalB.toFixed(1)))),
+                slope_m: Math.max(-2, Math.min(5, Number(metrics.optimalM.toFixed(1)))),
+                intercept_b: Math.max(-5, Math.min(5, Number(metrics.optimalB.toFixed(1)))),
               })
             }
             className="px-2.5 py-1.5 rounded-xl bg-[#14543D] text-white font-bold cursor-pointer"
@@ -600,5 +601,101 @@ export const ReferenceDepartmentPanels: React.FC<ReferenceDepartmentPanelsProps>
     );
   }
 
-  return null;
+  // UNIVERSAL INTERACTIVE INSTRUMENT PANEL FOR ALL REMAINING 94 EXPERIMENTS
+  const spec = getExperimentInteractionSpec(experiment.id);
+  const firstVar = experiment.adjustableVariables[0];
+
+  const handlePrimaryUniversalAction = () => {
+    switch (spec.archetype) {
+      case 'physics_pendulum':
+      case 'physics_mechanics_track':
+        onUpdateInteractive((prev) => ({ ...prev, pendulumReleased: !prev.pendulumReleased }));
+        break;
+      case 'chemistry_glassware':
+      case 'chemistry_electro_spectro':
+      case 'physics_thermal_fluid':
+        onUpdateInteractive((prev) => ({
+          ...prev,
+          flaskSnapped: !prev.flaskSnapped,
+          flaskPos: !prev.flaskSnapped ? [0.04, 0.86, 0] : [-0.36, 0.86, 0.14],
+        }));
+        break;
+      case 'biology_microscope_assay':
+        onUpdateInteractive((prev) => ({ ...prev, slideSnapped: !prev.slideSnapped }));
+        break;
+      case 'electronics_circuit_bench':
+        onUpdateInteractive((prev) => ({
+          ...prev,
+          wiresConnected: {
+            ...prev.wiresConnected,
+            resistorToMeter: !prev.wiresConnected.resistorToMeter,
+          },
+          switchClosed: true,
+        }));
+        break;
+      case 'ai_computational_bench':
+        if (firstVar) {
+          const cur = params[firstVar.key] ?? firstVar.defaultValue;
+          const next =
+            cur + firstVar.step <= firstVar.max
+              ? Number((cur + firstVar.step).toFixed(3))
+              : firstVar.min;
+          onChangeParams({ [firstVar.key]: next });
+        }
+        break;
+      default:
+        onUpdateInteractive((prev) => ({ ...prev, motorRunning: !prev.motorRunning }));
+        break;
+    }
+  };
+
+  const handleSecondaryUniversalAction = () => {
+    if (spec.archetype === 'physics_pendulum' || spec.archetype === 'physics_mechanics_track') {
+      onUpdateInteractive((prev) => ({
+        ...prev,
+        stopwatchRunning: !prev.stopwatchRunning,
+        pendulumReleased: true,
+      }));
+    } else if (spec.archetype === 'electronics_circuit_bench') {
+      onUpdateInteractive((prev) => ({ ...prev, switchClosed: !prev.switchClosed }));
+    } else if (firstVar) {
+      const mid = Number(((firstVar.min + firstVar.max) / 2).toFixed(3));
+      const cur = params[firstVar.key] ?? firstVar.defaultValue;
+      const target = Math.abs(cur - mid) < firstVar.step ? firstVar.max : mid;
+      onChangeParams({ [firstVar.key]: target });
+    }
+  };
+
+  return (
+    <div
+      data-testid="universal-interactive-panel"
+      className="rounded-2xl border border-emerald-600/25 bg-emerald-500/5 p-3 space-y-2 text-xs"
+    >
+      <div className="flex items-center justify-between gap-2 font-extrabold text-[#14543D]">
+        <span className="truncate">{experiment.title} — Interactive Rig</span>
+        <span className="font-mono text-[10px] uppercase opacity-80">
+          {simulation.primaryMetricValue} {simulation.primaryMetricUnit}
+        </span>
+      </div>
+      <p className="text-[11px] opacity-80 leading-snug">{spec.interactionInstruction}</p>
+      <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          data-testid="universal-primary-action-btn"
+          onClick={handlePrimaryUniversalAction}
+          className="px-2.5 py-1.5 rounded-xl bg-[#14543D] text-white font-bold cursor-pointer"
+        >
+          {spec.primaryActionLabel}
+        </button>
+        <button
+          type="button"
+          data-testid="universal-secondary-action-btn"
+          onClick={handleSecondaryUniversalAction}
+          className="px-2.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold cursor-pointer"
+        >
+          {spec.secondaryActionLabel}
+        </button>
+      </div>
+    </div>
+  );
 };

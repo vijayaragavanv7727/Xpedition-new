@@ -145,7 +145,7 @@ export const PhysicsPendulum3D: React.FC<ReferenceSceneProps> = ({
     const deg = Math.max(-42, Math.min(42, (Math.atan2(dx, Math.max(0.12, dy)) * 180) / Math.PI));
     const rounded = Math.round(deg);
     onUpdateInteractive((prev) => ({ ...prev, pendulumManualAngleDeg: rounded }));
-    onChangeParams({ angle: Math.max(2, Math.min(25, Math.abs(rounded) || 2)) });
+    onChangeParams({ angle_deg: Math.max(2, Math.min(25, Math.abs(rounded) || 2)) });
   };
 
   const handleBobPointerUp = (e: ThreeEvent<PointerEvent>) => {
@@ -281,7 +281,7 @@ export const ChemistryTitration3D: React.FC<ReferenceSceneProps> = ({
   const dropRef = useRef<THREE.Mesh>(null);
   const dropAccumRef = useRef(0);
 
-  const naohMl = params.naoh_ml ?? 0;
+  const naohMl = params.base_ml ?? params.naoh_ml ?? 0;
   const buretteFillFrac = Math.max(0.05, Math.min(0.95, 1 - naohMl / 50));
   const phVal = simulation.primaryMetricValue;
   const liquidColor =
@@ -313,7 +313,7 @@ export const ChemistryTitration3D: React.FC<ReferenceSceneProps> = ({
       const add = Math.floor(dropAccumRef.current * 2) / 2;
       dropAccumRef.current -= add;
       const nextMl = Math.min(50, Number((naohMl + add).toFixed(1)));
-      if (nextMl !== naohMl) onChangeParams({ naoh_ml: nextMl });
+      if (nextMl !== naohMl) onChangeParams({ base_ml: nextMl });
       if (nextMl >= 50) {
         onUpdateInteractive((prev) => ({ ...prev, stopcockState: 'closed' }));
       }
@@ -517,7 +517,7 @@ export const BiologyMicroscope3D: React.FC<ReferenceSceneProps> = ({
   const [draggingSlide, setDraggingSlide] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
 
-  const objPower = params.objective ?? 40;
+  const objPower = params.objective_x ?? params.objective ?? 40;
   const objIndex = Math.max(0, OBJECTIVE_STEPS.indexOf(objPower));
   const stageLift = ((interactive.coarseFocus - 50) / 100) * 0.035;
 
@@ -602,7 +602,7 @@ export const BiologyMicroscope3D: React.FC<ReferenceSceneProps> = ({
         onClick={(e) => {
           e.stopPropagation();
           const nextObj = OBJECTIVE_STEPS[(objIndex + 1) % OBJECTIVE_STEPS.length];
-          onChangeParams({ objective: nextObj });
+          onChangeParams({ objective_x: nextObj });
           onSelectInstrument?.(`Revolving Nosepiece (${nextObj}× Objective)`);
         }}
       >
@@ -705,8 +705,8 @@ export const ElectronicsOhmsLaw3D: React.FC<ReferenceSceneProps> = ({
   onInteractionHint,
 }) => {
   const [hovered, setHovered] = useState<string | null>(null);
-  const v = params.voltage ?? 10;
-  const r = params.resistance ?? 250;
+  const v = params.voltage_v ?? params.voltage ?? 10;
+  const r = params.resistance_ohm ?? params.resistance ?? 250;
   const allWires =
     interactive.wiresConnected.powerToSwitch &&
     interactive.wiresConnected.switchToResistor &&
@@ -764,7 +764,7 @@ export const ElectronicsOhmsLaw3D: React.FC<ReferenceSceneProps> = ({
           onClick={(e) => {
             e.stopPropagation();
             const nextV = v >= 20 ? 2 : Number((v + 2).toFixed(1));
-            onChangeParams({ voltage: nextV });
+            onChangeParams({ voltage_v: nextV });
             onSelectInstrument?.(`DC Supply Voltage Dial (${nextV} V)`);
           }}
         >
@@ -922,7 +922,7 @@ export const EngineeringGearRig3D: React.FC<ReferenceSceneProps> = ({
 
   const n1 = params.n1 ?? 20;
   const n2 = params.n2 ?? 60;
-  const rpm = params.rpm ?? 600;
+  const rpm = params.rpm_in ?? params.rpm ?? 600;
   const ratio = n2 / Math.max(1, n1);
   const r1 = 0.065 + (n1 / 80) * 0.06;
   const r2 = 0.065 + (n2 / 80) * 0.06;
@@ -1016,8 +1016,8 @@ export const AiLinearRegression3D: React.FC<ReferenceSceneProps> = ({
   interactive,
   onSelectInstrument,
 }) => {
-  const m = params.m ?? 2.0;
-  const b = params.b ?? 1.0;
+  const m = params.slope_m ?? params.m ?? 2.0;
+  const b = params.intercept_b ?? params.b ?? 1.0;
   const metrics = useMemo(
     () => computeLinearRegressionMetrics(interactive.datasetPoints, m, b),
     [interactive.datasetPoints, m, b]

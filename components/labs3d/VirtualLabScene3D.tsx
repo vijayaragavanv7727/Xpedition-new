@@ -20,11 +20,13 @@ import { getDepartmentMeta, getInstrumentById } from '@/lib/labs/instrumentRegis
 import { LAB_GRAPHICS_PRESETS } from '@/lib/labs/labOfflineAndArVr';
 import { ANDROID_LIFECYCLE_EVENT } from '@/lib/android/nativeBridge';
 import {
-  getCameraPresetsForExperiment,
-  isReferenceInteractiveExperiment,
   type InteractiveLabState,
   type LabCameraPresetId,
 } from '@/lib/labs/interactionEngine';
+import {
+  getExperimentInteractionSpec,
+  resolveExperimentArchetype,
+} from '@/lib/labs/experimentArchetypes';
 import {
   AiLinearRegression3D,
   BiologyMicroscope3D,
@@ -33,6 +35,15 @@ import {
   EngineeringGearRig3D,
   PhysicsPendulum3D,
 } from './reference/ReferenceDepartmentScenes3D';
+import {
+  AiComputationalMonitor3D,
+  ChemistryElectroSpectro3D,
+  EngineeringRoboticsRig3D,
+  PhysicsEmCoilBench3D,
+  PhysicsMechanicsTrack3D,
+  PhysicsOpticsWaveBench3D,
+  PhysicsThermalFluid3D,
+} from './universal/UniversalInteractiveScenes3D';
 import type { LabExperimentDefinition, LabGraphicsQuality, LabSimulationOutput } from '@/lib/labs/types';
 
 interface VirtualLabScene3DProps {
@@ -401,12 +412,16 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
   const [cameraRevision, setCameraRevision] = useState(0);
   const controlsRef = useRef<any>(null);
   const preset = LAB_GRAPHICS_PRESETS[quality];
-  const cameraPresets = useMemo(
-    () => getCameraPresetsForExperiment(experiment.id),
+  const interactionSpec = useMemo(
+    () => getExperimentInteractionSpec(experiment.id),
     [experiment.id]
   );
+  const archetype = useMemo(
+    () => resolveExperimentArchetype(experiment.id),
+    [experiment.id]
+  );
+  const cameraPresets = interactionSpec.cameraPresets;
   const activeCam = cameraPresets[cameraPresetId] || cameraPresets.overview;
-  const useReferenceScene = Boolean(interactive && isReferenceInteractiveExperiment(experiment.id));
 
   useEffect(() => {
     const onVis = () => setBackgrounded(document.visibilityState === 'hidden');
@@ -549,9 +564,9 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
           shadowsEnabled={preset.shadowsEnabled}
         />
 
-        {useReferenceScene && interactive ? (
+        {interactive && (
           <LabAssetBoundary>
-            {experiment.id === 'phys_01' && (
+            {archetype === 'physics_pendulum' && (
               <PhysicsPendulum3D
                 params={params}
                 onChangeParams={onChangeParams}
@@ -564,7 +579,63 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
                 onInteractionHint={onInteractionHint}
               />
             )}
-            {experiment.id === 'chem_01' && (
+            {archetype === 'physics_mechanics_track' && (
+              <PhysicsMechanicsTrack3D
+                experiment={experiment}
+                params={params}
+                onChangeParams={onChangeParams}
+                simulation={simulation}
+                interactive={interactive}
+                onUpdateInteractive={onUpdateInteractive}
+                paused={paused}
+                onDraggingChange={setIsDraggingObject}
+                onSelectInstrument={onSelectInstrument}
+                onInteractionHint={onInteractionHint}
+              />
+            )}
+            {archetype === 'physics_thermal_fluid' && (
+              <PhysicsThermalFluid3D
+                experiment={experiment}
+                params={params}
+                onChangeParams={onChangeParams}
+                simulation={simulation}
+                interactive={interactive}
+                onUpdateInteractive={onUpdateInteractive}
+                paused={paused}
+                onDraggingChange={setIsDraggingObject}
+                onSelectInstrument={onSelectInstrument}
+                onInteractionHint={onInteractionHint}
+              />
+            )}
+            {archetype === 'physics_optics_wave' && (
+              <PhysicsOpticsWaveBench3D
+                experiment={experiment}
+                params={params}
+                onChangeParams={onChangeParams}
+                simulation={simulation}
+                interactive={interactive}
+                onUpdateInteractive={onUpdateInteractive}
+                paused={paused}
+                onDraggingChange={setIsDraggingObject}
+                onSelectInstrument={onSelectInstrument}
+                onInteractionHint={onInteractionHint}
+              />
+            )}
+            {archetype === 'physics_em_coil' && (
+              <PhysicsEmCoilBench3D
+                experiment={experiment}
+                params={params}
+                onChangeParams={onChangeParams}
+                simulation={simulation}
+                interactive={interactive}
+                onUpdateInteractive={onUpdateInteractive}
+                paused={paused}
+                onDraggingChange={setIsDraggingObject}
+                onSelectInstrument={onSelectInstrument}
+                onInteractionHint={onInteractionHint}
+              />
+            )}
+            {archetype === 'chemistry_glassware' && (
               <ChemistryTitration3D
                 params={params}
                 onChangeParams={onChangeParams}
@@ -577,7 +648,21 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
                 onInteractionHint={onInteractionHint}
               />
             )}
-            {experiment.id === 'bio_01' && (
+            {archetype === 'chemistry_electro_spectro' && (
+              <ChemistryElectroSpectro3D
+                experiment={experiment}
+                params={params}
+                onChangeParams={onChangeParams}
+                simulation={simulation}
+                interactive={interactive}
+                onUpdateInteractive={onUpdateInteractive}
+                paused={paused}
+                onDraggingChange={setIsDraggingObject}
+                onSelectInstrument={onSelectInstrument}
+                onInteractionHint={onInteractionHint}
+              />
+            )}
+            {archetype === 'biology_microscope_assay' && (
               <BiologyMicroscope3D
                 params={params}
                 onChangeParams={onChangeParams}
@@ -590,7 +675,7 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
                 onInteractionHint={onInteractionHint}
               />
             )}
-            {experiment.id === 'elec_01' && (
+            {archetype === 'electronics_circuit_bench' && (
               <ElectronicsOhmsLaw3D
                 params={params}
                 onChangeParams={onChangeParams}
@@ -603,7 +688,7 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
                 onInteractionHint={onInteractionHint}
               />
             )}
-            {experiment.id === 'eng_01' && (
+            {archetype === 'engineering_gear_rig' && (
               <EngineeringGearRig3D
                 params={params}
                 onChangeParams={onChangeParams}
@@ -616,8 +701,9 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
                 onInteractionHint={onInteractionHint}
               />
             )}
-            {experiment.id === 'ai_01' && (
-              <AiLinearRegression3D
+            {archetype === 'engineering_robotics_mech' && (
+              <EngineeringRoboticsRig3D
+                experiment={experiment}
                 params={params}
                 onChangeParams={onChangeParams}
                 simulation={simulation}
@@ -629,29 +715,34 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
                 onInteractionHint={onInteractionHint}
               />
             )}
+            {archetype === 'ai_computational_bench' &&
+              (experiment.id === 'ai_01' ? (
+                <AiLinearRegression3D
+                  params={params}
+                  onChangeParams={onChangeParams}
+                  simulation={simulation}
+                  interactive={interactive}
+                  onUpdateInteractive={onUpdateInteractive}
+                  paused={paused}
+                  onDraggingChange={setIsDraggingObject}
+                  onSelectInstrument={onSelectInstrument}
+                  onInteractionHint={onInteractionHint}
+                />
+              ) : (
+                <AiComputationalMonitor3D
+                  experiment={experiment}
+                  params={params}
+                  onChangeParams={onChangeParams}
+                  simulation={simulation}
+                  interactive={interactive}
+                  onUpdateInteractive={onUpdateInteractive}
+                  paused={paused}
+                  onDraggingChange={setIsDraggingObject}
+                  onSelectInstrument={onSelectInstrument}
+                  onInteractionHint={onInteractionHint}
+                />
+              ))}
           </LabAssetBoundary>
-        ) : (
-          <>
-            {apparatusList.map((inst, idx) => (
-              <LabAssetBoundary key={inst.id}>
-                <Suspense fallback={null}>
-                  <LabGlbModel
-                    modelKey={inst.glbModelKey}
-                    position={slots[idx] || [0, benchY, 0]}
-                    scale={idx === 0 ? 1.15 : 0.95}
-                    onClick={() => onSelectInstrument?.(inst.name)}
-                  />
-                </Suspense>
-              </LabAssetBoundary>
-            ))}
-
-            <ScientificVisualEffects3D
-              experiment={experiment}
-              simulation={simulation}
-              paused={paused}
-              particleCount={preset.particleCount}
-            />
-          </>
         )}
 
         {preset.shadowsEnabled && (

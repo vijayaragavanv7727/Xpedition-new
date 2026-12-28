@@ -550,16 +550,14 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
 
             {activeTab === 'controls' && (
               <div className="space-y-3">
-                {isReferenceLab && (
-                  <ReferenceDepartmentPanels
-                    experiment={experiment}
-                    params={params}
-                    onChangeParams={handleChangeParamsWithUndo}
-                    simulation={simulation}
-                    interactive={interactive}
-                    onUpdateInteractive={handleUpdateInteractiveWithUndo}
-                  />
-                )}
+                <ReferenceDepartmentPanels
+                  experiment={experiment}
+                  params={params}
+                  onChangeParams={handleChangeParamsWithUndo}
+                  simulation={simulation}
+                  interactive={interactive}
+                  onUpdateInteractive={handleUpdateInteractiveWithUndo}
+                />
                 {/* Variable Sliders */}
                 <div className="space-y-2.5">
                   {experiment.adjustableVariables.map((vr) => (
