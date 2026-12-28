@@ -48,6 +48,12 @@ import {
   saveLabObservationsLocally,
 } from '@/lib/labs/labOfflineAndArVr';
 import { enqueueProgressSync } from '@/lib/classroom/progressSyncQueue';
+import {
+  createInitialInteractiveLabState,
+  isReferenceInteractiveExperiment,
+  type InteractiveLabState,
+} from '@/lib/labs/interactionEngine';
+import { ReferenceDepartmentPanels } from './reference/ReferenceDepartmentPanels';
 import type {
   LabExecutionMode,
   LabExperimentDefinition,
@@ -86,10 +92,50 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
   const [observations, setObservations] = useState<LabObservationRow[]>([]);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [assessmentResult, setAssessmentResult] = useState<PracticalAssessmentEvaluation | null>(null);
-  const [activeTab, setActiveTab] = useState<'controls' | 'observations' | 'assessment'>('controls');
+  const [activeTab, setActiveTab] = useState<'controls' | 'observations' | 'manual' | 'assessment'>('controls');
   const [xiraTip, setXiraTip] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [savingExit, setSavingExit] = useState(false);
+  const [interactive, setInteractive] = useState<InteractiveLabState>(() =>
+    createInitialInteractiveLabState()
+  );
+  const [undoStack, setUndoStack] = useState<Array<{ params: Record<string, number>; interactive: InteractiveLabState }>>([]);
+  const [interactionHint, setInteractionHint] = useState<string | null>(null);
+  const isReferenceLab = isReferenceInteractiveExperiment(experiment.id);
+
+  // Real-time Stopwatch ticker for Physics Simple Pendulum
+  useEffect(() => {
+    if (!interactive.stopwatchRunning) return;
+    const id = setInterval(() => {
+      setInteractive((prev) => ({
+        ...prev,
+        stopwatchElapsedSec: Number((prev.stopwatchElapsedSec + 0.05).toFixed(2)),
+      }));
+    }, 50);
+    return () => clearInterval(id);
+  }, [interactive.stopwatchRunning]);
+
+  const handleChangeParamsWithUndo = (patch: Record<string, number>) => {
+    setUndoStack((prev) => [...prev.slice(-15), { params: { ...params }, interactive }]);
+    setParams((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleUpdateInteractiveWithUndo = (
+    updater: (prev: InteractiveLabState) => InteractiveLabState
+  ) => {
+    setInteractive((prev) => {
+      const next = updater(prev);
+      return next;
+    });
+  };
+
+  const handleUndo = () => {
+    if (!undoStack.length) return;
+    const last = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    setParams(last.params);
+    setInteractive(last.interactive);
+  };
 
   useEffect(() => {
     setQuality(detectInitialLabGraphicsQuality());
@@ -137,6 +183,9 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
 
   const handleReset = () => {
     setParams(getDefaultParamsForExperiment(experiment));
+    setInteractive(createInitialInteractiveLabState());
+    setUndoStack([]);
+    setInteractionHint(null);
     setPaused(false);
     setStepIdx(0);
     setXiraTip(null);
@@ -357,6 +406,15 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
 
           <button
             type="button"
+            disabled={undoStack.length === 0}
+            onClick={handleUndo}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-black/5 hover:bg-black/10 text-xs font-bold cursor-pointer disabled:opacity-40"
+          >
+            <span>Undo</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleReset}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-black/5 hover:bg-black/10 text-xs font-bold cursor-pointer"
           >
@@ -394,7 +452,12 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
               simulation={simulation}
               quality={quality}
               paused={paused}
+              params={params}
+              onChangeParams={handleChangeParamsWithUndo}
+              interactive={interactive}
+              onUpdateInteractive={handleUpdateInteractiveWithUndo}
               onSelectInstrument={setSelectedInstrument}
+              onInteractionHint={setInteractionHint}
             />
             {/* Live Readout HUD Overlay */}
             <div className="absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
@@ -444,6 +507,15 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
             </div>
           )}
 
+          {interactionHint && (
+            <div
+              data-testid="lab-interaction-hint"
+              className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-900"
+            >
+              {interactionHint}
+            </div>
+          )}
+
           {xiraTip && (
             <div className="rounded-2xl border border-emerald-600/25 bg-emerald-500/10 p-3 text-xs">
               {xiraTip}
@@ -457,16 +529,17 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
             <div className="flex items-center gap-1 border-b border-slate-200/70 pb-2">
               {(
                 [
-                  ['controls', 'Controls & Graph'],
+                  ['controls', 'Controls'],
                   ['observations', `Table (${observations.length})`],
-                  ['assessment', 'Practical Check'],
+                  ['manual', 'Lab Manual'],
+                  ['assessment', 'Viva & Check'],
                 ] as const
               ).map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setActiveTab(id)}
-                  className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  className={`flex-1 py-1.5 px-1.5 rounded-xl text-[11px] font-bold cursor-pointer ${
                     activeTab === id ? 'bg-[#14543D] text-white' : 'bg-black/5 hover:bg-black/10'
                   }`}
                 >
@@ -477,6 +550,16 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
 
             {activeTab === 'controls' && (
               <div className="space-y-3">
+                {isReferenceLab && (
+                  <ReferenceDepartmentPanels
+                    experiment={experiment}
+                    params={params}
+                    onChangeParams={handleChangeParamsWithUndo}
+                    simulation={simulation}
+                    interactive={interactive}
+                    onUpdateInteractive={handleUpdateInteractiveWithUndo}
+                  />
+                )}
                 {/* Variable Sliders */}
                 <div className="space-y-2.5">
                   {experiment.adjustableVariables.map((vr) => (
@@ -569,6 +652,40 @@ export const LabWorkspace: React.FC<LabWorkspaceProps> = ({ experiment }) => {
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+
+            {activeTab === 'manual' && (
+              <div data-testid="lab-manual-tab" className="space-y-3 text-xs">
+                <div className="rounded-xl bg-black/5 p-3 space-y-1">
+                  <div className="font-extrabold text-[#14543D]">1. Aim</div>
+                  <p className="opacity-85">{experiment.aim}</p>
+                </div>
+                <div className="rounded-xl bg-black/5 p-3 space-y-1">
+                  <div className="font-extrabold text-[#14543D]">2. Required Apparatus</div>
+                  <p className="opacity-85">{experiment.requiredApparatusIds.join(', ')}</p>
+                </div>
+                <div className="rounded-xl bg-black/5 p-3 space-y-1">
+                  <div className="font-extrabold text-[#14543D]">3. Scientific Theory</div>
+                  <p className="opacity-85">{experiment.theorySummary}</p>
+                </div>
+                <div className="rounded-xl bg-black/5 p-3 space-y-1">
+                  <div className="font-extrabold text-[#14543D]">4. Interactive Procedure</div>
+                  <ol className="list-decimal list-inside space-y-1 opacity-85">
+                    {experiment.procedure.map((p) => (
+                      <li key={p.stepNumber}>
+                        <strong>{p.title}:</strong> {p.buddyGuidance}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+                <div className="rounded-xl bg-black/5 p-3 space-y-1">
+                  <div className="font-extrabold text-[#14543D]">5. Calculations &amp; Live Result</div>
+                  <div className="font-mono text-[11px]">{experiment.scientificEquations.join(' · ')}</div>
+                  <div className="font-mono font-bold text-[#14543D]">
+                    Current Reading: {simulation.primaryMetricValue} {simulation.primaryMetricUnit} ({simulation.equationTrace})
+                  </div>
+                </div>
               </div>
             )}
 

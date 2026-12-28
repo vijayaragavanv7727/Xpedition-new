@@ -14,11 +14,25 @@
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer, OrbitControls, useGLTF } from '@react-three/drei';
 import { getDepartmentMeta, getInstrumentById } from '@/lib/labs/instrumentRegistry';
 import { LAB_GRAPHICS_PRESETS } from '@/lib/labs/labOfflineAndArVr';
 import { ANDROID_LIFECYCLE_EVENT } from '@/lib/android/nativeBridge';
+import {
+  getCameraPresetsForExperiment,
+  isReferenceInteractiveExperiment,
+  type InteractiveLabState,
+  type LabCameraPresetId,
+} from '@/lib/labs/interactionEngine';
+import {
+  AiLinearRegression3D,
+  BiologyMicroscope3D,
+  ChemistryTitration3D,
+  ElectronicsOhmsLaw3D,
+  EngineeringGearRig3D,
+  PhysicsPendulum3D,
+} from './reference/ReferenceDepartmentScenes3D';
 import type { LabExperimentDefinition, LabGraphicsQuality, LabSimulationOutput } from '@/lib/labs/types';
 
 interface VirtualLabScene3DProps {
@@ -26,7 +40,48 @@ interface VirtualLabScene3DProps {
   simulation: LabSimulationOutput;
   quality: LabGraphicsQuality;
   paused: boolean;
+  params?: Record<string, number>;
+  onChangeParams?: (patch: Record<string, number>) => void;
+  interactive?: InteractiveLabState;
+  onUpdateInteractive?: (updater: (prev: InteractiveLabState) => InteractiveLabState) => void;
   onSelectInstrument?: (instrumentName: string) => void;
+  onInteractionHint?: (hint: string) => void;
+}
+
+function LabCameraRig({
+  presetPos,
+  presetTarget,
+  revision,
+  controlsRef,
+}: {
+  presetPos: [number, number, number];
+  presetTarget: [number, number, number];
+  revision: number;
+  controlsRef: React.RefObject<any>;
+}) {
+  const { camera } = useThree();
+  const goalPos = useMemo(() => new THREE.Vector3(...presetPos), [presetPos]);
+  const goalTarget = useMemo(() => new THREE.Vector3(...presetTarget), [presetTarget]);
+  const animatingRef = useRef(false);
+
+  useEffect(() => {
+    animatingRef.current = true;
+  }, [revision, goalPos, goalTarget]);
+
+  useFrame((_, delta) => {
+    if (!animatingRef.current) return;
+    const t = Math.min(1, delta * 6);
+    camera.position.lerp(goalPos, t);
+    if (controlsRef.current?.target) {
+      controlsRef.current.target.lerp(goalTarget, t);
+      controlsRef.current.update();
+    }
+    if (camera.position.distanceTo(goalPos) < 0.015) {
+      animatingRef.current = false;
+    }
+  });
+
+  return null;
 }
 
 class LabAssetBoundary extends React.Component<
@@ -332,11 +387,26 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
   simulation,
   quality,
   paused,
+  params = {},
+  onChangeParams = () => {},
+  interactive,
+  onUpdateInteractive = () => {},
   onSelectInstrument,
+  onInteractionHint,
 }) => {
   const [contextLost, setContextLost] = useState(false);
   const [backgrounded, setBackgrounded] = useState(false);
+  const [isDraggingObject, setIsDraggingObject] = useState(false);
+  const [cameraPresetId, setCameraPresetId] = useState<LabCameraPresetId>('overview');
+  const [cameraRevision, setCameraRevision] = useState(0);
+  const controlsRef = useRef<any>(null);
   const preset = LAB_GRAPHICS_PRESETS[quality];
+  const cameraPresets = useMemo(
+    () => getCameraPresetsForExperiment(experiment.id),
+    [experiment.id]
+  );
+  const activeCam = cameraPresets[cameraPresetId] || cameraPresets.overview;
+  const useReferenceScene = Boolean(interactive && isReferenceInteractiveExperiment(experiment.id));
 
   useEffect(() => {
     const onVis = () => setBackgrounded(document.visibilityState === 'hidden');
@@ -391,11 +461,34 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
         </div>
       )}
 
+      {/* Camera Inspection Presets Toolbar (Overview / Close-Up / Scale Inspection) */}
+      <div
+        data-testid="lab-camera-presets"
+        className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-1 rounded-xl bg-slate-950/80 backdrop-blur-sm p-1 text-white shadow-lg"
+      >
+        {(['overview', 'closeup', 'scale'] as LabCameraPresetId[]).map((cid) => (
+          <button
+            key={cid}
+            type="button"
+            data-testid={`cam-preset-${cid}`}
+            onClick={() => {
+              setCameraPresetId(cid);
+              setCameraRevision((r) => r + 1);
+            }}
+            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
+              cameraPresetId === cid ? 'bg-[#14543D] text-white' : 'hover:bg-white/10 text-slate-200'
+            }`}
+          >
+            {cameraPresets[cid].label}
+          </button>
+        ))}
+      </div>
+
       <Canvas
         shadows={preset.shadowsEnabled}
         dpr={[1, preset.maxDpr]}
         frameloop={backgrounded ? 'demand' : 'always'}
-        camera={{ position: [0.35, 1.55, 1.75], fov: 44, near: 0.05, far: 40 }}
+        camera={{ position: activeCam.position, fov: 44, near: 0.05, far: 40 }}
         gl={{
           antialias: preset.antialias,
           powerPreference: quality === 'low' ? 'default' : 'high-performance',
@@ -456,25 +549,110 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
           shadowsEnabled={preset.shadowsEnabled}
         />
 
-        {apparatusList.map((inst, idx) => (
-          <LabAssetBoundary key={inst.id}>
-            <Suspense fallback={null}>
-              <LabGlbModel
-                modelKey={inst.glbModelKey}
-                position={slots[idx] || [0, benchY, 0]}
-                scale={idx === 0 ? 1.15 : 0.95}
-                onClick={() => onSelectInstrument?.(inst.name)}
+        {useReferenceScene && interactive ? (
+          <LabAssetBoundary>
+            {experiment.id === 'phys_01' && (
+              <PhysicsPendulum3D
+                params={params}
+                onChangeParams={onChangeParams}
+                simulation={simulation}
+                interactive={interactive}
+                onUpdateInteractive={onUpdateInteractive}
+                paused={paused}
+                onDraggingChange={setIsDraggingObject}
+                onSelectInstrument={onSelectInstrument}
+                onInteractionHint={onInteractionHint}
               />
-            </Suspense>
+            )}
+            {experiment.id === 'chem_01' && (
+              <ChemistryTitration3D
+                params={params}
+                onChangeParams={onChangeParams}
+                simulation={simulation}
+                interactive={interactive}
+                onUpdateInteractive={onUpdateInteractive}
+                paused={paused}
+                onDraggingChange={setIsDraggingObject}
+                onSelectInstrument={onSelectInstrument}
+                onInteractionHint={onInteractionHint}
+              />
+            )}
+            {experiment.id === 'bio_01' && (
+              <BiologyMicroscope3D
+                params={params}
+                onChangeParams={onChangeParams}
+                simulation={simulation}
+                interactive={interactive}
+                onUpdateInteractive={onUpdateInteractive}
+                paused={paused}
+                onDraggingChange={setIsDraggingObject}
+                onSelectInstrument={onSelectInstrument}
+                onInteractionHint={onInteractionHint}
+              />
+            )}
+            {experiment.id === 'elec_01' && (
+              <ElectronicsOhmsLaw3D
+                params={params}
+                onChangeParams={onChangeParams}
+                simulation={simulation}
+                interactive={interactive}
+                onUpdateInteractive={onUpdateInteractive}
+                paused={paused}
+                onDraggingChange={setIsDraggingObject}
+                onSelectInstrument={onSelectInstrument}
+                onInteractionHint={onInteractionHint}
+              />
+            )}
+            {experiment.id === 'eng_01' && (
+              <EngineeringGearRig3D
+                params={params}
+                onChangeParams={onChangeParams}
+                simulation={simulation}
+                interactive={interactive}
+                onUpdateInteractive={onUpdateInteractive}
+                paused={paused}
+                onDraggingChange={setIsDraggingObject}
+                onSelectInstrument={onSelectInstrument}
+                onInteractionHint={onInteractionHint}
+              />
+            )}
+            {experiment.id === 'ai_01' && (
+              <AiLinearRegression3D
+                params={params}
+                onChangeParams={onChangeParams}
+                simulation={simulation}
+                interactive={interactive}
+                onUpdateInteractive={onUpdateInteractive}
+                paused={paused}
+                onDraggingChange={setIsDraggingObject}
+                onSelectInstrument={onSelectInstrument}
+                onInteractionHint={onInteractionHint}
+              />
+            )}
           </LabAssetBoundary>
-        ))}
+        ) : (
+          <>
+            {apparatusList.map((inst, idx) => (
+              <LabAssetBoundary key={inst.id}>
+                <Suspense fallback={null}>
+                  <LabGlbModel
+                    modelKey={inst.glbModelKey}
+                    position={slots[idx] || [0, benchY, 0]}
+                    scale={idx === 0 ? 1.15 : 0.95}
+                    onClick={() => onSelectInstrument?.(inst.name)}
+                  />
+                </Suspense>
+              </LabAssetBoundary>
+            ))}
 
-        <ScientificVisualEffects3D
-          experiment={experiment}
-          simulation={simulation}
-          paused={paused}
-          particleCount={preset.particleCount}
-        />
+            <ScientificVisualEffects3D
+              experiment={experiment}
+              simulation={simulation}
+              paused={paused}
+              particleCount={preset.particleCount}
+            />
+          </>
+        )}
 
         {preset.shadowsEnabled && (
           <Suspense fallback={null}>
@@ -489,11 +667,23 @@ export const VirtualLabScene3D: React.FC<VirtualLabScene3DProps> = ({
           </Suspense>
         )}
 
+        <LabCameraRig
+          presetPos={activeCam.position}
+          presetTarget={activeCam.target}
+          revision={cameraRevision}
+          controlsRef={controlsRef}
+        />
+
         <OrbitControls
-          target={[0, 1.05, 0]}
+          ref={controlsRef}
+          enabled={!isDraggingObject}
+          target={activeCam.target}
           enableDamping
           dampingFactor={0.08}
-          minDistance={0.65}
+          enablePan
+          enableZoom
+          enableRotate
+          minDistance={0.45}
           maxDistance={4.2}
           maxPolarAngle={Math.PI * 0.49}
         />
