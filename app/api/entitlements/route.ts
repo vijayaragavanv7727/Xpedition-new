@@ -7,7 +7,11 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { appendAdminAuditLog, isAuthorizedAdmin } from '@/lib/ambassadors/ambassadorEngine';
+import {
+  appendAdminAuditLog,
+  isAuthorizedAdmin,
+  listAdminAuditLogs,
+} from '@/lib/ambassadors/ambassadorEngine';
 import {
   createAuthorizedGrant,
   getAllEntitlementGrantsInMemory,
@@ -17,7 +21,7 @@ import {
   type EntitlementGrantRecord,
 } from '@/lib/entitlements/entitlementEngine';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const supabase = createClient();
   if (!supabase) {
     return NextResponse.json({ error: 'Authentication service is not configured.' }, { status: 503 });
@@ -29,6 +33,17 @@ export async function GET() {
   }
 
   const user = authData.user;
+  const scope = request.nextUrl.searchParams.get('scope');
+  if (scope === 'admin') {
+    if (!isAuthorizedAdmin(user.email, user.app_metadata)) {
+      return NextResponse.json({ error: 'Forbidden: administrator privileges required.' }, { status: 403 });
+    }
+    return NextResponse.json({
+      grants: getAllEntitlementGrantsInMemory(),
+      auditLogs: listAdminAuditLogs(),
+      paymentsEnabled: false,
+    });
+  }
   const grants = getAllEntitlementGrantsInMemory().filter((g) => g.userId === user.id);
 
   // Also hydrate any persisted grants from learner_lesson_progress (`entitlement__grants`)

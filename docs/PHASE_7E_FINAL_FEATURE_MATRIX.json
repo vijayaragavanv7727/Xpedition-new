@@ -1,0 +1,26 @@
+{
+  "phase": "7E-FINAL",
+  "date": "2026-12-29",
+  "branch": "phase-4b/audit-and-precision",
+  "rollbackTag": "rollback-pre-phase-7e-final",
+  "hostedSupabaseRef": "trkiwjifuaaeitvyxwpb",
+  "hostedPublicTables": 73,
+  "hostedRlsTables": 73,
+  "additionalExpenditureInr": 0,
+  "features": [
+    { "id": "5.1", "name": "Home and Learn", "status": "COMPLETE" },
+    { "id": "5.2", "name": "Buddy Adaptive Classroom", "status": "COMPLETE" },
+    { "id": "5.3", "name": "XIRA AI Intelligence", "status": "COMPLETE" },
+    { "id": "5.4", "name": "Adaptive Learning Intelligence (BKT/FSRS)", "status": "COMPLETE" },
+    { "id": "5.5", "name": "XPEDITION World (100-Level 3D)", "status": "COMPLETE", "notes": "Physical Android handset verification pending owner device" },
+    { "id": "5.6", "name": "Virtual Laboratory (100 Experiments)", "status": "COMPLETE", "notes": "Human scientific SME review deferred to Phase 8" },
+    { "id": "5.7", "name": "Genuine Code Lab (Pyodide + SQLite3 WASM)", "status": "COMPLETE", "notes": "Verified live in Chromium via Playwright" },
+    { "id": "5.8", "name": "Learning Passport & Profile", "status": "COMPLETE" },
+    { "id": "5.9", "name": "Campus Ambassador Infrastructure", "status": "COMPLETE", "notes": "Course prerequisite preserved for Phase 7D-R" },
+    { "id": "5.10", "name": "Premium Entitlements Architecture", "status": "COMPLETE", "notes": "paymentsEnabled=false; billing deferred to Phase 9" },
+    { "id": "5.11", "name": "Cloud Synchronization & Logout Hygiene", "status": "COMPLETE" },
+    { "id": "7E-F.1", "name": "Admin Dashboard & ADMIN_EMAILS", "status": "PARTIAL", "blockers": ["Awaiting owner's explicitly confirmed ADMIN_EMAILS value for Vercel Preview"] },
+    { "id": "7E-F.2", "name": "Android v1.0.2-dev APK & AAB", "status": "COMPLETE", "blockers": ["Physical Android handset testing pending owner device"] },
+    { "id": "7D-R", "name": "AI Professor & 5 Flagship Video Courses", "status": "DEFERRED" }
+  ]
+}

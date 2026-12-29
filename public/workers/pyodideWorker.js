@@ -21,12 +21,21 @@ async function ensurePyodide() {
       const py = await self.loadPyodide({
         indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.27.5/full/',
       });
-      // Lock down network globals after Pyodide WASM core has loaded
-      try {
-        self.fetch = undefined;
-        self.XMLHttpRequest = undefined;
-      } catch {
-        // ignore non-configurable globals
+      // Lock down network & worker escape globals after Pyodide WASM core has loaded
+      const blockedGlobals = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts'];
+      for (const key of blockedGlobals) {
+        try {
+          self[key] = undefined;
+        } catch {
+          // ignore non-configurable globals
+        }
+      }
+      if (self.navigator && 'sendBeacon' in self.navigator) {
+        try {
+          Object.defineProperty(self.navigator, 'sendBeacon', { value: undefined });
+        } catch {
+          // ignore non-configurable navigator property
+        }
       }
       pyodideInstance = py;
       return py;

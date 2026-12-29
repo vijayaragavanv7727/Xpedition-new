@@ -226,7 +226,7 @@ export async function runPyodideWasm(
     };
   }
 
-  const timeoutMs = options?.timeoutMs ?? 12000;
+  const timeoutMs = options?.timeoutMs ?? 25000;
   const runId = `py-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
   return new Promise<WasmExecutionResult>((resolve) => {
