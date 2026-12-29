@@ -7,7 +7,7 @@
  * Route: /teach
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { TopicResolver } from '@/lib/experience/topicResolver';
 import { TopicExperienceComposer } from '@/lib/experience/topicExperienceComposer';
@@ -49,7 +49,7 @@ const SUGGESTED_TOPICS = [
   { label: 'Quantum Wave Functions', subject: 'Physics', icon: '⚛️' },
 ];
 
-export default function TeachMePage() {
+function TeachMePageInner() {
   const searchParams = useSearchParams();
   const initialTopicQuery = searchParams.get('topic') || '';
 
@@ -231,5 +231,13 @@ export default function TeachMePage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function TeachMePage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-sm text-slate-500">Loading workspace…</div>}>
+      <TeachMePageInner />
+    </Suspense>
   );
 }

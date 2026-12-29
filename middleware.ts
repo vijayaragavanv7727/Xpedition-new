@@ -103,9 +103,9 @@ export async function middleware(request: NextRequest) {
     console.warn('[Middleware Auth Warning] getUser fetch failed:', err);
   }
 
-  // 7. Root entry: there is no separate landing page. Signed-in learners go to
-  //    Home; everyone else lands directly on the current sign-in / sign-up screen.
-  if (pathname === '/') {
+  // 7. Root entry & permanently removed legacy onboarding:
+  //    Signed-in learners go directly to Home; unauthenticated users go to /login.
+  if (pathname === '/' || pathname === '/onboarding' || pathname.startsWith('/onboarding/')) {
     const redirectResp = NextResponse.redirect(new URL(user ? '/home' : '/login', request.url));
     copyCookiesWithOptions(response, redirectResp);
     return redirectResp;

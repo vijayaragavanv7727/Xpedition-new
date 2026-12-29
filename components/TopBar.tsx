@@ -123,7 +123,7 @@ export const TopBar: React.FC = () => {
                 </div>
                 <div className="pt-2 mt-1 border-t border-[#263130]">
                   <Link
-                    href="/onboarding"
+                    href="/learn"
                     onClick={() => setShowGoalSwitcher(false)}
                     className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-[#8E9693] hover:text-white hover:bg-white/[0.05] text-xs font-sans transition-colors"
                   >

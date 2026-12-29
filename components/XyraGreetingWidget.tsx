@@ -276,7 +276,7 @@ export default function XyraGreetingWidget({
                   type="button"
                   onClick={() => {
                     setIsPanelOpen(false);
-                    router.push('/onboarding');
+                    router.push('/learn');
                   }}
                   className="w-full p-3.5 rounded-2xl bg-[#A855F7]/10 border border-[#A855F7]/30 hover:bg-[#A855F7]/20 text-left transition-all cursor-pointer flex items-center justify-between group"
                 >

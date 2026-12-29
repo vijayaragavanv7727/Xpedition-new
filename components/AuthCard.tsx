@@ -6,7 +6,6 @@ import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { currentAuthMode } from '@/lib/auth/authMode';
 import { getStoreData, saveStoreData, setActiveStoreUser, clearStoreData } from '@/lib/store';
 import { persistenceManager } from '@/lib/persistence';
-import { getNextStep } from '@/lib/onboarding';
 import { resolveBrowserAuthOrigin, sanitizeNextPath } from '@/lib/auth/redirectSafety';
 import { attemptGoogleGisIdToken, getConfiguredGoogleClientId } from '@/lib/auth/googleIdentity';
 import {
@@ -66,14 +65,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
         persistenceManager.setActiveUserId(userId);
         const store = await persistenceManager.loadUserStore(userId);
         saveStoreData(store, userId);
-        const onboardingStep = getNextStep(store);
-        const defaultTarget =
-          onboardingStep === 'goal'
-            ? '/onboarding'
-            : onboardingStep === 'calibrate'
-              ? '/calibrate'
-              : '/home';
-        const targetUrl = safeNext && safeNext !== '/home' ? safeNext : defaultTarget;
+        const targetUrl = safeNext || '/home';
         if (active) {
           setExistingSession({
             email: data.user.email || 'Authenticated User',
@@ -227,14 +219,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
     if (loadedStore) store = loadedStore;
     saveStoreData(store, userId);
 
-    const onboardingStep = getNextStep(store);
-    const defaultTarget =
-      onboardingStep === 'goal'
-        ? '/onboarding'
-        : onboardingStep === 'calibrate'
-          ? '/calibrate'
-          : '/home';
-    return safeNext && safeNext !== '/home' ? safeNext : defaultTarget;
+    return safeNext || '/home';
   };
 
   const handleGoogleSignIn = async () => {
@@ -478,9 +463,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
 
       setIsSubmitting(false);
       setSubmitSuccess(true);
-      const next = getNextStep(store);
-      const defaultTarget = next === 'goal' ? '/onboarding' : next === 'calibrate' ? '/calibrate' : '/home';
-      window.location.href = safeNext && safeNext !== '/home' ? safeNext : defaultTarget;
+      window.location.href = safeNext || '/home';
       return;
     }
 
