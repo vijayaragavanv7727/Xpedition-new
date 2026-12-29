@@ -122,19 +122,21 @@ export const HomeDesktopSidebar: React.FC = () => {
             <Code2 className={`w-[18px] h-[18px] shrink-0 ${isCodeLabActive ? 'text-white' : 'text-[#14543D]'}`} />
             <span className="truncate">Code Lab</span>
           </Link>
-          <Link
-            href="/courses"
-            data-testid="sidebar-nav-courses"
-            aria-current={isCoursesActive ? 'page' : undefined}
-            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-sans text-[13.5px] font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14543D] ${
-              isCoursesActive
-                ? 'bg-[#14543D] text-white shadow-[0_4px_12px_rgba(20,84,61,0.22)]'
-                : 'text-[#142033]/85 hover:text-[#14543D] hover:bg-[#E3ECE5]/70'
-            }`}
-          >
-            <GraduationCap className={`w-[18px] h-[18px] shrink-0 ${isCoursesActive ? 'text-white' : 'text-[#14543D]'}`} />
-            <span className="truncate">Courses</span>
-          </Link>
+          {process.env.NEXT_PUBLIC_COURSES_PREVIEW_ENABLED === 'true' && (
+            <Link
+              href="/courses"
+              data-testid="sidebar-nav-courses"
+              aria-current={isCoursesActive ? 'page' : undefined}
+              className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-sans text-[13.5px] font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14543D] ${
+                isCoursesActive
+                  ? 'bg-[#14543D] text-white shadow-[0_4px_12px_rgba(20,84,61,0.22)]'
+                  : 'text-[#142033]/85 hover:text-[#14543D] hover:bg-[#E3ECE5]/70'
+              }`}
+            >
+              <GraduationCap className={`w-[18px] h-[18px] shrink-0 ${isCoursesActive ? 'text-white' : 'text-[#14543D]'}`} />
+              <span className="truncate">Courses</span>
+            </Link>
+          )}
         </div>
       </div>
 

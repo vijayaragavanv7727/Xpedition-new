@@ -36,6 +36,13 @@ import {
   type CodeLabLanguage,
   type ExecutionResult,
 } from '@/lib/codelab/sandboxRuntime';
+import {
+  cancelActivePyodideRun,
+  resetPyodideWorker,
+  resetSqliteDatabase,
+  runPyodideWasm,
+  runSqliteWasm,
+} from '@/lib/codelab/wasmRuntimes';
 
 const DEFAULT_SNIPPETS: Record<CodeLabLanguage, string> = {
   python: `# XPEDITION Code Lab — Python (Browser Educational Runtime)
@@ -83,6 +90,8 @@ export const CodeLabWorkspace: React.FC = () => {
   const [fileName, setFileName] = useState<string>('main.py');
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<ExecutionResult | null>(null);
+  const [runtimeLabel, setRuntimeLabel] = useState<string>('Pyodide CPython 3.12 (WASM · lazy)');
+  const [stdinText, setStdinText] = useState<string>('');
   const [activeExercise, setActiveExercise] = useState<CodeLabExercise | null>(null);
   const [testReport, setTestReport] = useState<Awaited<ReturnType<typeof runExerciseTests>> | null>(null);
   const [activeRightTab, setActiveRightTab] = useState<'console' | 'trace' | 'challenges' | 'history'>('console');
@@ -103,12 +112,32 @@ export const CodeLabWorkspace: React.FC = () => {
     setTestReport(null);
     setCode(DEFAULT_SNIPPETS[next]);
     setResult(null);
+    setRuntimeLabel(
+      next === 'python'
+        ? 'Pyodide CPython 3.12 (WASM · lazy)'
+        : next === 'sql'
+          ? 'SQLite3 WASM (sql.js · self-hosted)'
+          : next === 'javascript'
+            ? 'JavaScript Isolated Web Worker'
+            : 'HTML/CSS Sandboxed Preview'
+    );
   };
 
   const handleRun = async () => {
     setRunning(true);
     setXiraTip(null);
-    const res = await executeCodeLab(language, code);
+    let res: ExecutionResult;
+    if (language === 'python') {
+      const wasmRes = await runPyodideWasm(code, { stdinText });
+      res = wasmRes;
+      setRuntimeLabel(wasmRes.runtimeLabel);
+    } else if (language === 'sql') {
+      const sqlRes = await runSqliteWasm(code);
+      res = sqlRes;
+      setRuntimeLabel(sqlRes.runtimeLabel);
+    } else {
+      res = await executeCodeLab(language, code);
+    }
     setResult(res);
     setHistory((prev) => [{ at: new Date().toLocaleTimeString(), language, ok: res.ok, durationMs: res.durationMs }, ...prev].slice(0, 15));
     if (activeExercise) {
@@ -190,8 +219,11 @@ export const CodeLabWorkspace: React.FC = () => {
         {/* Editor Column */}
         <section className="lg:col-span-7 xp-glass rounded-3xl p-3.5 flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
               <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-emerald-300 font-mono">{fileName}</span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-[#14543D] text-[10px] font-semibold">
+                Runtime: {runtimeLabel}
+              </span>
               {activeExercise && (
                 <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 text-[11px]">
                   Challenge: {activeExercise.title}
@@ -209,6 +241,15 @@ export const CodeLabWorkspace: React.FC = () => {
                 <Play className="w-3.5 h-3.5" />
                 {running ? 'Running…' : 'Run Code'}
               </button>
+              {running && language === 'python' && (
+                <button
+                  type="button"
+                  onClick={() => cancelActivePyodideRun()}
+                  className="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleSaveProgram}
@@ -226,6 +267,8 @@ export const CodeLabWorkspace: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
+                  resetPyodideWorker();
+                  resetSqliteDatabase();
                   setCode(activeExercise ? activeExercise.starterCode : DEFAULT_SNIPPETS[language]);
                   setResult(null);
                   setTestReport(null);
@@ -236,6 +279,22 @@ export const CodeLabWorkspace: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {language === 'python' && (
+            <div className="flex items-center gap-2 text-xs">
+              <label htmlFor="codelab-stdin" className="text-[11px] font-semibold text-slate-600 shrink-0">
+                Program Input (stdin):
+              </label>
+              <input
+                id="codelab-stdin"
+                type="text"
+                value={stdinText}
+                onChange={(e) => setStdinText(e.target.value)}
+                placeholder="Optional input lines for Python input()..."
+                className="flex-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-900 text-xs"
+              />
+            </div>
+          )}
 
           {/* Autocomplete Quick-Insert Chips */}
           <div className="flex flex-wrap items-center gap-1">

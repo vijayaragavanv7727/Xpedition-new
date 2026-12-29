@@ -41,6 +41,43 @@ export interface ReferralRecordResult {
   thresholdMet: boolean;
 }
 
+export interface AmbassadorEligibilityConfig {
+  requireCourseCompletion: boolean;
+  minimumCompletedCourses: number;
+  referralThreshold: number;
+}
+
+export function getAmbassadorEligibilityConfig(): AmbassadorEligibilityConfig {
+  return {
+    requireCourseCompletion: process.env.AMBASSADOR_REQUIRE_COURSE_COMPLETION !== 'false',
+    minimumCompletedCourses: Math.max(
+      1,
+      Number(process.env.AMBASSADOR_MIN_COMPLETED_COURSES || '1') || 1
+    ),
+    referralThreshold: getConfiguredReferralThreshold(),
+  };
+}
+
+export function evaluateAmbassadorEligibility(input: {
+  completedCourseCount: number;
+  verifiedReferralCount: number;
+  config?: AmbassadorEligibilityConfig;
+}): { eligibleForActivation: boolean; unmetRequirements: string[] } {
+  const cfg = input.config || getAmbassadorEligibilityConfig();
+  const unmet: string[] = [];
+  if (cfg.requireCourseCompletion && input.completedCourseCount < cfg.minimumCompletedCourses) {
+    unmet.push(
+      `Complete at least ${cfg.minimumCompletedCourses} verified XPEDITION course(s) (planned Phase 7D-R prerequisite)`
+    );
+  }
+  if (input.verifiedReferralCount < cfg.referralThreshold) {
+    unmet.push(
+      `Reach ${cfg.referralThreshold} verified learner referrals (currently ${input.verifiedReferralCount})`
+    );
+  }
+  return { eligibleForActivation: unmet.length === 0, unmetRequirements: unmet };
+}
+
 export function getConfiguredReferralThreshold(): number {
   const raw = Number(process.env.AMBASSADOR_REFERRAL_THRESHOLD || '5');
   if (!Number.isFinite(raw) || raw < 1 || raw > 100) return 5;

@@ -39,6 +39,7 @@ interface LocalCertSummary {
 }
 
 export default function CoursesDashboardPage() {
+  const coursesPreviewEnabled = process.env.NEXT_PUBLIC_COURSES_PREVIEW_ENABLED === 'true';
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('All');
   const [level, setLevel] = useState<string>('All');
@@ -107,6 +108,52 @@ export default function CoursesDashboardPage() {
       }),
     [progressMap]
   );
+
+  if (!coursesPreviewEnabled) {
+    return (
+      <div className="min-h-screen bg-[#f6f8f6] text-[#142033] px-4 py-10 md:px-8">
+        <div className="max-w-3xl mx-auto rounded-3xl border border-emerald-900/15 bg-white p-8 shadow-sm space-y-5 text-center">
+          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-50 text-[#14543d]">
+            <GraduationCap className="w-4 h-4" />
+            Upcoming · Phase 7D-R Production
+          </div>
+          <h1 className="text-2xl md:text-3xl font-bold text-[#142033]">
+            XPEDITION Flagship Video Courses Are In Production
+          </h1>
+          <p className="text-sm text-slate-600 leading-relaxed max-w-xl mx-auto">
+            Our five flagship video courses with the XPEDITION AI Professor studio are currently in production and
+            will open once quality verification is complete. Meanwhile, all interactive learning tools are live today:
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <Link
+              href="/learn"
+              className="px-4 py-2.5 rounded-xl bg-[#14543d] text-white text-xs font-semibold hover:bg-[#0f4230] transition"
+            >
+              Open Adaptive Classroom
+            </Link>
+            <Link
+              href="/code-lab"
+              className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-[#142033] text-xs font-semibold hover:border-[#14543d] transition"
+            >
+              Open Code Lab (Python &amp; SQL)
+            </Link>
+            <Link
+              href="/laboratory"
+              className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-[#142033] text-xs font-semibold hover:border-[#14543d] transition"
+            >
+              Explore 100 Virtual Labs
+            </Link>
+            <Link
+              href="/campus-ambassador"
+              className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-[#142033] text-xs font-semibold hover:border-[#14543d] transition"
+            >
+              Campus Ambassador Program
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#f6f8f6] text-[#142033] px-4 py-6 md:px-8">

@@ -1,0 +1,116 @@
+{
+  "phase": "7E",
+  "auditDate": "2026-12-29",
+  "baselineCommit": "429d08b",
+  "rollbackTag": "rollback-pre-phase-7e",
+  "branch": "phase-4b/audit-and-precision",
+  "supabaseProjectRef": "trkiwjifuaaeitvyxwpb",
+  "additionalExpenditureInr": 0,
+  "features": [
+    {
+      "id": "7E.1",
+      "name": "XPEDITION ID & Authentication",
+      "initialStatus": "PARTIAL",
+      "blockers": ["NEXT_PUBLIC_GOOGLE_CLIENT_ID not yet configured in Vercel Preview", "Google OAuth brand verification requires owner Console action"],
+      "files": ["app/login/page.tsx", "app/auth/callback/route.ts", "lib/auth/redirectSafety.ts", "lib/auth/googleIdentity.ts", "lib/auth/xpeditionIdentity.ts"]
+    },
+    {
+      "id": "7E.2",
+      "name": "XIRA Intelligence",
+      "initialStatus": "COMPLETE",
+      "blockers": [],
+      "files": ["lib/xira/tutoring/intelligentTutorEngine.ts", "lib/xira/knowledge/hybridRagEngine.ts", "lib/xira/reason/neuroSymbolicEngine.ts", "lib/xira/agents/agentOrchestrator.ts"]
+    },
+    {
+      "id": "7E.3",
+      "name": "Adaptive Buddy Classroom",
+      "initialStatus": "COMPLETE",
+      "blockers": [],
+      "files": ["lib/concepts/topicRouter.ts", "lib/classroom/assessmentPrepService.ts", "components/classroom/SmartBoard.tsx", "app/class/page.tsx"]
+    },
+    {
+      "id": "7E.4",
+      "name": "Genuine Code Lab (Pyodide + SQLite WASM)",
+      "initialStatus": "PARTIAL",
+      "blockers": [],
+      "files": ["lib/codelab/sandboxRuntime.ts", "components/codelab/CodeLabWorkspace.tsx", "app/(app)/code-lab/page.tsx", "next.config.mjs"]
+    },
+    {
+      "id": "7E.5",
+      "name": "XPEDITION World (Real-Time 3D)",
+      "initialStatus": "COMPLETE",
+      "blockers": ["Physical Android GPU testing pending owner handset"],
+      "files": ["components/world3d/KingdomWorld3D.tsx", "lib/world3d/config.ts", "lib/world3d/progression.ts"]
+    },
+    {
+      "id": "7E.6",
+      "name": "Virtual Laboratory (100 Experiments)",
+      "initialStatus": "COMPLETE",
+      "blockers": ["Qualified human scientific SME review deferred to Phase 8"],
+      "files": ["components/labs/VirtualLabScene3D.tsx", "components/labs/LabWorkspace.tsx", "lib/labs/labCatalog.ts"]
+    },
+    {
+      "id": "7E.7",
+      "name": "Adaptive Learning & Knowledge Intelligence",
+      "initialStatus": "COMPLETE",
+      "blockers": [],
+      "files": ["lib/adaptive/", "lib/curriculum/curriculumIntelligence.ts"]
+    },
+    {
+      "id": "7E.8",
+      "name": "Cloud Synchronization & Student Data",
+      "initialStatus": "COMPLETE",
+      "blockers": [],
+      "files": ["lib/persistence/supabasePersistence.ts", "lib/persistence/localPersistence.ts", "lib/cache/userSessionCache.ts"]
+    },
+    {
+      "id": "7E.9",
+      "name": "Learning Passport & Profile",
+      "initialStatus": "COMPLETE",
+      "blockers": [],
+      "files": ["lib/passport/passport2Model.ts", "app/(app)/passport/page.tsx", "app/(app)/profile/page.tsx"]
+    },
+    {
+      "id": "7E.10",
+      "name": "Campus Ambassador & Administration",
+      "initialStatus": "PARTIAL",
+      "blockers": ["ADMIN_EMAILS env var pending owner configuration in Vercel Preview"],
+      "files": ["lib/ambassadors/ambassadorEngine.ts", "app/api/ambassadors/route.ts", "app/(app)/campus-ambassador/page.tsx", "app/(app)/admin/ambassadors/page.tsx"]
+    },
+    {
+      "id": "7E.11",
+      "name": "Premium Entitlements Architecture",
+      "initialStatus": "MISSING",
+      "blockers": ["Commercial payment activation deferred to Phase 9"],
+      "files": ["app/premium/page.tsx"]
+    },
+    {
+      "id": "7E.12",
+      "name": "Android Application (Capacitor)",
+      "initialStatus": "COMPLETE",
+      "blockers": ["Physical Android device verification pending owner handset"],
+      "files": ["capacitor.config.ts", "android/app/build.gradle", "lib/android/nativeBridge.ts"]
+    },
+    {
+      "id": "7E.13",
+      "name": "Database Migrations & Security",
+      "initialStatus": "PARTIAL",
+      "blockers": ["Hosted Supabase rollout of migrations 012, 013, 014 requires explicit owner authorization"],
+      "files": ["supabase/migrations/012_phase7ab_learning_intelligence.sql", "supabase/migrations/013_phase7d_courses_certification_ambassadors.sql"]
+    },
+    {
+      "id": "7E.14",
+      "name": "Performance & Application Stability",
+      "initialStatus": "COMPLETE",
+      "blockers": [],
+      "files": ["next.config.mjs", "app/(app)/layout.tsx"]
+    },
+    {
+      "id": "7D-R",
+      "name": "AI Professor & 5 Flagship Video Courses",
+      "initialStatus": "DEFERRED",
+      "blockers": ["Reserved for Phase 7D-R after Phase 7E approval"],
+      "files": ["app/(app)/courses/page.tsx", "lib/courses/courseCatalog.ts"]
+    }
+  ]
+}
