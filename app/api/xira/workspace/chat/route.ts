@@ -1,5 +1,5 @@
 /**
- * XPEDITION Phase 4B.1 — XIRA Unified Workspace Chat API
+ * XPEDITION Phase 4B.1 / 7D-R — XIRA Unified Workspace Chat API
  *
  * Route: POST /api/xira/workspace/chat
  * Features:
@@ -7,10 +7,11 @@
  * - Multi-turn conversation history with token-budget trimming.
  * - Modes: `chat`, `research` (live Wikipedia/OpenAlex/arXiv citations),
  *   `document` (page-aware chunk retrieval + untrusted-data fencing), `exam_prep`.
- * - Provider chain: Groq Free Tier (primary) -> Gemini Free Tier (fallback) ->
- *   Deterministic educational fallback (never enables paid AI or rejected SLMs).
- * - Honest XIRA identity: XPEDITION's educational AI assistant powered by
- *   configured free-tier AI providers (never claims to be a custom foundation model).
+ * - Casual fast-path for greetings/short social messages (low latency, natural tone).
+ * - Genuine SSE token streaming (`stream: true`) from Groq free tier, with automatic
+ *   fallback to Gemini free tier and deterministic educational fallback.
+ * - Zero unwanted third-party provider signatures in ordinary replies; truthful
+ *   transparency when explicitly asked what powers XIRA.
  */
 
 import '@/lib/supabase/serverDb';
@@ -18,16 +19,24 @@ import { NextResponse } from 'next/server';
 import { requireServerAuth } from '@/lib/auth/serverAuth';
 import { readJsonBodyWithLimit } from '@/lib/security/requestBody';
 import { API_RATE_LIMITS, enforceRateLimits } from '@/lib/security/apiGuard';
-import {
-  sanitizePromptField,
-  scrubPii,
-  UNTRUSTED_INPUT_SECURITY_RULE,
-} from '@/lib/security/piiScrubber';
+import { sanitizePromptField, scrubPii } from '@/lib/security/piiScrubber';
 import { reasonAboutQuery } from '@/lib/xira/reason/mathEngine';
 import { executeBoundedAgentPipeline } from '@/lib/xira/agents/agentOrchestrator';
-import { buildIntelligentTutorPlan, type TutoringStyle } from '@/lib/xira/tutoring/intelligentTutorEngine';
+import {
+  buildIntelligentTutorPlan,
+  type TutoringStyle,
+} from '@/lib/xira/tutoring/intelligentTutorEngine';
 import { runEducationalResearch } from '@/lib/xira/workspace/researchEngine';
-import type { XiraCitation, XiraDocumentRecord, XiraWorkspaceMode } from '@/lib/xira/workspace/types';
+import {
+  buildNaturalXiraSystemPrompt,
+  isCasualOrSimpleMessage,
+  stripUnwantedProviderSignatures,
+} from '@/lib/xira/conversationSanitizer';
+import type {
+  XiraCitation,
+  XiraDocumentRecord,
+  XiraWorkspaceMode,
+} from '@/lib/xira/workspace/types';
 
 export const runtime = 'nodejs';
 export const maxDuration = 45;
@@ -39,22 +48,85 @@ interface IncomingHistoryItem {
   content: string;
 }
 
+function getGroqModelCandidates(isCasualFastPath: boolean): string[] {
+  const configured = process.env.GROQ_MODEL?.trim();
+  if (isCasualFastPath) {
+    return Array.from(
+      new Set([
+        'llama-3.1-8b-instant',
+        'llama-3.3-70b-versatile',
+        ...(configured ? [configured] : []),
+      ])
+    );
+  }
+  return Array.from(
+    new Set([
+      'llama-3.3-70b-versatile',
+      ...(configured ? [configured] : []),
+      'llama-3.1-8b-instant',
+    ])
+  );
+}
+
+async function openGroqStream(
+  systemPrompt: string,
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  isCasualFastPath: boolean,
+  deadlineMs: number
+): Promise<{ response: Response; model: string } | null> {
+  const apiKey = process.env.GROQ_API_KEY?.trim();
+  if (!apiKey || process.env.GROQ_ENABLED === 'false') return null;
+
+  const candidates = getGroqModelCandidates(isCasualFastPath);
+  for (const model of candidates) {
+    const remaining = deadlineMs - Date.now();
+    if (remaining < 2500) break;
+    const timeoutMs = Math.min(12000, remaining - 500);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const bodyPayload: Record<string, unknown> = {
+        model,
+        stream: true,
+        temperature: isCasualFastPath ? 0.65 : 0.45,
+        max_tokens: isCasualFastPath ? 280 : 1500,
+        messages: [{ role: 'system', content: systemPrompt }, ...messages],
+      };
+      if (model.startsWith('openai/gpt-oss')) {
+        bodyPayload.reasoning_effort = 'low';
+      }
+
+      const res = await fetch(GROQ_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(bodyPayload),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timer);
+      if (res.status === 401 || res.status === 403) break;
+      if (!res.ok || !res.body) continue;
+      return { response: res, model };
+    } catch {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
 async function callGroqChat(
   systemPrompt: string,
   messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  isCasualFastPath: boolean,
   deadlineMs: number
 ): Promise<{ text: string; model: string } | null> {
   const apiKey = process.env.GROQ_API_KEY?.trim();
   if (!apiKey || process.env.GROQ_ENABLED === 'false') return null;
 
-  const configured = process.env.GROQ_MODEL?.trim();
-  const candidates = Array.from(
-    new Set([
-      ...(configured && configured !== 'llama-3.3-70b-versatile' ? [configured] : []),
-      'openai/gpt-oss-120b',
-      'openai/gpt-oss-20b',
-    ])
-  );
+  const candidates = getGroqModelCandidates(isCasualFastPath);
 
   for (const model of candidates) {
     const remaining = deadlineMs - Date.now();
@@ -65,12 +137,9 @@ async function callGroqChat(
     try {
       const bodyPayload: Record<string, unknown> = {
         model,
-        temperature: 0.35,
-        max_tokens: 1400,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...messages,
-        ],
+        temperature: isCasualFastPath ? 0.65 : 0.45,
+        max_tokens: isCasualFastPath ? 280 : 1500,
+        messages: [{ role: 'system', content: systemPrompt }, ...messages],
       };
       if (model.startsWith('openai/gpt-oss')) {
         bodyPayload.reasoning_effort = 'low';
@@ -106,6 +175,7 @@ async function callGroqChat(
 async function callGeminiChat(
   systemPrompt: string,
   messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  isCasualFastPath: boolean,
   deadlineMs: number
 ): Promise<{ text: string; model: string } | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -115,7 +185,6 @@ async function callGeminiChat(
   const candidates = Array.from(
     new Set([
       ...(configured && configured !== 'gemini-2.5-flash' ? [configured] : []),
-      'gemini-3.5-flash-lite',
       'gemini-2.5-flash',
     ])
   );
@@ -143,8 +212,8 @@ async function callGeminiChat(
           system_instruction: { parts: [{ text: systemPrompt }] },
           contents,
           generationConfig: {
-            temperature: 0.35,
-            maxOutputTokens: 1400,
+            temperature: isCasualFastPath ? 0.65 : 0.45,
+            maxOutputTokens: isCasualFastPath ? 280 : 1500,
           },
         }),
         signal: controller.signal,
@@ -172,11 +241,16 @@ async function callGeminiChat(
 function buildDeterministicFallback(params: {
   query: string;
   mode: XiraWorkspaceMode;
+  isCasual: boolean;
   citations: XiraCitation[];
   docExcerpts: Array<{ documentName: string; pageNumber: number; content: string }>;
   mathResult?: string | null;
 }): string {
-  const { query, mode, citations, docExcerpts, mathResult } = params;
+  const { query, mode, isCasual, citations, docExcerpts, mathResult } = params;
+  if (isCasual) {
+    return "Hi! I'm XIRA, your XPEDITION learning assistant. What would you like to explore or practice today?";
+  }
+
   const sections: string[] = [];
 
   if (mathResult) {
@@ -210,12 +284,10 @@ function buildDeterministicFallback(params: {
 
   if (sections.length === 0) {
     sections.push(
-      `### XIRA Educational Guidance (${mode})\n` +
-        `I am currently running in **deterministic fallback mode** because the live AI provider quota is temporarily unavailable.\n\n` +
-        `To explore **"${query}"** right now:\n` +
+      `I’m temporarily unable to reach the live AI service (${mode} mode), so here’s how we can keep moving on **"${query}"**:\n\n` +
         `- Break the concept into its core definition, governing principle, and one worked example.\n` +
         `- Open **Learn / Class** from the sidebar to launch an interactive visual lesson on this topic.\n` +
-        `- Retry in a moment once free-tier AI capacity resets.`
+        `- Try sending your question again in a moment.`
     );
   }
 
@@ -248,6 +320,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Message cannot be empty.' }, { status: 400 });
     }
 
+    const wantStream = body.stream === true;
     const userMessage = scrubPii(rawMessage, 2000);
     const rawMode = String(body.mode || 'chat');
     const mode: XiraWorkspaceMode =
@@ -255,56 +328,68 @@ export async function POST(request: Request) {
         ? rawMode
         : 'chat';
 
-    const language =
+    const language: 'english' | 'tamil' | 'tanglish' =
       body.language === 'tamil' || body.language === 'tanglish' ? body.language : 'english';
-    const responseStyle =
+    const responseStyle: 'concise' | 'detailed' | 'exam_focused' =
       body.responseStyle === 'detailed' || body.responseStyle === 'exam_focused'
         ? body.responseStyle
         : 'concise';
 
-    // Bounded, PII-scrubbed multi-turn history (last 8 turns, max 1000 chars each)
+    // Bounded, PII-scrubbed multi-turn history (last 10 turns, max 1000 chars each)
     const rawHistory: IncomingHistoryItem[] = Array.isArray(body.history) ? body.history : [];
     const safeHistory = rawHistory
-      .slice(-8)
+      .slice(-10)
       .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
       .map((m) => ({
         role: m.role,
         content: scrubPii(m.content, 1000),
       }));
 
-    // Document chunk retrieval & bounded agent orchestration (owner-isolated Hybrid RAG + Neuro-Symbolic + Verification)
     const attachedDocs: Array<XiraDocumentRecord & { ownerId?: string }> = Array.isArray(body.documents)
       ? body.documents.slice(0, 5)
       : [];
 
-    const agentOutput = executeBoundedAgentPipeline({
-      query: userMessage,
-      userId: user.id,
-      explicitMode: rawMode,
-      documents: attachedDocs,
-      inClassroom: Boolean(body.classroomContext),
-    });
+    // Fast-path casual greetings & short social turns (skip heavy RAG / multi-agent overhead)
+    const isCasualFastPath =
+      mode === 'chat' &&
+      attachedDocs.length === 0 &&
+      !body.classroomContext &&
+      isCasualOrSimpleMessage(userMessage);
 
-    const docExcerpts = (agentOutput.ragResult?.passages || []).map((p) => ({
-      documentName: p.documentName,
-      pageNumber: p.pageNumber,
-      content: p.compressedExcerpt || p.content,
-    }));
+    let agentOutput: ReturnType<typeof executeBoundedAgentPipeline> | null = null;
+    let docExcerpts: Array<{ documentName: string; pageNumber: number; content: string }> = [];
+    let tutorPlan: ReturnType<typeof buildIntelligentTutorPlan> | null = null;
 
-    const tutorStyle: TutoringStyle | undefined =
-      body.tutorStyle === 'socratic' ||
-      body.tutorStyle === 'worked_example' ||
-      body.tutorStyle === 'hint_ladder' ||
-      body.tutorStyle === 'real_life_application' ||
-      body.tutorStyle === 'direct_step_by_step'
-        ? body.tutorStyle
-        : undefined;
+    if (!isCasualFastPath) {
+      agentOutput = executeBoundedAgentPipeline({
+        query: userMessage,
+        userId: user.id,
+        explicitMode: rawMode,
+        documents: attachedDocs,
+        inClassroom: Boolean(body.classroomContext),
+      });
 
-    const tutorPlan = buildIntelligentTutorPlan({
-      query: userMessage,
-      preferredStyle: tutorStyle,
-      classroomContext: body.classroomContext || undefined,
-    });
+      docExcerpts = (agentOutput.ragResult?.passages || []).map((p) => ({
+        documentName: p.documentName,
+        pageNumber: p.pageNumber,
+        content: p.compressedExcerpt || p.content,
+      }));
+
+      const tutorStyle: TutoringStyle | undefined =
+        body.tutorStyle === 'socratic' ||
+        body.tutorStyle === 'worked_example' ||
+        body.tutorStyle === 'hint_ladder' ||
+        body.tutorStyle === 'real_life_application' ||
+        body.tutorStyle === 'direct_step_by_step'
+          ? body.tutorStyle
+          : undefined;
+
+      tutorPlan = buildIntelligentTutorPlan({
+        query: userMessage,
+        preferredStyle: tutorStyle,
+        classroomContext: body.classroomContext || undefined,
+      });
+    }
 
     // Live source-grounded research when mode === 'research'
     let citations: XiraCitation[] = [];
@@ -336,9 +421,11 @@ export async function POST(request: Request) {
       }
     }
 
-    // Deterministic math/science verification (Neuro-Symbolic primary, legacy fallback)
-    const verifiedNeuro = agentOutput.neuroSymbolicResult?.verified ? agentOutput.neuroSymbolicResult : null;
-    const legacyMathCheck = !verifiedNeuro ? reasonAboutQuery(userMessage) : null;
+    // Deterministic math/science verification (skipped on casual fast-path)
+    const verifiedNeuro = !isCasualFastPath && agentOutput?.neuroSymbolicResult?.verified
+      ? agentOutput.neuroSymbolicResult
+      : null;
+    const legacyMathCheck = !isCasualFastPath && !verifiedNeuro ? reasonAboutQuery(userMessage) : null;
     const verifiedMathSummary = verifiedNeuro
       ? `${verifiedNeuro.resultText} (${verifiedNeuro.domain}/${verifiedNeuro.operation})`
       : legacyMathCheck?.verified
@@ -364,49 +451,257 @@ export async function POST(request: Request) {
           : '';
 
     const currentTopic = sanitizePromptField(body.currentTopic, 100, '');
-    const systemPrompt = [
-      'You are XIRA, XPEDITION’s educational AI assistant.',
-      'Identity transparency: If asked what you are, state accurately that you are XIRA, XPEDITION’s educational AI assistant powered by configured AI providers (not a separately trained foundation model).',
-      `Language preference: ${language}. Response style: ${responseStyle}.`,
-      currentTopic ? `Learner active topic: ${currentTopic}.` : '',
-      'Formatting: Use clean Markdown with clear headings, bullet points, tables when comparing concepts, fenced code blocks with language tags for code, and LaTeX math ($...$ or $$...$$) for equations.',
-      'Pedagogy: Teach clearly with intuition first, then structured explanation, worked example, and a brief check-for-understanding question when helpful.',
-      UNTRUSTED_INPUT_SECURITY_RULE,
-      tutorPlan.systemPromptDirectives,
-      agentOutput.systemContextAddendum,
+    const systemPrompt = buildNaturalXiraSystemPrompt({
+      language,
+      responseStyle,
+      isCasual: isCasualFastPath,
+      currentTopic,
+      tutorDirectives: tutorPlan?.systemPromptDirectives,
+      agentContextAddendum: agentOutput?.systemContextAddendum,
       mathVerificationBlock,
       citationsPromptBlock,
-    ]
-      .filter(Boolean)
-      .join('\n\n');
+    });
 
     const turnMessages: Array<{ role: 'user' | 'assistant'; content: string }> = [
       ...safeHistory,
       { role: 'user', content: userMessage },
     ];
 
-    // Primary: Groq Free Tier -> Fallback: Gemini Free Tier -> Deterministic fallback
-    // Hard 28s total provider budget so serverless requests NEVER hit Vercel's connection cutoff
     const providerDeadlineMs = Date.now() + 28000;
+
+    const buildMetaPayload = (replyText: string, provider: string, model: string) => ({
+      ok: true,
+      reply: replyText,
+      provider,
+      model,
+      mode,
+      citations,
+      agentPlan: agentOutput
+        ? {
+            primaryAgent: agentOutput.plan.primaryAgent,
+            supportingAgents: agentOutput.plan.supportingAgents,
+            isSimpleFastPath: agentOutput.plan.isSimpleFastPath,
+            verificationPassed: agentOutput.verificationPassed,
+          }
+        : {
+            primaryAgent: 'conversation_fast_path',
+            supportingAgents: [],
+            isSimpleFastPath: true,
+            verificationPassed: true,
+          },
+      neuroSymbolic: verifiedNeuro
+        ? {
+            verified: verifiedNeuro.verified,
+            domain: verifiedNeuro.domain,
+            operation: verifiedNeuro.operation,
+            resultText: verifiedNeuro.resultText,
+            source: verifiedNeuro.source,
+          }
+        : null,
+      ragConfidence: agentOutput?.ragResult?.confidence ?? 'none',
+      tutorDifficulty: tutorPlan?.resolvedDifficulty ?? 'adaptive',
+      documentReferences: docExcerpts.map((d) => ({
+        documentName: d.documentName,
+        pageNumber: d.pageNumber,
+      })),
+    });
+
+    // =========================================================================
+    // GENUINE SSE TOKEN STREAMING PATH (when client sends `stream: true`)
+    // =========================================================================
+    if (wantStream) {
+      const encoder = new TextEncoder();
+      const groqStream = await openGroqStream(
+        systemPrompt,
+        turnMessages,
+        isCasualFastPath,
+        providerDeadlineMs
+      );
+
+      if (groqStream && groqStream.response.body) {
+        const upstreamBody = groqStream.response.body;
+        const modelUsed = groqStream.model;
+
+        const sseStream = new ReadableStream({
+          async start(controller) {
+            const reader = upstreamBody.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            let fullText = '';
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop() ?? '';
+                for (const line of lines) {
+                  const trimmed = line.trim();
+                  if (!trimmed.startsWith('data:')) continue;
+                  const payload = trimmed.slice(5).trim();
+                  if (!payload || payload === '[DONE]') continue;
+                  try {
+                    const parsed = JSON.parse(payload);
+                    const delta = parsed?.choices?.[0]?.delta?.content;
+                    if (typeof delta === 'string' && delta.length > 0) {
+                      fullText += delta;
+                      controller.enqueue(
+                        encoder.encode(`data: ${JSON.stringify({ type: 'token', token: delta })}\n\n`)
+                      );
+                    }
+                  } catch {
+                    // Ignore partial JSON frames
+                  }
+                }
+              }
+
+              let cleanedReply = stripUnwantedProviderSignatures(fullText, userMessage);
+              if (!cleanedReply) {
+                cleanedReply = buildDeterministicFallback({
+                  query: userMessage,
+                  mode,
+                  isCasual: isCasualFastPath,
+                  citations,
+                  docExcerpts,
+                  mathResult: verifiedMathSummary,
+                });
+              }
+              if (researchNotice && !cleanedReply.toLowerCase().includes('no verified')) {
+                cleanedReply = `${cleanedReply}\n\n> **Research Availability Note:** ${researchNotice}`;
+              }
+
+              controller.enqueue(
+                encoder.encode(
+                  `data: ${JSON.stringify({
+                    type: 'done',
+                    ...buildMetaPayload(cleanedReply, 'groq', modelUsed),
+                  })}\n\n`
+                )
+              );
+            } catch {
+              const fallbackText = stripUnwantedProviderSignatures(fullText, userMessage) ||
+                buildDeterministicFallback({
+                  query: userMessage,
+                  mode,
+                  isCasual: isCasualFastPath,
+                  citations,
+                  docExcerpts,
+                  mathResult: verifiedMathSummary,
+                });
+              controller.enqueue(
+                encoder.encode(
+                  `data: ${JSON.stringify({
+                    type: 'done',
+                    ...buildMetaPayload(fallbackText, fullText ? 'groq' : 'deterministic', fullText ? modelUsed : 'xira-deterministic-v1'),
+                  })}\n\n`
+                )
+              );
+            } finally {
+              reader.releaseLock();
+              controller.close();
+            }
+          },
+        });
+
+        return new Response(sseStream, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache, no-transform',
+            Connection: 'keep-alive',
+          },
+        });
+      }
+
+      // Fallback when Groq stream is unavailable: Gemini -> Deterministic, streamed over SSE
+      let fallbackReply = '';
+      let fallbackProvider = 'deterministic';
+      let fallbackModel = 'xira-deterministic-v1';
+
+      const geminiResult = await callGeminiChat(
+        systemPrompt,
+        turnMessages,
+        isCasualFastPath,
+        providerDeadlineMs
+      );
+      if (geminiResult) {
+        fallbackReply = stripUnwantedProviderSignatures(geminiResult.text, userMessage);
+        fallbackProvider = 'gemini';
+        fallbackModel = geminiResult.model;
+      } else {
+        fallbackReply = buildDeterministicFallback({
+          query: userMessage,
+          mode,
+          isCasual: isCasualFastPath,
+          citations,
+          docExcerpts,
+          mathResult: verifiedMathSummary,
+        });
+      }
+      if (researchNotice && !fallbackReply.toLowerCase().includes('no verified')) {
+        fallbackReply = `${fallbackReply}\n\n> **Research Availability Note:** ${researchNotice}`;
+      }
+
+      const fallbackStream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify({ type: 'token', token: fallbackReply })}\n\n`)
+          );
+          controller.enqueue(
+            encoder.encode(
+              `data: ${JSON.stringify({
+                type: 'done',
+                ...buildMetaPayload(fallbackReply, fallbackProvider, fallbackModel),
+              })}\n\n`
+            )
+          );
+          controller.close();
+        },
+      });
+
+      return new Response(fallbackStream, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        },
+      });
+    }
+
+    // =========================================================================
+    // STANDARD JSON RESPONSE PATH (100% backward compatible)
+    // =========================================================================
     let reply = '';
     let provider = 'deterministic';
     let model = 'xira-deterministic-v1';
 
-    const groqResult = await callGroqChat(systemPrompt, turnMessages, providerDeadlineMs);
+    const groqResult = await callGroqChat(
+      systemPrompt,
+      turnMessages,
+      isCasualFastPath,
+      providerDeadlineMs
+    );
     if (groqResult) {
-      reply = groqResult.text;
+      reply = stripUnwantedProviderSignatures(groqResult.text, userMessage);
       provider = 'groq';
       model = groqResult.model;
     } else {
-      const geminiResult = await callGeminiChat(systemPrompt, turnMessages, providerDeadlineMs);
+      const geminiResult = await callGeminiChat(
+        systemPrompt,
+        turnMessages,
+        isCasualFastPath,
+        providerDeadlineMs
+      );
       if (geminiResult) {
-        reply = geminiResult.text;
+        reply = stripUnwantedProviderSignatures(geminiResult.text, userMessage);
         provider = 'gemini';
         model = geminiResult.model;
       } else {
         reply = buildDeterministicFallback({
           query: userMessage,
           mode,
+          isCasual: isCasualFastPath,
           citations,
           docExcerpts,
           mathResult: verifiedMathSummary,
@@ -418,38 +713,9 @@ export async function POST(request: Request) {
       reply = `${reply}\n\n> **Research Availability Note:** ${researchNotice}`;
     }
 
-    return NextResponse.json(
-      {
-        ok: true,
-        reply,
-        provider,
-        model,
-        mode,
-        citations,
-        agentPlan: {
-          primaryAgent: agentOutput.plan.primaryAgent,
-          supportingAgents: agentOutput.plan.supportingAgents,
-          isSimpleFastPath: agentOutput.plan.isSimpleFastPath,
-          verificationPassed: agentOutput.verificationPassed,
-        },
-        neuroSymbolic: verifiedNeuro
-          ? {
-              verified: verifiedNeuro.verified,
-              domain: verifiedNeuro.domain,
-              operation: verifiedNeuro.operation,
-              resultText: verifiedNeuro.resultText,
-              source: verifiedNeuro.source,
-            }
-          : null,
-        ragConfidence: agentOutput.ragResult?.confidence ?? 'none',
-        tutorDifficulty: tutorPlan.resolvedDifficulty,
-        documentReferences: docExcerpts.map((d) => ({
-          documentName: d.documentName,
-          pageNumber: d.pageNumber,
-        })),
-      },
-      { headers: { 'Cache-Control': 'no-store' } }
-    );
+    return NextResponse.json(buildMetaPayload(reply, provider, model), {
+      headers: { 'Cache-Control': 'no-store' },
+    });
   } catch (err) {
     console.error('[API /api/xira/workspace/chat] Error:', err);
     return NextResponse.json(

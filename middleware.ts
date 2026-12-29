@@ -40,8 +40,16 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/home', request.url));
   }
 
-  // 3. Allow public published passport URLs (e.g. /passport/pub-123)
-  if (pathname.startsWith('/passport/') && pathname !== '/passport') {
+  // 3. Allow public published passport URLs and static public legal/verification routes
+  //    without paying a cross-region Supabase auth.getUser() network roundtrip.
+  if (
+    (pathname.startsWith('/passport/') && pathname !== '/passport') ||
+    pathname === '/privacy' ||
+    pathname === '/terms' ||
+    pathname === '/trust' ||
+    pathname === '/disclaimer' ||
+    pathname.startsWith('/verify/')
+  ) {
     return NextResponse.next();
   }
 
@@ -74,33 +82,41 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // 5. Instantiate @supabase/ssr server client with getAll and setAll handlers
-  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) =>
-          request.cookies.set(name, value)
-        );
-        response = NextResponse.next({
-          request,
-        });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options)
-        );
-      },
-    },
-  });
+  // 5. Fast fail-closed check: @supabase/ssr reads sessions exclusively from `sb-*` cookies.
+  //    If no Supabase auth cookie is present, skip the network roundtrip to `auth.getUser()`
+  //    while keeping strict fail-closed protection on all protected routes.
+  const hasSupabaseAuthCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith('sb-'));
 
-  // 6. Refresh user session via getUser()
   let user = null;
-  try {
-    const { data } = await supabase.auth.getUser();
-    user = data?.user || null;
-  } catch (err) {
-    console.warn('[Middleware Auth Warning] getUser fetch failed:', err);
+  if (hasSupabaseAuthCookie) {
+    const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) =>
+            request.cookies.set(name, value)
+          );
+          response = NextResponse.next({
+            request,
+          });
+          cookiesToSet.forEach(({ name, value, options }) =>
+            response.cookies.set(name, value, options)
+          );
+        },
+      },
+    });
+
+    // 6. Refresh user session via getUser()
+    try {
+      const { data } = await supabase.auth.getUser();
+      user = data?.user || null;
+    } catch (err) {
+      console.warn('[Middleware Auth Warning] getUser fetch failed:', err);
+    }
   }
 
   // 7. Root entry & permanently removed legacy onboarding:

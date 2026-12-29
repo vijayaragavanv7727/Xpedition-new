@@ -3,10 +3,41 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { HomeDashboardData, HomeAchievementItem } from '@/lib/home/homeDashboardModel';
 import { listCanonicalConcepts } from '@/lib/concepts/conceptRegistry';
-import { XiraUnifiedWorkspace } from '@/components/xira/XiraUnifiedWorkspace';
+
+const XiraUnifiedWorkspace = dynamic(
+  () => import('@/components/xira/XiraUnifiedWorkspace').then((m) => m.XiraUnifiedWorkspace),
+  {
+    ssr: false,
+    loading: () => (
+      <section
+        aria-label="Loading XIRA Workspace"
+        className="flex flex-col overflow-hidden bg-[#FDFCF8] border border-[#E2DDD0] rounded-[20px] shadow-[0_8px_28px_rgba(20,52,38,0.08)] h-full min-h-[460px]"
+      >
+        <div className="shrink-0 bg-gradient-to-r from-[#133A2C] via-[#154534] to-[#113326] text-white px-4 py-3 flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-white/15 animate-pulse" />
+          <div className="space-y-1.5">
+            <div className="h-3.5 w-16 rounded bg-white/25 animate-pulse" />
+            <div className="h-2.5 w-28 rounded bg-white/15 animate-pulse" />
+          </div>
+        </div>
+        <div className="flex-1 flex flex-col items-center justify-center p-6 gap-3">
+          <div className="w-11 h-11 rounded-full bg-[#E3ECE5] animate-pulse" />
+          <div className="h-4 w-32 rounded bg-[#EAE5D9] animate-pulse" />
+          <div className="h-3 w-48 rounded bg-[#EFECE3] animate-pulse" />
+          <div className="w-full max-w-[320px] grid grid-cols-2 gap-2 mt-2">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-9 rounded-xl bg-[#F4F2EA] animate-pulse" />
+            ))}
+          </div>
+        </div>
+      </section>
+    ),
+  }
+);
 import {
   Search,
   Bell,

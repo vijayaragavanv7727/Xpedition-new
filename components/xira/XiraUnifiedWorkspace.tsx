@@ -138,6 +138,7 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
   const [input, setInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [streamingText, setStreamingText] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -192,7 +193,7 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [activeConversation?.messages.length, isSending]);
+  }, [activeConversation?.messages.length, isSending, streamingText]);
 
   useEffect(() => {
     return () => {
@@ -214,6 +215,16 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
   const handleStopGeneration = () => {
     abortRef.current?.abort();
     abortRef.current = null;
+    if (streamingText.trim() && activeConversation) {
+      appendMessage(activeConversation.id, {
+        id: `a_${Date.now().toString(36)}`,
+        role: 'assistant',
+        content: streamingText.trim(),
+        createdAt: Date.now(),
+        mode: composerMode,
+      });
+    }
+    setStreamingText('');
     setIsSending(false);
   };
 
@@ -281,6 +292,7 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
     appendMessage(conv.id, userMsg, text);
     if (!overrideText) setInput('');
     setIsSending(true);
+    setStreamingText('');
     setUploadError(null);
 
     const controller = new AbortController();
@@ -303,9 +315,9 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
       const timeoutController = new AbortController();
       const onParentAbort = () => timeoutController.abort();
       controller.signal.addEventListener('abort', onParentAbort, { once: true });
-      const timer = setTimeout(() => timeoutController.abort(), 36000);
+      const timer = setTimeout(() => timeoutController.abort(), 38000);
       try {
-        const historyPayload = (conv!.messages || []).slice(-8).map((m) => ({
+        const historyPayload = (conv!.messages || []).slice(-10).map((m) => ({
           role: m.role,
           content: m.content,
         }));
@@ -322,6 +334,7 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
             currentTopic,
             history: historyPayload,
             documents: state.settings.allowExternalDocumentAnalysis ? activeDocs : [],
+            stream: true,
           }),
         });
       } finally {
@@ -342,15 +355,14 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
         res = await executeRequest();
       }
 
-      const rawText = await res.text();
-      let data: Record<string, any> = {};
-      try {
-        data = rawText ? JSON.parse(rawText) : {};
-      } catch {
-        data = {};
-      }
-
       if (!res.ok) {
+        const rawText = await res.text();
+        let data: Record<string, any> = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          data = {};
+        }
         const friendlyError =
           res.status === 401
             ? 'Your session needs to be refreshed. Please reload or sign in again to continue chatting with XIRA.'
@@ -369,6 +381,68 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
         return;
       }
 
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('text/event-stream') && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let sseBuffer = '';
+        let accumulated = '';
+        let finalPayload: Record<string, any> | null = null;
+
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            sseBuffer += decoder.decode(value, { stream: true });
+            const frames = sseBuffer.split('\n\n');
+            sseBuffer = frames.pop() ?? '';
+            for (const frame of frames) {
+              const dataLine = frame
+                .split('\n')
+                .find((l) => l.startsWith('data:'));
+              if (!dataLine) continue;
+              const rawJson = dataLine.slice(5).trim();
+              if (!rawJson) continue;
+              try {
+                const evt = JSON.parse(rawJson);
+                if (evt.type === 'token' && typeof evt.token === 'string') {
+                  accumulated += evt.token;
+                  setStreamingText(accumulated);
+                } else if (evt.type === 'done') {
+                  finalPayload = evt;
+                }
+              } catch {
+                // Ignore malformed partial frame
+              }
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+
+        const finalReply = (finalPayload?.reply || accumulated || 'No response returned.').trim();
+        setStreamingText('');
+        appendMessage(conv.id, {
+          id: `a_${Date.now().toString(36)}`,
+          role: 'assistant',
+          content: finalReply,
+          createdAt: Date.now(),
+          provider: finalPayload?.provider,
+          model: finalPayload?.model,
+          mode: effectiveMode,
+          citations: Array.isArray(finalPayload?.citations) ? finalPayload.citations : [],
+        });
+        return;
+      }
+
+      // Fallback standard JSON response
+      const rawText = await res.text();
+      let data: Record<string, any> = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
       appendMessage(conv.id, {
         id: `a_${Date.now().toString(36)}`,
         role: 'assistant',
@@ -391,6 +465,7 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
       }
     } finally {
       abortRef.current = null;
+      setStreamingText('');
       setIsSending(false);
     }
   };
@@ -1155,7 +1230,6 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
 
                     {msg.role === 'assistant' && (
                       <div className="flex items-center gap-2 mt-1 px-1 text-[10.5px] text-slate-400">
-                        {msg.provider && <span className="capitalize">{msg.provider}</span>}
                         <button
                           type="button"
                           onClick={() => handleCopyMessage(msg)}
@@ -1198,7 +1272,17 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
                   </div>
                 ))}
 
-                {isSending && (
+                {isSending && streamingText ? (
+                  <div className="flex flex-col items-start">
+                    <div className="max-w-[92%] rounded-2xl rounded-bl-md px-3 py-2 bg-white border border-[#E5E0D5] text-[#142033] shadow-[0_1px_4px_rgba(0,0,0,0.03)]">
+                      <XiraRichMarkdown content={streamingText} compact={isEmbedded} />
+                      <span
+                        className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-[#14543D] animate-pulse rounded-xs"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
+                ) : isSending ? (
                   <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#F4F2EA] border border-[#E5E0D5] w-fit text-xs text-[#14543D]">
                     <span className="w-2 h-2 rounded-full bg-[#14543D] animate-bounce" />
                     <span className="font-medium">
@@ -1207,7 +1291,7 @@ export const XiraUnifiedWorkspace: React.FC<XiraUnifiedWorkspaceProps> = ({
                         : 'XIRA is thinking…'}
                     </span>
                   </div>
-                )}
+                ) : null}
                 <div ref={messagesEndRef} />
               </div>
             )}
