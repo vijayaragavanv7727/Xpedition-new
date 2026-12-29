@@ -1,15 +1,47 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "1.1.0",
   "professorId": "prof_xpedition_v1",
   "displayName": "XPEDITION AI Professor",
   "personaCodeName": "Prof. Aarav (Original Fictional AI Persona)",
   "identityGuarantee": "100% original synthetic character; does not imitate any real human instructor.",
   "architecture": "Architecture C — Hybrid Interactive Professor",
-  "visualReference": {
-    "uniformColorHex": "#14543D",
-    "uniformStyle": "Dark forest-green polo shirt with official white XPEDITION X emblem on left chest and subtle wireless lapel microphone",
-    "studioBackdrop": "Vertical warm walnut wood-slat acoustic wall, warm architectural LED cove lighting, hanging indoor green foliage, illuminated white XPEDITION wall emblem, walnut desk with laptop, decorative Buddy figurine on shelf",
-    "framing": "Medium upper-body shot, positioned left-of-center (left 32% of 16:9 frame) beside large central dark-bezel interactive Smartboard"
+  "measuredRun1Evidence": {
+    "artifactZip": "xira/professor-lab/outputs/xpedition-professor-lab-results.zip",
+    "artifactZipSha256": "B0B7B89B93D8DB671D69829659A22DDC625263C48578D4F5541FDA74FED27DE2",
+    "gpu": "NVIDIA L4 (22.03 GiB VRAM)",
+    "portrait": {
+      "status": "SUCCESS_OWNER_VERIFIED",
+      "file": "xira/professor-lab/outputs/extracted_run1/exp1_identity/front_portrait.png",
+      "model": "black-forest-labs/FLUX.1-schnell",
+      "license": "Apache-2.0",
+      "resolution": "768x768",
+      "seed": 772700,
+      "steps": 4,
+      "offloadMode": "sequential_cpu_offload",
+      "generationSeconds": 120.37,
+      "peakVramGb": 1.35,
+      "fileBytes": 696231
+    },
+    "voice": {
+      "status": "SUCCESS_OWNER_APPROVED",
+      "file": "xira/professor-lab/outputs/extracted_run1/exp2_voice/for_loops_intro.wav",
+      "model": "hexgrad/Kokoro-82M (kokoro-onnx v1.0)",
+      "license": "Apache-2.0 (weights) / MIT (wrapper)",
+      "voice": "bm_george",
+      "language": "en-gb",
+      "speed": 1.0,
+      "sampleRateHz": 24000,
+      "audioDurationSec": 37.97,
+      "generationSeconds": 10.63,
+      "realTimeFactor": 0.28,
+      "fileBytes": 1822476
+    },
+    "staticBaselineEncoding": {
+      "demo720pBytes": 857615,
+      "measuredBitrateKbps": 686.1,
+      "estimated5CoursesStorageGb": 2.88,
+      "note": "Baseline static-frame encode only; does NOT satisfy lip-sync or gesture animation gates."
+    }
   },
   "licensedModelStack": {
     "characterGeneration": {
@@ -21,7 +53,8 @@
       "model": "hexgrad/Kokoro-82M",
       "license": "Apache-2.0",
       "commercialPermitted": true,
-      "voicePresets": ["bm_george", "am_michael", "am_adam"],
+      "voicePresets": ["bm_george"],
+      "language": "en-gb",
       "sampleRateHz": 24000
     },
     "lipSync": {
@@ -33,27 +66,20 @@
       "model": "antgroup/echomimic_v2",
       "license": "Apache-2.0 (code); verify weight card before commercial bulk render",
       "commercialPermitted": true
-    },
-    "asr": {
-      "model": "Browser Web Speech API + faster-whisper (MIT)",
-      "license": "MIT",
-      "commercialPermitted": true
     }
   },
   "gestureLibrary": [
-    { "id": "intro_welcome", "label": "Warm Introduction & Open Palms", "clipPath": "/professor/clips/intro_welcome.mp4", "status": "pending_colab_render" },
-    { "id": "explain_open", "label": "Explaining with Natural Hand Gestures", "clipPath": "/professor/clips/explain_open.mp4", "status": "pending_colab_render" },
-    { "id": "point_smartboard", "label": "Turning & Gesturing Toward Smartboard", "clipPath": "/professor/clips/point_smartboard.mp4", "status": "pending_colab_render" },
-    { "id": "count_steps", "label": "Enumerating Steps on Fingers", "clipPath": "/professor/clips/count_steps.mp4", "status": "pending_colab_render" },
-    { "id": "listen_idle", "label": "Attentive Listening & Subtle Blink Loop", "clipPath": "/professor/clips/listen_idle.mp4", "status": "pending_colab_render" },
-    { "id": "summary_nod", "label": "Encouraging Summary & Nod", "clipPath": "/professor/clips/summary_nod.mp4", "status": "pending_colab_render" }
+    { "id": "intro_welcome", "label": "Warm Introduction & Open Palms", "clipPath": "/professor/clips/intro_welcome.mp4", "status": "pending_actual_animation_inference" },
+    { "id": "explain_open", "label": "Explaining with Natural Hand Gestures", "clipPath": "/professor/clips/explain_open.mp4", "status": "pending_actual_animation_inference" },
+    { "id": "point_smartboard", "label": "Turning & Gesturing Toward Smartboard", "clipPath": "/professor/clips/point_smartboard.mp4", "status": "pending_actual_animation_inference" },
+    { "id": "count_steps", "label": "Enumerating Steps on Fingers", "clipPath": "/professor/clips/count_steps.mp4", "status": "pending_actual_animation_inference" },
+    { "id": "listen_idle", "label": "Attentive Listening & Subtle Blink Loop", "clipPath": "/professor/clips/listen_idle.mp4", "status": "pending_actual_animation_inference" },
+    { "id": "summary_nod", "label": "Encouraging Summary & Nod", "clipPath": "/professor/clips/summary_nod.mp4", "status": "pending_actual_animation_inference" }
   ],
-  "cameraPresets": {
-    "desktop_16_9": { "resolution": "1920x1080", "targetBitrateKbps": 1800, "codec": "H.264 / VP9" },
-    "mobile_720p": { "resolution": "1280x720", "targetBitrateKbps": 950, "codec": "H.264 / VP9" }
-  },
   "colabGateStatus": {
-    "gate2VisualConsistency": "PENDING_OWNER_COLAB_EXECUTION",
-    "gate3VoiceLipSyncGestures": "PENDING_OWNER_COLAB_EXECUTION"
+    "gate2PortraitIdentity": "PASSED_SINGLE_CANONICAL_PORTRAIT",
+    "gate3Voice": "OWNER_APPROVED",
+    "gate3LipSync": "PENDING_ACTUAL_MUSETALK_15_INFERENCE",
+    "gate3Gestures": "PENDING_ACTUAL_ECHOMIMICV2_INFERENCE"
   }
 }
