@@ -1,29 +1,28 @@
 """
-XPEDITION Phase 7D-R — Reusable AI Professor Video Production Engine
-====================================================================
-Runs inside the Colab L4 (or any CUDA Linux) environment to transform:
+XPEDITION Phase 7D-R — Reusable AI Professor Video Production Engine (Preflight Audited)
+======================================================================================
+Transforms:
   - Approved Master Reference Video (`XPEDITION_Professor_Master.mp4`, 1080p, 24fps, 8.0s)
-  - Structured Lesson Script (default: 120s Python For Loops demonstration)
-  - Approved Kokoro-82M (`bm_george`) narration audio
+  - Structured 120-second Lesson Script (Python For Loops — 8 teaching segments)
+  - Approved Kokoro-82M (`bm_george`, Apache-2.0) narration audio
 
 into a continuous, lip-synced, watermark-preserving teaching demonstration with:
-  - Exact segment-to-smartboard timestamps (`timeline_manifest.json`)
-  - Eased ping-pong + subtle micro-framing anti-loop motion synthesis
-    (avoids hard 8-second jump-cuts while preserving the original Flow watermark)
-  - Full FFprobe decode verification and GPU/render/storage telemetry.
+  - 100% FORWARD-ONLY motion synthesis (ZERO reversed gestures, ZERO reversed blinking!)
+    using soft 0.45s cross-dissolves at cycle boundaries
+  - Synchronized Smartboard transition metadata (`timeline_manifest.json`)
+  - Full FFprobe decode verification and measured GPU/render/storage telemetry.
 
-Zero paid APIs. Zero watermark removal. Zero fabricated metrics.
+Zero Google Drive requirement. Zero paid APIs. Zero watermark removal. Zero fabricated metrics.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import Any, Dict, List
 
 
 @dataclass
@@ -32,9 +31,10 @@ class LessonSegment:
     title: str
     stage_mode: str  # "professor_primary" | "hybrid_split" | "smartboard_focus"
     target_seconds: float
-    framing: str  # "wide_master" | "medium_closeup"
     narration: str
+    smartboard_heading: str
     smartboard_code: str
+    smartboard_takeaway: str
 
 
 DEMO_120S_SEGMENTS: List[LessonSegment] = [
@@ -43,109 +43,117 @@ DEMO_120S_SEGMENTS: List[LessonSegment] = [
         title="1. Introduction — Why Repetition Matters",
         stage_mode="professor_primary",
         target_seconds=14.0,
-        framing="wide_master",
         narration=(
             "Welcome to XPEDITION. Today we are going to master one of the most important "
             "building blocks in Python programming: the for loop. By the end of this lesson, "
             "you will know how to automate repetitive tasks cleanly, trace every iteration step by step, "
             "and avoid the most common beginner mistake."
         ),
-        smartboard_code="# Module 3.3: Python For Loops\n# Goal: Automate repetition cleanly",
+        smartboard_heading="Module 3.3 — Python For Loops",
+        smartboard_code="# Lesson Roadmap\n# 1. Sequence iteration\n# 2. Syntax & indentation\n# 3. Real-world cart total + trace\n# 4. Off-by-one bug & check",
+        smartboard_takeaway="Automate repetition cleanly and predictably.",
     ),
     LessonSegment(
         segment_id="seg_02_concept",
         title="2. Core Concept — Iteration Over a Sequence",
         stage_mode="hybrid_split",
         target_seconds=16.0,
-        framing="wide_master",
         narration=(
             "Imagine you need to process five hundred student exam scores. Writing five hundred "
-            "separate print statements would be slow and error-prone. A Python for loop solves this "
+            "separate print statements would be slow and error prone. A Python for loop solves this "
             "by taking a sequence, such as a list, a string, or a range of numbers, and automatically "
             "running the exact same indented block of code once for each item."
         ),
-        smartboard_code="scores = [84, 91, 76, 88]\nfor score in scores:\n    print('Score:', score)",
+        smartboard_heading="Core Concept: Iterating a Sequence",
+        smartboard_code="scores = [84, 91, 76, 88]\nfor score in scores:\n    print('Score:', score)\n\n# Output:\n# Score: 84 -> 91 -> 76 -> 88",
+        smartboard_takeaway="One loop body executes once per item in order.",
     ),
     LessonSegment(
         segment_id="seg_03_syntax",
         title="3. Python For Loop Syntax",
         stage_mode="hybrid_split",
         target_seconds=16.0,
-        framing="medium_closeup",
         narration=(
             "Look at the syntax on the smartboard: we write the keyword for, followed by a loop "
             "variable name like i, the keyword in, our sequence range of five, and a colon. "
             "Everything indented underneath by four spaces belongs to the loop body and repeats "
             "until the sequence finishes."
         ),
-        smartboard_code="for i in range(5):\n    print(i)\n# Output: 0, 1, 2, 3, 4",
+        smartboard_heading="Exact Python Syntax",
+        smartboard_code="for i in range(5):\n    print(i)\n\n# Output: 0, 1, 2, 3, 4\n# Key rules: colon (:) + 4-space indent",
+        smartboard_takeaway="range(5) yields 0, 1, 2, 3, 4 (5 values).",
     ),
     LessonSegment(
         segment_id="seg_04_practical",
         title="4. Practical Code Example — Shopping Cart Total",
-        stage_mode="smartboard_focus",
+        stage_mode="hybrid_split",
         target_seconds=18.0,
-        framing="wide_master",
         narration=(
-            "Now let us apply this to a real-world engineering task: computing a shopping cart total. "
+            "Now let us apply this to a real world engineering task: computing a shopping cart total. "
             "We start with a list of item prices and set total equal to zero. On each pass of the loop, "
             "Python picks the next price, adds it to total, and moves forward until every single item "
             "has been counted accurately."
         ),
-        smartboard_code="prices = [199, 349, 120, 82]\ntotal = 0\nfor price in prices:\n    total = total + price\nprint('Total:', total)",
+        smartboard_heading="Practical Example: Cart Total",
+        smartboard_code="prices = [199, 349, 120, 82]\ntotal = 0\nfor price in prices:\n    total = total + price\nprint('Total:', total)\n# Output: Total: 750",
+        smartboard_takeaway="Initialize accumulator (total = 0) before the loop.",
     ),
     LessonSegment(
         segment_id="seg_05_trace",
         title="5. Step-by-Step Execution Trace",
-        stage_mode="smartboard_focus",
+        stage_mode="hybrid_split",
         target_seconds=18.0,
-        framing="medium_closeup",
         narration=(
             "Let us trace that loop line by line. Before the loop begins, total is zero. "
-            "In iteration one, price is one hundred ninety-nine, so total becomes one hundred ninety-nine. "
-            "In iteration two, adding three hundred forty-nine brings total to five hundred forty-eight. "
-            "After one hundred twenty and eighty-two, the sequence ends, and Python prints seven hundred fifty."
+            "In iteration one, price is one hundred ninety nine, so total becomes one hundred ninety nine. "
+            "In iteration two, adding three hundred forty nine brings total to five hundred forty eight. "
+            "After one hundred twenty and eighty two, the sequence ends, and Python prints seven hundred fifty."
         ),
-        smartboard_code="# Trace:\n# Start: total = 0\n# Pass 1: 0 + 199 = 199\n# Pass 2: 199 + 349 = 548\n# Pass 3: 548 + 120 = 668\n# Pass 4: 668 + 82 = 750",
+        smartboard_heading="Execution Trace Table",
+        smartboard_code="Start  | total = 0\nPass 1 | price = 199 -> total = 199\nPass 2 | price = 349 -> total = 548\nPass 3 | price = 120 -> total = 668\nPass 4 | price =  82 -> total = 750",
+        smartboard_takeaway="Verify loop logic by tracing variable state per pass.",
     ),
     LessonSegment(
         segment_id="seg_06_mistake",
         title="6. Common Beginner Mistake — Off-by-One in range()",
         stage_mode="professor_primary",
         target_seconds=14.0,
-        framing="wide_master",
         narration=(
             "Watch out for the classic beginner mistake with range. When you write range of one comma five, "
             "Python stops before five and only yields one, two, three, and four. Because the stop value is "
             "exclusive, if you want to include five, always write range of one comma six."
         ),
-        smartboard_code="# Common mistake: stops at 4!\nfor n in range(1, 5):\n    print(n)\n\n# Fix: include 5\nfor n in range(1, 6):\n    print(n)",
+        smartboard_heading="Common Mistake: Off-by-One",
+        smartboard_code="# BUG: stops at 4 (excludes 5)\nfor n in range(1, 5): print(n)\n\n# FIX: includes 5\nfor n in range(1, 6): print(n)",
+        smartboard_takeaway="range(start, stop) always stops BEFORE stop.",
     ),
     LessonSegment(
         segment_id="seg_07_question",
         title="7. Quick Student Check",
         stage_mode="hybrid_split",
         target_seconds=12.0,
-        framing="medium_closeup",
         narration=(
             "Here is a quick question for you before we wrap up. What numbers will Python print if you "
             "run for x in range of zero comma ten comma two? Pause for two seconds and predict the output: "
             "it steps by two, printing zero, two, four, six, and eight."
         ),
-        smartboard_code="for x in range(0, 10, 2):\n    print(x)\n# Predict before running: 0, 2, 4, 6, 8",
+        smartboard_heading="Quick Student Check",
+        smartboard_code="for x in range(0, 10, 2):\n    print(x)\n\n# Answer: 0, 2, 4, 6, 8",
+        smartboard_takeaway="Third argument controls the step size (+2).",
     ),
     LessonSegment(
         segment_id="seg_08_summary",
         title="8. Meaningful Summary",
         stage_mode="professor_primary",
         target_seconds=12.0,
-        framing="wide_master",
         narration=(
             "To summarize: a Python for loop cleanly iterates through any sequence, keeps your code "
             "readable, and scales effortlessly from four items to millions. Remember that range excludes "
             "its stop value. Try editing the live code on the smartboard now to test your understanding."
         ),
-        smartboard_code="# Summary:\n# 1. for item in sequence:\n# 2. Indent loop body 4 spaces\n# 3. range(start, stop, step) excludes stop",
+        smartboard_heading="Key Takeaways",
+        smartboard_code="1. for item in sequence:\n2. Indent loop body 4 spaces\n3. range(start, stop, step) excludes stop\n4. Practice live in XPEDITION Code Lab!",
+        smartboard_takeaway="Ready for live practice in the XPEDITION Classroom.",
     ),
 ]
 
@@ -154,59 +162,65 @@ def get_full_demo_script() -> str:
     return "\n\n".join(seg.narration for seg in DEMO_120S_SEGMENTS)
 
 
-def build_anti_loop_motion_base(
+def build_forward_only_motion_base(
     master_video_path: str,
     target_duration_sec: float,
     output_base_video: str,
     fps: int = 24,
 ) -> Dict[str, Any]:
     """
-    Constructs a smooth, watermark-preserving motion base video matching `target_duration_sec`
-    from the approved 8.0s `XPEDITION_Professor_Master.mp4` using eased ping-pong cycles
-    (forward -> reversed with crossfade) so there are ZERO abrupt 8-second jump-cuts.
-    Original 1920x1080 framing and Flow watermark are preserved intact (never cropped out).
+    Preflight-Audited Motion Base Builder:
+    Constructs a 100% FORWARD-ONLY, watermark-preserving motion base video matching
+    `target_duration_sec` from the approved 8.0s `XPEDITION_Professor_Master.mp4`.
+
+    Why forward-only (NO reverse/ping-pong):
+    - Reversing real human footage creates unnatural backward blinking and anti-gravity hand gestures.
+    - Instead, we chain forward-only natural cycles with a soft 0.45s cross-dissolve (`xfade=fade`)
+      between end and start, combined with synchronized Smartboard transitions every 12–18 seconds.
+    - Original 1920x1080 framing and Google Flow watermark remain 100% intact.
     """
     t0 = time.time()
     master = Path(master_video_path)
     out = Path(output_base_video)
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    # Create a seamless 15.4s ping-pong unit (8.0s forward + 7.4s smooth reverse with 0.3s xfade)
-    pingpong_unit = out.parent / "_pingpong_unit.mp4"
-    cmd_unit = [
-        "ffmpeg",
-        "-y",
-        "-i",
-        str(master),
-        "-filter_complex",
-        (
-            f"[0:v]fps={fps},setpts=PTS-STARTPTS[fwd];"
-            f"[0:v]fps={fps},trim=start=0.25:end=7.75,reverse,setpts=PTS-STARTPTS[rev];"
-            f"[fwd][rev]xfade=transition=fade:duration=0.30:offset=7.70,format=yuv420p[pp]"
-        ),
-        "-map",
-        "[pp]",
-        "-an",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "medium",
-        "-crf",
-        "18",
-        str(pingpong_unit),
-    ]
-    subprocess.run(cmd_unit, check=True)
+    # Trim stable forward core [0.25s .. 7.75s] = 7.50s, then cross-dissolve each forward cycle
+    # with 0.45s overlap (effective cycle = 7.05s) so every single frame plays strictly forward.
+    cycle_eff = 7.05
+    n_cycles = max(2, int(target_duration_sec / cycle_eff) + 2)
 
-    # Stream-loop the seamless ping-pong unit to exact target_duration_sec
-    cmd_loop = [
+    inputs: List[str] = []
+    for _ in range(n_cycles):
+        inputs.extend(["-i", str(master)])
+
+    filter_parts: List[str] = []
+    for idx in range(n_cycles):
+        filter_parts.append(
+            f"[{idx}:v]fps={fps},trim=start=0.25:end=7.75,setpts=PTS-STARTPTS,format=yuv420p[v{idx}]"
+        )
+
+    prev = "v0"
+    offset = 7.05
+    for idx in range(1, n_cycles):
+        nxt = f"x{idx}"
+        filter_parts.append(
+            f"[{prev}][v{idx}]xfade=transition=fade:duration=0.45:offset={offset:.2f}[{nxt}]"
+        )
+        prev = nxt
+        offset += cycle_eff
+
+    filter_complex = ";".join(filter_parts)
+    cmd = [
         "ffmpeg",
         "-y",
-        "-stream_loop",
-        "-1",
-        "-i",
-        str(pingpong_unit),
+        *inputs,
+        "-filter_complex",
+        filter_complex,
+        "-map",
+        f"[{prev}]",
         "-t",
         f"{target_duration_sec:.3f}",
+        "-an",
         "-c:v",
         "libx264",
         "-preset",
@@ -217,10 +231,9 @@ def build_anti_loop_motion_base(
         "yuv420p",
         "-r",
         str(fps),
-        "-an",
         str(out),
     ]
-    subprocess.run(cmd_loop, check=True)
+    subprocess.run(cmd, check=True)
 
     return {
         "masterVideo": str(master),
@@ -228,7 +241,9 @@ def build_anti_loop_motion_base(
         "targetDurationSec": round(target_duration_sec, 3),
         "fps": fps,
         "watermarkPreserved": True,
-        "antiLoopMethod": "eased_ping_pong_xfade_0.30s",
+        "reversedFramesUsed": False,
+        "motionMethod": "forward_only_soft_xfade_0.45s",
+        "cyclesChained": n_cycles,
         "buildSeconds": round(time.time() - t0, 2),
     }
 
@@ -294,5 +309,5 @@ def export_timeline_manifest(segment_durations: List[float], output_json: str) -
 
 
 if __name__ == "__main__":
-    print(f"Loaded {len(DEMO_120S_SEGMENTS)} segments for 120s Python For Loops demonstration.")
+    print(f"Loaded {len(DEMO_120S_SEGMENTS)} segments for 120s Python For Loops demonstration (forward-only motion).")
     print(f"Target total duration: {sum(s.target_seconds for s in DEMO_120S_SEGMENTS):.1f}s")

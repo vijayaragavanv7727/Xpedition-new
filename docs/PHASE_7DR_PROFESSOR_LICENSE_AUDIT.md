@@ -1,26 +1,28 @@
-# XPEDITION — Phase 7D-R: Professor Stack License & Compliance Audit
+# XPEDITION — Phase 7D-R: Weight-Level License & Compliance Audit (Preflight Verified)
 
-**Audit Principle:** Never assume an open-source GitHub repository grants commercial rights to its model weights or third-party dependencies.
+**Audit Principle:** A permissive GitHub repository license (MIT / Apache-2.0) does **NOT** automatically grant commercial rights to downloaded model weights, training datasets, or auxiliary face detectors. Every single binary file downloaded in our pipeline is audited individually below.
 
 ---
 
-## 1. Component-by-Component License Audit
+## 1. Exact Binary Weight & Asset Audit
 
-| Component | Repository / Source | Code License | Model Weight License | Commercial Use Status | Mandatory Compliance Conditions |
+| Artifact / Binary File | Upstream Source | Code License | Weight / Asset License | Dataset / Legal Caveat | Commercial Status |
 |---|---|---|---|---|---|
-| **Google Flow Master Video** (`XPEDITION_Professor_Master.mp4`) | Google Flow / Veo | N/A (Generated Output) | Google Consumer / Labs Terms | **Permitted under Google Terms** (Google does not claim ownership of user-generated outputs; subject to Acceptable Use Policy) | **DO NOT remove visible Flow/Veo watermark** (unless upgraded to an eligible watermark-free tier). **Preserve SynthID** invisible watermark. Disclose synthetic AI instructor transparently. |
-| **Kokoro-82M** (`kokoro-onnx v1.0`, voice `bm_george`) | `hexgrad/Kokoro-82M` / `thewh1teagle/kokoro-onnx` | MIT | **Apache-2.0** | **COMMERCIAL PERMITTED** | Retain Apache-2.0 & MIT attribution notices in project documentation. |
-| **MuseTalk v1.5** (`unet.pth`, `musetalk.json`) | `TMElyralab/MuseTalk` | **MIT** | **Commercially usable** (explicitly permitted for academic & commercial use per HF/GitHub) | **COMMERCIAL PERMITTED** | Comply with local AIGC transparency rules and original dataset disclaimers. |
-| **OpenAI Whisper (`whisper-tiny`)** | `openai/whisper` (used by MuseTalk) | **MIT** | **MIT** | **COMMERCIAL PERMITTED** | Retain MIT license notice. |
-| **Stability `sd-vae-ft-mse`** | `stabilityai/sd-vae-ft-mse` (used by MuseTalk) | **MIT** | **MIT** | **COMMERCIAL PERMITTED** | Retain MIT license notice. |
-| **BiSeNet Face Parsing** | `face-parse-bisent` (used by MuseTalk) | **MIT** | **MIT** | **COMMERCIAL PERMITTED** | Retain MIT license notice. |
-| **DWPose / MMLab (`mmengine`, `mmcv`, `mmdet`, `mmpose`)** | OpenMMLab | **Apache-2.0** | **Apache-2.0** | **COMMERCIAL PERMITTED** | Retain Apache-2.0 notices. |
-| **LatentSync v1.6** *(Secondary Benchmark Only)* | `bytedance/LatentSync` | Apache-2.0 | OpenRAIL++ | **BLOCKED UNLESS MODIFIED** | Default pipeline ships with **InsightFace** (`buffalo_l`), whose pretrained weights are **non-commercial research-only**. MUST swap InsightFace with **Google MediaPipe (Apache-2.0)** before any commercial distribution. |
-| **Google Flow Voice Cloning** | N/A | N/A | N/A | **NOT USED** | **Policy:** Do NOT clone the Google Flow audio voice. Use our already owner-approved Apache-2.0 Kokoro-82M (`bm_george`) voice for 100% clean commercial rights and cross-course consistency. |
+| `XPEDITION_Professor_Master.mp4` | Google Flow / Veo | N/A | Google Consumer / Labs Terms | Google does not claim ownership of outputs, subject to AUP & disclosure rules. **Must keep visible Flow watermark & invisible SynthID intact.** | **PERMITTED WITH WATERMARK & DISCLOSURE** |
+| `kokoro-v1.0.onnx` & `voices-v1.0.bin` (`bm_george`) | `hexgrad/Kokoro-82M` / `kokoro-onnx` | MIT | **Apache-2.0** | Clean open-weight TTS; trained on permissive/public-domain/licensed speech. | **COMMERCIAL CLEAR** |
+| `musetalkV15/unet.pth` & `musetalk.json` | `TMElyralab/MuseTalk` | MIT | **MIT / Commercial Permitted** (per official HF model card) | Trained on public talking-head datasets (incl. HDTF); deployer responsible for synthetic-media disclosure & AIGC compliance. | **COMMERCIAL PERMITTED (WITH AIGC DISCLOSURE)** |
+| `sd-vae/diffusion_pytorch_model.safetensors` (`sd-vae-ft-mse`) | `stabilityai/sd-vae-ft-mse` | MIT | **MIT** | Permissive weights. | **COMMERCIAL CLEAR** |
+| `whisper/model.safetensors` (`whisper-tiny`) | `openai/whisper` | MIT | **MIT** | Permissive weights. | **COMMERCIAL CLEAR** |
+| `dwpose/dw-ll_ucoco_384.pth` | `yzd-v/DWPose` + OpenMMLab (`mmcv`/`mmdet`/`mmpose`) | Apache-2.0 | **Apache-2.0** | Permissive code & weights. | **COMMERCIAL CLEAR** |
+| `face-parse-bisent/resnet18-5c106cde.pth` | PyTorch / TorchVision | BSD-3-Clause | **BSD-3-Clause** | Permissive ImageNet backbone. | **COMMERCIAL CLEAR** |
+| `face-parse-bisent/79999_iter.pth` | `zllrunning/face-parsing.PyTorch` (BiSeNet) | MIT | **UNSPECIFIED / DATASET CAVEAT** | Code is MIT, **HOWEVER** `79999_iter.pth` was trained on **CelebAMask-HQ** (which carries non-commercial research restrictions on the dataset!). **Compliance Action Required Before Commercial Launch (Phase 9):** Replace BiSeNet face-parsing mask with **Google MediaPipe Selfie/Face Mesh (Apache-2.0)** before monetized public distribution. Safe for internal Phase 7D-R technical demo/prototype evaluation. | **DEMO-SAFE; SWAP TO MEDIAPIPE BEFORE COMMERCIAL LAUNCH** |
+| `LatentSync` (`InsightFace buffalo_l`) | `bytedance/LatentSync` | Apache-2.0 | OpenRAIL++ + **NON-COMMERCIAL InsightFace** | Not used in our primary notebook. Disqualified for commercial use unless InsightFace is swapped for MediaPipe. | **NOT USED** |
+| Google Flow Voice Cloning | N/A | N/A | Not licensed for cloning | **Strictly prohibited** in this pipeline; Kokoro-82M `bm_george` is used exclusively. | **NOT USED** |
 
 ---
 
-## 2. Watermark & Synthetic Media Disclosure Policy
-1. `XPEDITION_Professor_Master.mp4` is stored untouched at `xira/professor-lab/inputs/XPEDITION_Professor_Master.mp4` (SHA-256 verified).
-2. Neither `professor_video_engine.py` nor `xpedition_professor_master_production.ipynb` crops, blurs, or paints over any Google Flow / Veo corner watermark or strips SynthID.
-3. XPEDITION's classroom UI explicitly identifies the instructor as **XPEDITION AI Professor** (an original fictional synthetic persona — never imitating a real human).
+## 2. Preflight Compliance Summary
+- **Zero InsightFace** in the production notebook.
+- **Zero Google Flow voice cloning**; uses Apache-2.0 Kokoro-82M exclusively.
+- **Google Flow watermark & SynthID preserved 100% intact** (never cropped or blurred).
+- **Honest Commercial Pre-Launch Action Item Recorded:** Before Phase 9 commercial monetization, replace MuseTalk's `face-parse-bisent/79999_iter.pth` (CelebAMask-HQ dataset caveat) with an Apache-2.0 MediaPipe face mask in `MuseTalk/utils/blending.py`.
