@@ -184,40 +184,44 @@ def build_forward_only_motion_base(
     out = Path(output_base_video)
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    # Trim stable forward core [0.25s .. 7.75s] = 7.50s, then cross-dissolve each forward cycle
-    # with 0.45s overlap (effective cycle = 7.05s) so every single frame plays strictly forward.
-    cycle_eff = 7.05
-    n_cycles = max(2, int(target_duration_sec / cycle_eff) + 2)
-
-    inputs: List[str] = []
-    for _ in range(n_cycles):
-        inputs.extend(["-i", str(master)])
-
-    filter_parts: List[str] = []
-    for idx in range(n_cycles):
-        filter_parts.append(
-            f"[{idx}:v]fps={fps},trim=start=0.25:end=7.75,setpts=PTS-STARTPTS,format=yuv420p[v{idx}]"
-        )
-
-    prev = "v0"
-    offset = 7.05
-    for idx in range(1, n_cycles):
-        nxt = f"x{idx}"
-        filter_parts.append(
-            f"[{prev}][v{idx}]xfade=transition=fade:duration=0.45:offset={offset:.2f}[{nxt}]"
-        )
-        prev = nxt
-        offset += cycle_eff
-
-    filter_complex = ";".join(filter_parts)
-    cmd = [
+    # Build ONE 7.05s seamless forward-only loopable tile (single-stream, low RAM, zero reversed frames)
+    seamless_tile = out.parent / "_seamless_forward_tile.mp4"
+    cmd_tile = [
         "ffmpeg",
         "-y",
-        *inputs,
+        "-i",
+        str(master),
         "-filter_complex",
-        filter_complex,
+        (
+            f"[0:v]fps={fps},trim=start=0.25:end=7.75,setpts=PTS-STARTPTS,format=yuv420p,split=3[s1][s2][s3];"
+            "[s1]trim=start=0.00:end=0.45,setpts=PTS-STARTPTS[head];"
+            "[s2]trim=start=0.45:end=7.05,setpts=PTS-STARTPTS[body];"
+            "[s3]trim=start=7.05:end=7.50,setpts=PTS-STARTPTS[tail];"
+            "[tail][head]xfade=transition=fade:duration=0.45:offset=0,setpts=PTS-STARTPTS[seam];"
+            "[body][seam]concat=n=2:v=1:a=0,format=yuv420p[tile]"
+        ),
         "-map",
-        f"[{prev}]",
+        "[tile]",
+        "-an",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "18",
+        "-r",
+        str(fps),
+        str(seamless_tile),
+    ]
+    subprocess.run(cmd_tile, check=True)
+
+    cmd_loop = [
+        "ffmpeg",
+        "-y",
+        "-stream_loop",
+        "-1",
+        "-i",
+        str(seamless_tile),
         "-t",
         f"{target_duration_sec:.3f}",
         "-an",
@@ -233,17 +237,16 @@ def build_forward_only_motion_base(
         str(fps),
         str(out),
     ]
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd_loop, check=True)
 
     return {
         "masterVideo": str(master),
         "outputBaseVideo": str(out),
         "targetDurationSec": round(target_duration_sec, 3),
         "fps": fps,
-        "watermarkPreserved": True,
+        "watermarkNotCroppedByPipeline": True,
         "reversedFramesUsed": False,
-        "motionMethod": "forward_only_soft_xfade_0.45s",
-        "cyclesChained": n_cycles,
+        "motionMethod": "single_stream_seamless_forward_tile_0.45s",
         "buildSeconds": round(time.time() - t0, 2),
     }
 

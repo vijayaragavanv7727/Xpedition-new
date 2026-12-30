@@ -52,7 +52,16 @@ assert.ok(Array.isArray(prodNotebook.cells) && prodNotebook.cells.length === 2);
 const nbSource = prodNotebook.cells.map((c: { source?: string[] }) => (c.source || []).join('')).join('\n');
 assert.equal(nbSource.includes('drive.mount'), false, 'Notebook must NOT mount Google Drive');
 assert.equal(nbSource.includes('DEE36E52D7AB7124283C05B4ACD6EE72FA04E681D373FE76939CE8FE2F63B32D'), true);
-assert.equal(nbSource.includes('torch==2.5.1'), true);
+assert.equal(nbSource.includes('torch==2.0.1'), true);
+assert.equal(nbSource.includes('mmcv==2.0.1'), true);
+assert.equal(nbSource.includes('download.openmmlab.com/mmcv/dist/cu118/torch2.0.0/index.html'), true);
+assert.equal(nbSource.includes('mmdet==3.1.0'), true);
+assert.equal(nbSource.includes('mmpose==1.1.0'), true);
+assert.equal(nbSource.includes('numpy==1.26.4'), true);
+assert.equal(nbSource.includes('chumpy==0.70'), true);
+assert.equal(nbSource.includes('/content/envs/kokoro_tts'), true);
+assert.equal(nbSource.includes('visualQualityOwnerApproved'), true);
+assert.equal(nbSource.includes('meetsTwoMinuteTarget'), true);
 assert.equal(nbSource.includes('FORCE_RERUN_STAGES'), true);
 assert.equal(nbSource.includes(',reverse,'), false, 'Forward-only motion must not use ffmpeg reverse filter');
 
