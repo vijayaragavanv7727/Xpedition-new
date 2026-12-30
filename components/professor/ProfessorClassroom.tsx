@@ -63,17 +63,20 @@ export const ProfessorClassroom: React.FC = () => {
   const [videoAvailable, setVideoAvailable] = useState<boolean>(false);
 
   // Interactive panels
-  const [activeDrawer, setActiveDrawer] = useState<'none' | 'notes' | 'recall' | 'practice'>('none');
+  const [activeDrawer, setActiveDrawer] = useState<'none' | 'notes' | 'recall' | 'practice' | 'flashcards'>('none');
+  const [flippedCard, setFlippedCard] = useState<number | null>(null);
   const [notesText, setNotesText] = useState<string>('');
   const [savedToast, setSavedToast] = useState<string | null>(null);
 
-  // Ask the Professor state
+  // Ask the Professor state (XIRA Learning Intelligence: depth + misconception detection)
+  const [depth, setDepth] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate');
   const [question, setQuestion] = useState<string>('');
   const [asking, setAsking] = useState<boolean>(false);
   const [profReply, setProfReply] = useState<{
     answer: string;
     suggestedCode?: string;
     sourceNote: string;
+    misconceptionDetected?: string | null;
   } | null>(null);
   const [micActive, setMicActive] = useState<boolean>(false);
   const [micError, setMicError] = useState<string | null>(null);
@@ -144,7 +147,7 @@ export const ProfessorClassroom: React.FC = () => {
     };
   }, [playing, muted, chapter.id, chapter.narration, speed]);
 
-  const handleAskProfessor = async (promptText?: string) => {
+  const handleAskProfessor = async (promptText?: string, struggling = false) => {
     const q = (promptText ?? question).trim();
     if (!q) return;
     // Pause lesson & preserve exact position
@@ -155,14 +158,15 @@ export const ProfessorClassroom: React.FC = () => {
       const res = await fetch('/api/professor/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q, timestampSec: currentSec }),
+        body: JSON.stringify({ question: q, timestampSec: currentSec, depth, struggling }),
       });
       const data = await res.json();
       if (res.ok && data.answer) {
         setProfReply({
           answer: data.answer,
           suggestedCode: data.suggestedCode,
-          sourceNote: data.sourceNote || 'Live AI Professor response',
+          sourceNote: data.sourceNote || 'Live AI Professor (text/voice)',
+          misconceptionDetected: data.misconceptionDetected ?? null,
         });
       }
     } finally {
@@ -296,13 +300,11 @@ export const ProfessorClassroom: React.FC = () => {
               <span className="text-amber-200/80 font-mono text-[10px]">Gesture: {chapter.gesture}</span>
             </div>
 
-            {/* Real Video Clip Slot (activates automatically when Gate 2 Colab MP4 clips are added) */}
+            {/* Real Video Clip Slot (activates automatically when Gate 4 Colab 120s MP4 is placed in public/professor/clips/) */}
             <div className="relative rounded-xl overflow-hidden border border-emerald-400/20 bg-gradient-to-b from-[#1a2f26] to-[#0b1812] aspect-[3/4] flex flex-col items-center justify-center p-4 text-center">
               <video
-                key={chapter.gesture}
-                src={`/professor/clips/${chapter.gesture}.mp4`}
+                src="/professor/clips/xpedition_professor_for_loops_120s.mp4"
                 autoPlay={playing}
-                loop
                 muted={muted}
                 playsInline
                 onLoadedData={() => setVideoAvailable(true)}
@@ -317,13 +319,14 @@ export const ProfessorClassroom: React.FC = () => {
                   <div className="space-y-1">
                     <p className="text-xs font-bold text-white">XPEDITION AI Professor</p>
                     <p className="text-[11px] text-emerald-200/80">
-                      Dark Forest-Green Uniform · Hybrid Architecture C
+                      Master Reference Saved · MuseTalk 1.5 + Kokoro-82M
                     </p>
                   </div>
                   <div className="rounded-lg bg-black/40 border border-amber-300/25 px-3 py-2 text-[10px] text-amber-100/90 leading-relaxed">
-                    <strong>Colab Gate 2 Pending:</strong> Run{' '}
-                    <code className="text-emerald-300">xpedition_professor_colab_lab.ipynb</code> on Colab Pro L4/T4
-                    and drop rendered MP4 clips into <code className="text-emerald-300">public/professor/clips/</code>.
+                    <strong>Colab Gate 4 Pending:</strong> Run{' '}
+                    <code className="text-emerald-300">xpedition_professor_master_production.ipynb</code> on Colab Pro L4
+                    and drop <code className="text-emerald-300">xpedition_professor_for_loops_120s.mp4</code> into{' '}
+                    <code className="text-emerald-300">public/professor/clips/</code>.
                   </div>
                 </div>
               )}
@@ -441,6 +444,32 @@ export const ProfessorClassroom: React.FC = () => {
               )}
             </div>
 
+            {/* Teaching Depth Selector (Beginner / Intermediate / Advanced) */}
+            <div className="flex items-center justify-between gap-1 text-[10px]">
+              {(['beginner', 'intermediate', 'advanced'] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setDepth(lvl)}
+                  className={`flex-1 py-1 rounded-lg capitalize font-semibold cursor-pointer transition ${
+                    depth === lvl
+                      ? 'bg-[#14543D] text-white border border-emerald-400/40'
+                      : 'bg-white/[0.05] text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  {lvl}
+                </button>
+              ))}
+            </div>
+            <p className="text-[10px] text-slate-400">
+              Live text &amp; voice Q&amp;A (pauses lesson automatically; not real-time video).
+            </p>
+            {profReply?.misconceptionDetected && (
+              <div className="rounded-xl bg-amber-500/15 border border-amber-400/35 px-2.5 py-2 text-[10.5px] text-amber-200 leading-snug">
+                {profReply.misconceptionDetected}
+              </div>
+            )}
+
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -479,6 +508,19 @@ export const ProfessorClassroom: React.FC = () => {
             {micError && <p className="text-[10px] text-amber-300">{micError}</p>}
 
             <div className="space-y-1.5">
+              <button
+                type="button"
+                disabled={asking}
+                onClick={() =>
+                  handleAskProfessor(
+                    `I am struggling with "${chapter.title}". Explain it with a much simpler everyday analogy.`,
+                    true
+                  )
+                }
+                className="w-full text-left px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-[11px] font-semibold text-amber-200 transition cursor-pointer"
+              >
+                Struggling? Explain this simpler
+              </button>
               {ASK_PROFESSOR_QUICK_PROMPTS.map((chip) => (
                 <button
                   key={chip}
@@ -504,7 +546,9 @@ export const ProfessorClassroom: React.FC = () => {
                 ? 'Personalized 1–2 Minute Recall (Skippable)'
                 : activeDrawer === 'practice'
                   ? 'Module 3.3 Formative Practice Quiz'
-                  : 'Lesson Notes'}
+                  : activeDrawer === 'flashcards'
+                    ? 'Module 3.3 Concept Flashcards'
+                    : 'Lesson Notes'}
             </h3>
             <button
               type="button"
@@ -570,6 +614,39 @@ export const ProfessorClassroom: React.FC = () => {
                   Skip Recall
                 </button>
               </div>
+            </div>
+          )}
+
+          {activeDrawer === 'flashcards' && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              {[
+                {
+                  front: 'What does range(1, 5) produce in Python?',
+                  back: '1, 2, 3, 4 — the stop argument (5) is exclusive.',
+                },
+                {
+                  front: 'Why must the loop body be indented?',
+                  back: 'Python uses indentation (4 spaces) to define which statements repeat inside the for loop.',
+                },
+                {
+                  front: 'What does the third argument in range(0, 10, 2) do?',
+                  back: 'It sets the step size (+2), yielding 0, 2, 4, 6, 8.',
+                },
+              ].map((card, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setFlippedCard((prev) => (prev === idx ? null : idx))}
+                  className="text-left rounded-xl bg-black/40 border border-emerald-400/25 p-3.5 space-y-1.5 hover:bg-emerald-950/40 transition cursor-pointer"
+                >
+                  <p className="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">
+                    {flippedCard === idx ? 'Answer (Click to flip)' : `Flashcard ${idx + 1} (Click to reveal)`}
+                  </p>
+                  <p className="text-white font-medium leading-relaxed">
+                    {flippedCard === idx ? card.back : card.front}
+                  </p>
+                </button>
+              ))}
             </div>
           )}
 
@@ -699,6 +776,14 @@ export const ProfessorClassroom: React.FC = () => {
           >
             <BookOpen className="w-3.5 h-3.5 text-emerald-300" />
             Notes
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveDrawer((d) => (d === 'flashcards' ? 'none' : 'flashcards'))}
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+            Flashcards
           </button>
           <button
             type="button"

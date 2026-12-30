@@ -1,85 +1,110 @@
 {
-  "schemaVersion": "1.1.0",
-  "professorId": "prof_xpedition_v1",
+  "schemaVersion": "2.0.0",
+  "professorId": "prof_xpedition_v2_master",
   "displayName": "XPEDITION AI Professor",
   "personaCodeName": "Prof. Aarav (Original Fictional AI Persona)",
-  "identityGuarantee": "100% original synthetic character; does not imitate any real human instructor.",
-  "architecture": "Architecture C — Hybrid Interactive Professor",
-  "measuredRun1Evidence": {
-    "artifactZip": "xira/professor-lab/outputs/xpedition-professor-lab-results.zip",
-    "artifactZipSha256": "B0B7B89B93D8DB671D69829659A22DDC625263C48578D4F5541FDA74FED27DE2",
-    "gpu": "NVIDIA L4 (22.03 GiB VRAM)",
-    "portrait": {
-      "status": "SUCCESS_OWNER_VERIFIED",
-      "file": "xira/professor-lab/outputs/extracted_run1/exp1_identity/front_portrait.png",
-      "model": "black-forest-labs/FLUX.1-schnell",
-      "license": "Apache-2.0",
-      "resolution": "768x768",
-      "seed": 772700,
-      "steps": 4,
-      "offloadMode": "sequential_cpu_offload",
-      "generationSeconds": 120.37,
-      "peakVramGb": 1.35,
-      "fileBytes": 696231
-    },
-    "voice": {
-      "status": "SUCCESS_OWNER_APPROVED",
-      "file": "xira/professor-lab/outputs/extracted_run1/exp2_voice/for_loops_intro.wav",
-      "model": "hexgrad/Kokoro-82M (kokoro-onnx v1.0)",
-      "license": "Apache-2.0 (weights) / MIT (wrapper)",
-      "voice": "bm_george",
-      "language": "en-gb",
-      "speed": 1.0,
-      "sampleRateHz": 24000,
-      "audioDurationSec": 37.97,
-      "generationSeconds": 10.63,
-      "realTimeFactor": 0.28,
-      "fileBytes": 1822476
-    },
-    "staticBaselineEncoding": {
-      "demo720pBytes": 857615,
-      "measuredBitrateKbps": 686.1,
-      "estimated5CoursesStorageGb": 2.88,
-      "note": "Baseline static-frame encode only; does NOT satisfy lip-sync or gesture animation gates."
+  "identityGuarantee": "100% original synthetic character generated via Google Flow; supersedes earlier rejected EchoMimic/FLUX character.",
+  "architecture": "Architecture C-V2 — Video-Driven Reusable Professor (Master Flow Video + MuseTalk 1.5 Lip-Sync + Kokoro-82M Voice + Hybrid Interactive Smartboard)",
+  "approvedMasterReference": {
+    "status": "OWNER_APPROVED_MASTER_VISUAL_REFERENCE",
+    "file": "xira/professor-lab/inputs/XPEDITION_Professor_Master.mp4",
+    "sha256": "DEE36E52D7AB7124283C05B4ACD6EE72FA04E681D373FE76939CE8FE2F63B32D",
+    "fileBytes": 3872465,
+    "resolution": "1920x1080",
+    "videoCodec": "avc1 (H.264)",
+    "fps": 24.0,
+    "frameCount": 192,
+    "durationSeconds": 8.0,
+    "audioCodec": "mp4a (AAC)",
+    "audioSampleRateHz": 48000,
+    "watermarkPolicy": "PRESERVE_ORIGINAL_WATERMARK_AND_SYNTHID",
+    "visualTraits": {
+      "wardrobe": "Dark teal-green polo shirt with white X logo",
+      "studio": "Professional wooden studio background",
+      "presentation": "Natural human expressions, realistic upper-body proportions, natural blinking"
     }
   },
-  "licensedModelStack": {
-    "characterGeneration": {
-      "model": "black-forest-labs/FLUX.1-schnell",
-      "license": "Apache-2.0",
-      "commercialPermitted": true
+  "supersededExperiments": {
+    "preservedForDocumentationOnly": true,
+    "run1Archive": "xira/professor-lab/outputs/xpedition-professor-lab-results.zip",
+    "echoMimicV2Accelerated": {
+      "status": "REJECTED_BY_OWNER",
+      "generatedSeconds": 4,
+      "renderSeconds": 160,
+      "reason": "Did not meet required visual realism; 40x slower than real-time"
     },
-    "voiceSynthesis": {
-      "model": "hexgrad/Kokoro-82M",
-      "license": "Apache-2.0",
-      "commercialPermitted": true,
-      "voicePresets": ["bm_george"],
-      "language": "en-gb",
-      "sampleRateHz": 24000
-    },
-    "lipSync": {
+    "echoMimicV2Standard": {
+      "status": "REJECTED_BY_OWNER",
+      "generatedSeconds": 3,
+      "renderSeconds": 794,
+      "reason": "Did not meet required visual realism; 264.7x slower than real-time, unscalable"
+    }
+  },
+  "voiceProduction": {
+    "selectedEngine": "hexgrad/Kokoro-82M (kokoro-onnx v1.0)",
+    "license": "Apache-2.0 (weights) / MIT (runtime)",
+    "commercialPermitted": true,
+    "voicePreset": "bm_george",
+    "language": "en-gb",
+    "speed": 0.96,
+    "sampleRateHz": 24000,
+    "ownerStatus": "OWNER_APPROVED_IN_RUN1",
+    "flowVoiceCloningPolicy": "DO_NOT_CLONE_FLOW_VOICE_WITHOUT_EXPLICIT_TERMS_APPROVAL"
+  },
+  "selectedAnimationStack": {
+    "primaryProductionEngine": {
       "model": "TMElyralab/MuseTalk (v1.5)",
-      "license": "MIT (code) / commercially usable weights",
-      "commercialPermitted": true
+      "mode": "video-to-video lip-sync over approved master video",
+      "license": "MIT (code) + commercially usable weights + MIT/Apache-2.0 dependencies (Whisper, sd-vae-ft-mse, BiSeNet, DWPose)",
+      "commercialPermitted": true,
+      "insightFaceUsed": false,
+      "estimatedVramGb": 7.5,
+      "estimatedSpeedColabL4": "0.8 - 1.5 GPU sec per video sec"
     },
-    "upperBodyGestures": {
-      "model": "antgroup/echomimic_v2",
-      "license": "Apache-2.0 (code); verify weight card before commercial bulk render",
-      "commercialPermitted": true
+    "secondaryQualityBenchmark": {
+      "model": "bytedance/LatentSync (v1.6)",
+      "mode": "512x512 diffusion lip-sync (requires MediaPipe detector swap to remove non-commercial InsightFace)",
+      "license": "Apache-2.0 (code) / OpenRAIL++ (weights); MUST replace InsightFace with MediaPipe (Apache-2.0) before commercial use",
+      "commercialPermittedWithMediaPipeSwap": true,
+      "estimatedVramGb": 18.0
+    },
+    "rejectedCandidates": [
+      {
+        "model": "antgroup/echomimic_v2",
+        "reason": "Rejected by owner on visual realism; 40x-265x slower than real-time"
+      },
+      {
+        "model": "MeiGen-AI/InfiniteTalk (Wan2.1-14B)",
+        "reason": "14B model requires 80GB VRAM natively or heavy Q4/GGUF block-swapping on 22GB L4; unscalable for 5 full courses on Colab Pro"
+      },
+      {
+        "model": "Wan-AI/Wan2.2-S2V-14B",
+        "reason": "14B MoE requires 80GB VRAM natively; multi-minute latency per short clip under CPU offloading on L4"
+      }
+    ]
+  },
+  "motionLibraryPlan": {
+    "demoMode": "1 master 8s clip with eased ping-pong + subtle framing variation + Hybrid Smartboard cuts (zero additional Flow credits consumed)",
+    "fullCourseRecommendation": {
+      "minimumRecommendedClips": 4,
+      "existingClips": 1,
+      "additionalClipsNeededAfterDemoApproval": 3,
+      "roles": [
+        "master_explain (existing XPEDITION_Professor_Master.mp4)",
+        "listen_and_nod (pending owner approval after 120s demo)",
+        "gesture_toward_board (pending owner approval after 120s demo)",
+        "emphatic_summary (pending owner approval after 120s demo)"
+      ]
     }
   },
-  "gestureLibrary": [
-    { "id": "intro_welcome", "label": "Warm Introduction & Open Palms", "clipPath": "/professor/clips/intro_welcome.mp4", "status": "pending_actual_animation_inference" },
-    { "id": "explain_open", "label": "Explaining with Natural Hand Gestures", "clipPath": "/professor/clips/explain_open.mp4", "status": "pending_actual_animation_inference" },
-    { "id": "point_smartboard", "label": "Turning & Gesturing Toward Smartboard", "clipPath": "/professor/clips/point_smartboard.mp4", "status": "pending_actual_animation_inference" },
-    { "id": "count_steps", "label": "Enumerating Steps on Fingers", "clipPath": "/professor/clips/count_steps.mp4", "status": "pending_actual_animation_inference" },
-    { "id": "listen_idle", "label": "Attentive Listening & Subtle Blink Loop", "clipPath": "/professor/clips/listen_idle.mp4", "status": "pending_actual_animation_inference" },
-    { "id": "summary_nod", "label": "Encouraging Summary & Nod", "clipPath": "/professor/clips/summary_nod.mp4", "status": "pending_actual_animation_inference" }
-  ],
-  "colabGateStatus": {
-    "gate2PortraitIdentity": "PASSED_SINGLE_CANONICAL_PORTRAIT",
-    "gate3Voice": "OWNER_APPROVED",
-    "gate3LipSync": "PENDING_ACTUAL_MUSETALK_15_INFERENCE",
-    "gate3Gestures": "PENDING_ACTUAL_ECHOMIMICV2_INFERENCE"
+  "gateStatus": {
+    "gate1ResearchAndFeasibility": "COMPLETED",
+    "gate2ReusableEngineAndNotebook": "READY_FOR_COLAB_L4_EXECUTION",
+    "gate3VoiceProduction": "APPROVED_KOKORO_BM_GEORGE",
+    "gate4TwoMinuteDemo": "PENDING_COLAB_L4_GPU_RENDER",
+    "gate5InteractiveClassroom": "INTEGRATED_AND_VERIFIED",
+    "gate6IntelligentTeaching": "INTEGRATED_WITH_XIRA_DEPTH_AND_RECALL",
+    "gate7FiveFlagshipCourses": "GATED_ON_OWNER_120S_DEMO_APPROVAL",
+    "gate8FeasibilityAnalysis": "COMPLETED"
   }
 }
